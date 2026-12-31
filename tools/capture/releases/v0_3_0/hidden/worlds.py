@@ -17,7 +17,10 @@ SQUARES, SQUARES_HIGH = 8, 9.2
 SQUARE = HEIGHT / SQUARES_HIGH
 BOARD_LEFT, BOARD_TOP = WIDTH / 2 - 4 * SQUARE, HEIGHT / 2 - 4 * SQUARE
 BOARD_COLOUR = (196, 206, 214)
-SAME_RING = 40
+UNDER_THE_PLAYER, OVER_THE_RING = 92, 104
+RING, RING_SPREADS = 48, 12
+LAUNCHER_NEARER = 0.05
+SIGN_WITHIN = 180
 CLOSER, CLOSER_FROM, CLOSER_UNTIL = 0.08, 20, 140
 NAMED, POINTER_COMES, LEFT_OPEN = 224, 270, 40
 HOME_NAMED = (570, 935)
@@ -69,24 +72,19 @@ def board(shot: Shot, age: int) -> Image.Image:
     return image
 
 
-def aimed_since(picture: int) -> int:
-    ring, first = places("chase", "ring.txt"), picture
-    while first > 0 and ring[first - 1][0] >= 0 and abs(ring[first][0] - ring[first - 1][0]) < SAME_RING:
-        first -= 1
-    return picture - first
-
-
 def dotio(shot: Shot, age: int) -> Image.Image:
     image, picture = as_seen(picture_of(shot, age)), shot.begin + age
     x, y = places("chase")[picture]
-    seen = START[shot.name] + age - START["chase"]
-    shout(image, "YOU", seen, (x, y + 88), 60)
-    if shot.name == "aim":
-        hidden(image, "THE AIM", age, on_the_right=True)
-        ring, spoken = places("chase", "ring.txt")[picture], age - SPOKEN_AT["where-you-will-be"]
-        if spoken >= 0 and ring[0] >= 0:
-            shout(image, "WHERE YOU'LL BE", min(spoken, aimed_since(picture)), (ring[0] + 66, ring[1]), 64, YELLOW,
-                  "lm", pop=0.06)
+    shout(image, "YOU", age, (x, y + UNDER_THE_PLAYER), 60)
+    aimed, landed = picture - timeline.AIM_SHOWN, picture - timeline.SHOT_LANDS
+    if aimed < 0:
+        return image
+    hidden(image, "THE AIM", aimed)
+    ring, spoken = places("chase", "ring.txt")[picture], picture - SPOKEN_AT["where-you-will-be"]
+    if landed >= 0:
+        ringed(image, ring, RING, 1 + landed / RING_SPREADS, 1 - landed / RING_SPREADS)
+    if spoken >= 0:
+        shout(image, "WHERE YOU'LL BE", spoken, (ring[0], ring[1] - OVER_THE_RING), 64, YELLOW, pop=0.06)
     return image
 
 
@@ -105,9 +103,9 @@ def closed(shot: Shot, age: int) -> Image.Image:
     late, turned = since(shot, age, timeline.MACHINE_CLOSES), since(shot, age, timeline.DETOUR_SHOWN)
     if late >= 0:
         x, y = places("closed-machine")[shot.begin + age]
-        sign(image, "CLOSED", late, (x, y - 190), 58)
+        sign(image, "CLOSED", late, (max(x, SIGN_WITHIN), y - 190), 58)
     if turned >= 0:
-        hidden(image, "THE DETOUR", turned)
+        hidden(image, "THE DETOURS", turned)
     return image
 
 
@@ -155,8 +153,8 @@ def other_jump(shot: Shot, age: int) -> Image.Image:
     return zoom(grade(picture_of(shot, age)), 1.0 + 0.05 * age / shot.frames)
 
 
-def as_filmed(shot: Shot, age: int) -> Image.Image:
-    return picture_of(shot, age)
+def cards(shot: Shot, age: int) -> Image.Image:
+    return zoom(picture_of(shot, age), 1 + LAUNCHER_NEARER * age / shot.frames)
 
 
 def end_card(shot: Shot, age: int) -> Image.Image:
@@ -185,7 +183,7 @@ def left_alone(shot: Shot, age: int) -> Image.Image:
     return as_seen(picture_of(shot, age))
 
 
-DRAWN = {"your-turn": board, "wrong-guess": board, "chase": dotio, "aim": dotio, "floor": floor, "closed": closed,
-         "hand": hand, "other-jump": other_jump, "cards": as_filmed,
+DRAWN = {"your-turn": board, "wrong-guess": board, "chase": dotio, "floor": floor, "closed": closed,
+         "hand": hand, "other-jump": other_jump, "cards": cards,
          **{f"alone-{name}": left_alone for name in timeline.LEFT_ALONE},
          "end-card": end_card, "take-6": sixth_take, "black": black}

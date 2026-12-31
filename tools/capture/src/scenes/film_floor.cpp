@@ -20,12 +20,26 @@ namespace capture {
 namespace {
 constexpr float route_pixels = 9;
 constexpr kinetra::Color given_up_color{1, 0.23f, 0.19f, 0.75f};
+constexpr float wider_lines = 1.8f;
 constexpr std::size_t letters = 26;
 
 std::string letter_of(std::size_t machine) {
     const auto letter = std::string(1, static_cast<char>('A' + machine % letters));
     return machine < letters ? letter : letter + std::to_string(machine / letters);
 }
+}
+
+void draw_floor_with_routes(kinetra::Runtime &runtime, const i4sim::Simulation &simulation,
+                            const WorldStaging &staging) {
+    kinetra::Camera2D seen;
+    seen.position = kinetra::flip_y(staging.middle);
+    seen.viewport = runtime.camera.viewport / wider_lines;
+    seen.pixels_per_unit = seen.viewport.y / staging.world_high;
+    runtime.draw_into({{}, runtime.camera.viewport}, seen, [&] {
+        i4sim::draw_world(
+            runtime, simulation, {{i4sim::Layer::paths, i4sim::Layer::routes}}, std::nullopt,
+            [](std::size_t) -> const kinetra::Trail * { return nullptr; }, staging.view);
+    });
 }
 
 i4sim::Blueprint numbered_floor(std::string_view blueprint) {
@@ -63,33 +77,44 @@ std::vector<std::size_t> ClosedMachine::on_the_way() const {
 
 void ClosedMachine::close() {
     sent_away_ = on_the_way();
-    if (!sent_away_.empty()) {
-        const auto &mover = simulation().fleet().movers[sent_away_.front()];
+    for (const auto index : sent_away_) {
+        const auto &mover = simulation().fleet().movers[index];
         const auto route = mover.route.route();
-        given_up_.assign(1, mover.body.position);
-        given_up_.insert(given_up_.end(), route.begin(), route.end());
+        given_up_.emplace_back(1, mover.body.position);
+        given_up_.back().insert(given_up_.back().end(), route.begin(), route.end());
     }
     if (!controller_.disrupt({i4sim::DisruptionKind::producer_stop, machine, true}))
         throw std::logic_error("The film closes a machine that cannot be closed");
+}
+
+double ClosedMachine::speed(int picture) {
+    return kinetra::lerp(1.f, static_cast<float>(slowest),
+                         kinetra::smoothstep(static_cast<float>(picture - closes_in) /
+                                             static_cast<float>(slowed_in - closes_in)));
+}
+
+WorldStaging ClosedMachine::seen_in(int picture) {
+    const float share = static_cast<float>(picture) / static_cast<float>(pictures - 1);
+    return {around_the_machine.view, around_the_machine.middle,
+            kinetra::lerp(around_the_machine.world_high, nearer, share)};
 }
 
 kinetra::Vec2 ClosedMachine::draw(kinetra::Runtime &runtime, const WorldStaging &staging) const {
     runtime.camera.position = kinetra::flip_y(staging.middle);
     runtime.camera.pixels_per_unit = runtime.camera.viewport.y / staging.world_high;
     runtime.begin(i4sim::world_background);
-    i4sim::draw_world(
-        runtime, simulation(), i4sim::ViewLayers::none(), std::nullopt,
-        [](std::size_t) -> const kinetra::Trail * { return nullptr; }, staging.view);
-    {
+    draw_floor_with_routes(runtime, simulation(), staging);
+    if (plans_shown_) {
         const auto scene = runtime.scene(staging.view);
         const auto on_floor = [](kinetra::Vec2 point) { return kinetra::flip_y(point); };
-        if (!given_up_.empty())
-            kinetra::draw_debug_route(runtime, given_up_.front(), std::span(given_up_).subspan(1),
-                                      route_pixels, given_up_color, on_floor);
-        const auto heading = sent_away_.empty() ? on_the_way() : sent_away_;
-        if (!heading.empty()) {
-            const auto &mover = simulation().fleet().movers[heading.front()];
-            kinetra::draw_debug_route(runtime, mover.body.position, mover.route.route(), route_pixels,
+        for (const auto &route : given_up_)
+            kinetra::draw_debug_route(runtime, route.front(), std::span(route).subspan(1), route_pixels,
+                                      given_up_color, on_floor);
+        for (const auto index : sent_away_.empty() ? on_the_way() : sent_away_) {
+            const auto &mover = simulation().fleet().movers[index];
+            const auto at = kinetra::lerp(mover.previous_position, mover.body.position,
+                                          static_cast<float>(simulation().interpolation()));
+            kinetra::draw_debug_route(runtime, at, mover.route.route(), route_pixels,
                                       i4sim::mover_color::selection, on_floor);
         }
     }

@@ -66,10 +66,10 @@ TEST_CASE("the film's takes run to their end and move, and the quick ones are th
     };
     const std::array lengths{Length{"film-dive-clip", capture::Dive::pictures, false},
                              Length{"film-wrong-guess-clip", 240, true},
-                             Length{"film-chase-clip", 240, true},
-                             Length{"film-closed-machine-clip", 330, true},
+                             Length{"film-chase-clip", capture::Chase::pictures, true},
+                             Length{"film-closed-machine-clip", capture::ClosedMachine::pictures, true},
                              Length{"film-hand-clip", capture::Hand::pictures, false},
-                             Length{"film-left-alone-clip", 75, true}};
+                             Length{"film-left-alone-clip", capture::LeftAlone::pictures, true}};
     const auto scenes = capture::film_takes();
     REQUIRE(scenes.size() == lengths.size());
     for (std::size_t at = 0; at < scenes.size(); ++at) {
@@ -90,7 +90,7 @@ TEST_CASE("the film's takes run to their end and move, and the quick ones are th
 }
 
 TEST_CASE("the film's glimpse of each world runs to its end and moves (#644)") {
-    constexpr int a_glimpse = 22, a_look = 55;
+    constexpr int a_glimpse = 22, a_look = capture::LeftAlone::pictures;
     for (const auto &scene : capture::film_worlds()) {
         CAPTURE(scene.name);
         const Take film(scene);
@@ -268,4 +268,43 @@ TEST_CASE("the film's last Reversi moves turn a row of seven, and half of its ha
     for (std::size_t mover = 0; mover < before.size(); ++mover)
         moved += kinetra::distance(before[mover], hall.simulation().fleet().movers[mover].body.position) > 30;
     CHECK(moved >= 50);
+}
+
+TEST_CASE("while nobody plays, a child is born beside the fire and a robot leaves its machine with the work "
+          "done, in the pictures the film shows (#644)") {
+    using capture::Birth;
+    using capture::Hall;
+    using capture::Stage;
+    constexpr int shown = capture::LeftAlone::pictures * Stage::film_steps_per_frame;
+    capture::Land land(Birth::lead_seconds);
+    std::set<std::uint32_t> alive;
+    for (const auto &creature : land.world().creatures())
+        alive.insert(creature.id);
+    int born_in = -1;
+    for (int step = 0; step < shown && born_in < 0; ++step) {
+        land.step();
+        for (const auto &creature : land.world().creatures())
+            if (!alive.contains(creature.id) &&
+                kinetra::distance(creature.position, Birth::beside_the_fire.middle) < 1) {
+                born_in = step / Stage::film_steps_per_frame;
+                CHECK(alive.contains(creature.parent));
+            }
+    }
+    CHECK(born_in == Birth::born_in);
+
+    Hall hall(Hall::one_is_served_at);
+    const auto served = [&]() -> const i4sim::Producer & {
+        const auto &producers = hall.simulation().production().producers();
+        return *std::ranges::min_element(producers, {}, [](const i4sim::Producer &producer) {
+            return kinetra::distance(producer.definition.position, Hall::one_machine.middle);
+        });
+    };
+    REQUIRE(served().product);
+    int done_in = -1;
+    for (int step = 0; step < shown && done_in < 0; ++step) {
+        hall.step();
+        if (!served().product)
+            done_in = step / Stage::film_steps_per_frame;
+    }
+    CHECK(done_in == Hall::done_in);
 }

@@ -12,7 +12,9 @@
 #include <kinetra/view/scene_camera.h>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <stdexcept>
 
 namespace capture {
 namespace {
@@ -21,8 +23,8 @@ using kinetra::Vec2;
 constexpr std::uint32_t chase_seed = 36;
 constexpr float near_a_corner = 80, near_a_turn = 30;
 const std::array<dotio::math::GridEntry, 4> round_the_green{{{83, 101}, {84, 111}, {93, 111}, {92, 101}}};
-constexpr kinetra::Color aim_color{1, 0.8f, 0.16f};
-constexpr float aim_pixels = 9, ring_pixels = 10;
+constexpr kinetra::Color aim_color{1, 0.8f, 0.16f}, flown_color{1, 0.8f, 0.16f, 0.4f};
+constexpr float aim_pixels = 8, ring_pixels = 11, arrow_pixels = 15;
 
 Vec2 way_to(dotio::Simulation &world, Vec2 goal) {
     const Vec2 here = world.get_player().body.position;
@@ -33,22 +35,44 @@ Vec2 way_to(dotio::Simulation &world, Vec2 goal) {
     return kinetra::normalized(route[turning ? 1 : 0] - here);
 }
 
-Chase::Aim aim_of(const dotio::Arrow &arrow, const dotio::Player &player, Vec2 offset, double now) {
+Chase::Aim aim_of(const dotio::Arrow &arrow, std::size_t slot, const dotio::Player &player, Vec2 offset,
+                  double now) {
     const Vec2 apart = arrow.body.position - player.body.position;
     const Vec2 closing = arrow.body.velocity - player.body.velocity;
     const float ticks = -kinetra::dot(apart, closing) / kinetra::dot(closing, closing);
     const Vec2 from = arrow.body.position + offset;
-    return {from, from + arrow.body.velocity * ticks, now, now + double(ticks)};
+    return {from, from + arrow.body.velocity * ticks, now, now + double(ticks), slot};
+}
+
+Vec2 place_of_arrow(dotio::Simulation &world, std::size_t slot) {
+    for (const auto &arrow : world.get_arrows())
+        if (slot-- == 0)
+            return arrow.body.position;
+    throw std::out_of_range("The film's arrow has no slot");
 }
 }
 
-Chase::Chase() : application_(chase_seed, dotio::Difficulty::hard) {
+Chase::Chase(double lead) : application_(chase_seed, dotio::Difficulty::hard) {
     application_.debug = true;
     application_.invulnerable = true;
     camera_.viewport = {1920, 1080};
     camera_.pixels_per_unit = dotio::initial_zoom;
-    for (int step = 0; step < static_cast<int>(lead_seconds * Stage::steps_per_second); ++step)
+    for (int step = 0; step < static_cast<int>(lead * Stage::steps_per_second); ++step)
         this->step();
+}
+
+double Chase::speed(int picture) {
+    const auto share = [picture](int from, int to) {
+        return kinetra::smoothstep(static_cast<float>(picture - from) / static_cast<float>(to - from));
+    };
+    const float slowed = kinetra::lerp(1.f, static_cast<float>(slowest), share(shot_in, slowed_in));
+    return kinetra::lerp(slowed, static_cast<float>(afterwards), share(arrives_in, speeds_up_in));
+}
+
+WorldStaging Chase::seen_in(int picture) {
+    const float share = static_cast<float>(picture) / static_cast<float>(pictures - 1);
+    return {round_the_player.view, round_the_player.middle,
+            kinetra::lerp(round_the_player.world_high, nearer, share)};
 }
 
 void Chase::step(double speed) {
@@ -71,10 +95,39 @@ void Chase::follow_arrows(const std::vector<bool> &flying) {
     std::erase_if(aims_, [&](const Aim &aim) { return aim.arrives < now; });
     std::size_t slot = 0;
     for (const auto &arrow : world.get_arrows()) {
-        if (arrow.is_active && !flying.at(slot))
-            aims_.push_back(aim_of(arrow, world.get_player(), world.world_offset(), now));
+        if (watched_ && watched_->arrow == slot)
+            watched_flies_ = watched_flies_ && arrow.is_active;
+        if (arrow.is_active && !flying.at(slot)) {
+            aims_.push_back(aim_of(arrow, slot, world.get_player(), world.world_offset(), now));
+            if (now == watched_shot) {
+                watched_ = aims_.back();
+                watched_flies_ = true;
+            }
+        }
         ++slot;
     }
+}
+
+void Chase::draw_watched(kinetra::Runtime &runtime, const kinetra::SceneCamera &eye) {
+    ring_.reset();
+    if (!watched_)
+        return;
+    auto &world = application_.simulation();
+    const float radius = dotio::world_length(world.get_player().body.radius);
+    const Vec2 at = dotio::to_world(watched_->at - world.world_offset());
+    const auto scene = runtime.scene(eye.view());
+    const auto where_arrows_fly = runtime.raised(dotio::solid_height::enemy / 2);
+    if (watched_flies_) {
+        const Vec2 here = dotio::to_world(place_of_arrow(world, watched_->arrow));
+        const Vec2 from = dotio::to_world(watched_->from - world.world_offset());
+        runtime.renderer().line(from, here, runtime.camera.world_length(aim_pixels / 2), flown_color);
+        const Vec2 edge = at - kinetra::normalized(at - here) * radius;
+        runtime.renderer().line(here, edge, runtime.camera.world_length(aim_pixels), aim_color);
+        runtime.renderer().circle(here, runtime.camera.world_length(arrow_pixels), aim_color);
+    }
+    runtime.renderer().ellipse_outline(at, {radius, radius}, 0, runtime.camera.world_length(ring_pixels),
+                                       aim_color);
+    ring_ = eye.screen(kinetra::at_height(at, dotio::solid_height::enemy / 2));
 }
 
 Vec2 Chase::draw(kinetra::Runtime &runtime, const WorldStaging &staging) {
@@ -87,26 +140,7 @@ Vec2 Chase::draw(kinetra::Runtime &runtime, const WorldStaging &staging) {
     const dotio::PresentedPositions presented(application_);
     const auto &player = application_.simulation().get_player().body;
     const kinetra::SceneCamera eye{runtime.camera, staging.view};
-    farthest_ring_.reset();
-    if (aim_shown_) {
-        const auto scene = runtime.scene(staging.view);
-        const auto where_arrows_fly = runtime.raised(dotio::solid_height::enemy / 2);
-        const Vec2 offset = application_.simulation().world_offset();
-        const float radius = dotio::world_length(player.radius);
-        float farthest = 0;
-        for (const auto &aim : aims_) {
-            const Vec2 from = dotio::to_world(aim.from - offset), at = dotio::to_world(aim.at - offset);
-            const Vec2 edge = at - kinetra::normalized(at - from) * radius;
-            runtime.renderer().line(from, edge, runtime.camera.world_length(aim_pixels), aim_color);
-            runtime.renderer().ellipse_outline(at, {radius, radius}, 0,
-                                               runtime.camera.world_length(ring_pixels), aim_color);
-            if (const float ahead = kinetra::distance(at, dotio::to_world(player.position));
-                ahead > farthest) {
-                farthest = ahead;
-                farthest_ring_ = eye.screen(kinetra::at_height(at, dotio::solid_height::enemy / 2));
-            }
-        }
-    }
+    draw_watched(runtime, eye);
     runtime.end();
     return eye.screen(kinetra::at_height(dotio::to_world(player.position), 0)).value();
 }

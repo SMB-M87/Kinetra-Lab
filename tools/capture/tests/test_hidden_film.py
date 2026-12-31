@@ -18,13 +18,22 @@ from hidden import captions, rhythm, timeline  # noqa: E402
 NUMBER_WORDS = {"twenty-nine": timeline.ROBOTS, "thirty-three": len(timeline.FALLS)}
 DRAWN_WITHOUT_A_TAKE = {"grid", "end-card", "black"}
 LONGEST_REST = 6
-ONE_MOVING_PICTURE = (("your-turn", "wrong-guess"), ("chase", "aim"), ("floor", "closed"))
+ONE_MOVING_PICTURE = (("your-turn", "wrong-guess"), ("floor", "closed"))
 SILENCE_BEFORE = {"not-on-the-list": 0.6, "took-yours": 0.6, "not-at-you": 0.6, "where-you-will-be": 0.6,
                   "sorry": 0.6, "so-i-did": 0.6, "oops": 0.6, "yours": 0.6, "what-i-cut": 0.6}
 QUIET_AS_THE_FIRE_DIES = 2.5
 MOMENTS_OF_THE_HAND = {"moves_out": timeline.HOME_SEEN, "opens": timeline.HAND_OPENS, "takes_it": timeline.HAND_TAKES,
                        "puts_it_down": timeline.HAND_PUTS_DOWN, "opens_again": timeline.HAND_OPENS_AGAIN,
                        "floods": timeline.FLOOD_CHOSEN, "pictures": timeline.TAKES["hand"].pictures}
+MOMENTS_OF_THE_TAKES = {
+    "Chase": {"pictures": timeline.TAKES["chase"].pictures, "shot_in": timeline.AIM_SHOWN,
+              "arrives_in": timeline.SHOT_LANDS},
+    "ClosedMachine": {"pictures": timeline.TAKES["closed-machine"].pictures, "plans_shown_in": timeline.PLANS_SHOWN,
+                      "closes_in": timeline.MACHINE_CLOSES},
+    "Birth": {"born_in": timeline.CHILD_IS_BORN},
+    "Hall": {"done_in": timeline.PRODUCT_IS_DONE},
+    "LeftAlone": {"pictures": timeline.TAKES["left-alone"].pictures},
+}
 CREDIT_READ_FOR = 1.5
 LONGEST_STOP = 2.5
 
@@ -97,7 +106,9 @@ class HiddenFilm(unittest.TestCase):
                    ("closed", timeline.DETOUR_SHOWN), ("hand", timeline.HOME_SEEN),
                    ("hand", timeline.HAND_OPENS), ("hand", timeline.HAND_TAKES), ("hand", timeline.HAND_PUTS_DOWN),
                    ("hand", timeline.HAND_OPENS_AGAIN), ("hand", timeline.FLOOD_CHOSEN), ("hand", timeline.WATER_FULL),
-                   *((shot, picture) for shot, pictures in timeline.SHOTS_FIRED.items() for picture in pictures)]
+                   *(("chase", picture) for picture in timeline.SHOTS_FIRED), ("chase", timeline.SHOT_LANDS),
+                   ("closed", timeline.PLANS_SHOWN), ("alone-evo", timeline.CHILD_IS_BORN),
+                   ("alone-i4sim", timeline.PRODUCT_IS_DONE)]
         for name, picture in moments:
             with self.subTest(shot=name, picture=picture):
                 self.assertGreaterEqual(picture, timeline.SHOTS[name].begin)
@@ -117,7 +128,7 @@ class HiddenFilm(unittest.TestCase):
         self.assertIn(f"CHECK(movers.size() == {timeline.ROBOTS});", floor)
 
     def test_every_cut_of_an_act_falls_on_its_beat(self) -> None:
-        inside_one_picture = {name for names in ONE_MOVING_PICTURE for name in names[1:]} - {"aim"}
+        inside_one_picture = {name for names in ONE_MOVING_PICTURE for name in names[1:]}
         for act in timeline.ACTS:
             first = timeline.START[act.shots()[0].name]
             for shot in act.shots():
@@ -167,6 +178,25 @@ class HiddenFilm(unittest.TestCase):
                 found = re.search(rf"\b{name} = (\d+)", take)
                 self.assertTrue(found and int(found[1]) == picture)
 
+    def test_the_film_and_its_takes_agree_on_every_moment(self) -> None:
+        header = (CAPTURE / "include/capture/scenes/film_takes.h").read_text(encoding="utf-8")
+        for name, moments in MOMENTS_OF_THE_TAKES.items():
+            take = re.search(rf"(?:class|struct) {name} \{{.*?\n\}};", header, re.S)
+            for moment, picture in moments.items():
+                with self.subTest(take=name, moment=moment):
+                    found = re.search(rf"\b{moment} = (\d+)", take[0])
+                    self.assertTrue(found and int(found[1]) == picture)
+
+    def test_the_aim_comes_soon_and_the_shot_lands_as_the_line_ends(self) -> None:
+        line = next(line for line in timeline.LINES if line.key == "where-you-will-be")
+        self.assertLessEqual(timeline.AIM_SHOWN / timeline.RATE, 1.5)
+        begin, end = timeline.spoken(line)
+        self.assertTrue(begin < timeline.when("chase", timeline.SHOT_LANDS) <= end + 0.3)
+
+    def test_the_plans_are_shown_from_the_line_that_closes_the_machine(self) -> None:
+        line = next(line for line in timeline.LINES if line.key == "closed-a-machine")
+        self.assertLess(abs(timeline.when("closed", timeline.PLANS_SHOWN) - timeline.spoken(line)[0]), 0.1)
+
     def test_the_lines_about_the_creature_are_checked_in_the_pictures_they_are_spoken_over(self) -> None:
         checked = (CAPTURE / "tests/film_motion_tests.cpp").read_text(encoding="utf-8")
         for key, name in (("hungry", "says_hungry"), ("others-call", "says_others_call"), ("its-home", "says_home")):
@@ -191,6 +221,10 @@ class HiddenFilm(unittest.TestCase):
             with self.subTest(patch=patch):
                 subprocess.run(["git", "apply", "--check", str(HIDDEN / patch)], cwd=CAPTURE.parents[1], check=True,
                                capture_output=True)
+
+    def test_take_five_is_checked_as_the_fifth_try_that_lands_first(self) -> None:
+        patch = (HIDDEN / "skater.patch").read_text(encoding="utf-8")
+        self.assertIn('"film-take-five-clip", clean_take<21, 5,', patch.replace("\n+", " ").replace("  ", ""))
 
     def test_the_wall_and_the_six_worlds_come_early(self) -> None:
         self.assertTrue(10 <= timeline.at("grid") <= 12)

@@ -10,7 +10,7 @@ FALLS = (8, 11, 14, 15, 18, 20, 47, 49, 53, 54, 59, 61, 68, 74, 83, 84, 86, 87, 
 SHORT_FALLS = (169, 170)
 ROBOTS = 29
 WORLDS = ("demo", "dotio", "i4sim", "reversi", "skatepark", "evo")
-LEFT_ALONE = ("demo", "i4sim", "dotio", "evo")
+LEFT_ALONE = ("evo", "i4sim", "demo")
 
 
 @dataclass(frozen=True)
@@ -54,18 +54,18 @@ class Act:
 
 TAKES = {
     "dive": Take("film-dive-clip", 154),
-    "four": Take("film-take-four-clip", 79),
+    "four": Take("film-take-four-clip", 68),
     "five": Take("film-take-five-clip", 83),
-    "other-jump": Take("film-other-jump-clip", 132),
+    "other-jump": Take("film-other-jump-clip", 130),
     "take-six": Take("film-take-six-clip", 85),
     **{f"world-{name}": Take(f"film-world-{name}-clip", 25 if name == "skatepark" else 22) for name in WORLDS},
-    **{f"alone-{name}": Take(f"film-alone-{name}-clip", 55) for name in LEFT_ALONE},
+    **{f"alone-{name}": Take(f"film-alone-{name}-clip", 44) for name in LEFT_ALONE},
     **{f"tile-{number}": Take(f"film-tile-{number}-clip", 38 if number in SHORT_FALLS else 39) for number in FALLS},
     "wrong-guess": Take("film-wrong-guess-clip", 240),
-    "chase": Take("film-chase-clip", 240),
+    "chase": Take("film-chase-clip", 182),
     "closed-machine": Take("film-closed-machine-clip", 330),
     "hand": Take("film-hand-clip", 756),
-    "left-alone": Take("film-left-alone-clip", 75),
+    "left-alone": Take("film-left-alone-clip", 44),
 }
 TILES = tuple(f"tile-{number}" for number in FALLS)
 
@@ -75,9 +75,9 @@ ACTS = (
             Shot("dive", 154, ("dive",)),
         )),
         ("a clean jump", (
-            Shot("hero", 66, ("five",), begin=3, hit=61),
+            Shot("hero", 66, ("five",), begin=3, hit=60),
             Shot("freeze", 55, ("five",), begin=69, still=54),
-            Shot("take-4", 66, ("four",), begin=3, hit=42),
+            Shot("take-4", 66, ("four",), begin=1, hit=43),
         )),
         ("what they hide", (
             Shot("grid", 154),
@@ -93,8 +93,7 @@ ACTS = (
             Shot("wrong-guess", 118, ("wrong-guess",), begin=100),
         )),
         ("Dotio", (
-            Shot("chase", 112, ("chase",), begin=8),
-            Shot("aim", 112, ("chase",), begin=120),
+            Shot("chase", 182, ("chase",)),
         )),
         ("i4sim", (
             Shot("floor", 79, ("closed-machine",), begin=68),
@@ -108,12 +107,12 @@ ACTS = (
     )),
     Act("the end", 11, (
         ("another jump", (
-            Shot("other-jump", 121, ("other-jump",), begin=8, hit=100),
+            Shot("other-jump", 121, ("other-jump",), begin=8, hit=99),
         )),
         ("left alone", (
-            Shot("cards", 66, ("left-alone",)),
-            *(Shot(f"alone-{name}", 55, (f"alone-{name}",)) for name in LEFT_ALONE),
-            Shot("end-card", 88),
+            Shot("cards", 44, ("left-alone",)),
+            *(Shot(f"alone-{name}", 44, (f"alone-{name}",)) for name in LEFT_ALONE),
+            Shot("end-card", 77),
             Shot("take-6", 77, ("take-six",), begin=7, hit=44),
             Shot("black", 22),
         )),
@@ -129,10 +128,12 @@ WHITE_DISC_LANDS = 25
 GUESS_SHOWN = 49
 PLAYER_DISC_LANDS = 109
 WHITE_TAKES_IT = 167
-SHOTS_FIRED = {
-    "chase": (14, 18, 24, 45, 48, 69, 72, 93, 96, 98, 118),
-    "aim": (123, 128, 206, 218),
-}
+SHOTS_FIRED = (8, 19, 23, 122, 147)
+AIM_SHOWN = 23
+TIME_SLOWS = 28
+SHOT_LANDS = 137
+TIME_GOES_ON = 140
+PLANS_SHOWN = 148
 MACHINE_CLOSES = 180
 DETOUR_SHOWN = 200
 HOME_SEEN = 162
@@ -142,7 +143,9 @@ HAND_PUTS_DOWN = 432
 HAND_OPENS_AGAIN = 504
 FLOOD_CHOSEN = 540
 WATER_FULL = 585
-JUMP_LEAVES = 27
+JUMP_LEAVES = 26
+CHILD_IS_BORN = 11
+PRODUCT_IS_DONE = 17
 CREDIT_SHOWN = 8
 
 LINES = (
@@ -158,9 +161,9 @@ LINES = (
     Line("next-move", "your-turn", 1.45, 1.45, "I already picked your next move."),
     Line("not-on-the-list", "wrong-guess", 0.55, 1.26, "That wasn't on my list."),
     Line("took-yours", "wrong-guess", 2.6, 1.07, "So I took yours."),
-    Line("shooting-at-you", "chase", 0.35, 1.29, "You think I'm shooting at you."),
-    Line("not-at-you", "chase", 2.45, 0.64, "I'm not."),
-    Line("where-you-will-be", "aim", 0.75, 1.25, "I'm shooting where you'll be."),
+    Line("shooting-at-you", "chase", 0.25, 1.29, "You think I'm shooting at you."),
+    Line("not-at-you", "chase", 2.15, 0.64, "I'm not."),
+    Line("where-you-will-be", "chase", 3.4, 1.25, "I'm shooting where you'll be."),
     Line("no-accidents", "floor", 0.1, 2.23, "Twenty-nine robots. No accidents."),
     Line("closed-a-machine", "closed", 0.05, 1.26, "So I closed a machine."),
     Line("sorry", "closed", 2.85, 1.84, "Sorry. I wanted to see what they'd do."),
@@ -176,7 +179,7 @@ LINES = (
     Line("looks-effortless", "other-jump", 0.25, 1.66, "So when something looks effortless..."),
     Line("what-i-cut", "other-jump", 2.75, 1.11, "...ask me what I cut."),
     Line("go-on", "cards", 0.3, 0.99, "Go on. Leave."),
-    Line("be-fine", "alone-dotio", 0.15, 0.82, "We'll be fine."),
+    Line("be-fine", "alone-evo", 0.4, 0.82, "We'll be fine."),
     Line("take-six", "take-6", 0.1, 0.73, "Take six."),
 )
 

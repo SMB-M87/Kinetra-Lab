@@ -67,41 +67,31 @@ void wrong_guess(Stage &stage) {
 }
 
 void chase(Stage &stage) {
-    constexpr int slowing = 6;
     stage.film();
     Chase chase;
     std::vector<Vec2> player, ring;
-    stage.record_drawn(film_frames(8), [&](int frame) {
-        if (frame == Chase::slows_at)
-            chase.show_aim();
-        const double speed =
-            kinetra::lerp(1.0f, static_cast<float>(Chase::slowest),
-                          share_of(frame, Chase::slows_at - slowing, Chase::slows_at + slowing));
+    stage.record_drawn(Chase::pictures, [&](int frame) {
         for (int step = 0; step < Stage::film_steps_per_frame; ++step)
-            chase.step(speed);
-        player.push_back(chase.draw(stage.runtime(), Chase::round_the_player));
-        ring.push_back(chase.farthest_ring().value_or(nowhere));
+            chase.step(Chase::speed(frame));
+        player.push_back(chase.draw(stage.runtime(), Chase::seen_in(frame)));
+        ring.push_back(chase.ring().value_or(nowhere));
     });
     write_places(stage, player);
     write_places(stage, ring, "ring.txt");
 }
 
 void closed_machine(Stage &stage) {
-    constexpr int closes = film_frames(6), begins_to_move = closes + 5, there = closes + 50;
-    constexpr double slow = 0.5;
     stage.film();
     ClosedMachine floor;
     std::vector<Vec2> machine;
-    stage.record_drawn(film_frames(11), [&](int frame) {
-        if (frame == closes)
+    stage.record_drawn(ClosedMachine::pictures, [&](int frame) {
+        if (frame == ClosedMachine::plans_shown_in)
+            floor.show_plans();
+        if (frame == ClosedMachine::closes_in)
             floor.close();
         for (int step = 0; step < Stage::film_steps_per_frame; ++step)
-            floor.step(frame >= closes ? slow : 1);
-        const float near = share_of(frame, begins_to_move, there);
-        const auto &wide = ClosedMachine::around_the_machine, &close = ClosedMachine::where_one_turns;
-        machine.push_back(
-            floor.draw(stage.runtime(), {wide.view, kinetra::lerp(wide.middle, close.middle, near),
-                                         kinetra::lerp(wide.world_high, close.world_high, near)}));
+            floor.step(ClosedMachine::speed(frame));
+        machine.push_back(floor.draw(stage.runtime(), ClosedMachine::seen_in(frame)));
     });
     write_places(stage, machine);
 }
@@ -125,14 +115,11 @@ void hand(Stage &stage) {
 }
 
 void left_alone(Stage &stage) {
-    constexpr int pictures = film_frames(2.5);
-    constexpr float from = 1.42f, until = 1.52f;
     stage.film();
     LeftAlone launcher;
-    stage.record_drawn(pictures, [&](int frame) {
+    stage.record_drawn(LeftAlone::pictures, [&](int) {
         step_frame(launcher);
-        launcher.draw(stage.runtime(),
-                      kinetra::lerp(from, until, static_cast<float>(frame) / static_cast<float>(pictures)));
+        launcher.draw(stage.runtime());
     });
 }
 

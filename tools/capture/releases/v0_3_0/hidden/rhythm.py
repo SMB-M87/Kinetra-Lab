@@ -71,7 +71,8 @@ PIECES = (
         Part(at("your-turn"), THIN | {"motif"}),
         Part(when("wrong-guess", timeline.PLAYER_DISC_LANDS), THIN),
         Part(at("chase"), frozenset({"pulse", "bass", "hats", "quick"})),
-        Part(at("aim"), THIN),
+        Part(when("chase", timeline.TIME_SLOWS), THIN),
+        Part(when("chase", timeline.TIME_GOES_ON), frozenset({"pulse", "bass", "hats", "quick"})),
         Part(at("floor"), THIN | {"bass", "quick"}),
         Part(machine_stop()[1], THIN | {"motif"}),
     ), machine_stop()),
@@ -86,7 +87,7 @@ PIECES = (
     Piece(END, 0, (
         Part(at("other-jump"), THIN | {"bass", "motif"}),
         Part(at("cards"), THIN),
-        Part(at("alone-demo"), frozenset({"pulse", "bass", "hats", "quick"})),
+        Part(at("alone-evo"), frozenset({"pulse", "bass", "hats", "quick"})),
         Part(at("end-card"), THIN | {"bass"}, lands=True),
         Part(at("take-6"), frozenset({"pulse", "bass"})),
     ), (at("take-6", SHOTS["take-6"].hit / RATE), ends("black"))),

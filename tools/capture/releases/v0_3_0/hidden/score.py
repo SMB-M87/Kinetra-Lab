@@ -146,9 +146,10 @@ def reversi(_: Bus, effects: Bus) -> None:
 
 
 def dotio(_: Bus, effects: Bus) -> None:
-    for shot, slowed, gain in (("chase", False, 0.42), ("aim", True, 0.30)):
-        for picture in SHOTS_FIRED[shot]:
-            effects.play(bullet(slowed), when(shot, picture), gain, 0.3)
+    for picture in SHOTS_FIRED:
+        slowed = timeline.TIME_SLOWS <= picture
+        effects.play(bullet(slowed), when("chase", picture), 0.30 if slowed else 0.42, -0.4)
+    effects.play(thud(), when("chase", timeline.SHOT_LANDS), 0.55, 0.2)
 
 
 def i4sim(music: Bus, effects: Bus) -> None:
@@ -186,6 +187,8 @@ def other_jump(_: Bus, effects: Bus) -> None:
 
 
 def left_alone(music: Bus, effects: Bus) -> None:
+    music.play(bell(88), when("alone-evo", timeline.CHILD_IS_BORN), 0.3, -0.2)
+    effects.play(tick(900, 0.06, 80), when("alone-i4sim", timeline.PRODUCT_IS_DONE), 0.3)
     bells(music, at("end-card", 0.6))
     begin, hit = at("take-6"), at("take-6", SHOTS["take-6"].hit * FRAME)
     effects.play(tick(1800, 0.03, 160), begin, 0.5)

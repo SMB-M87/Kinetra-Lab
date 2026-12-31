@@ -68,34 +68,46 @@ class Chase {
     struct Aim {
         kinetra::Vec2 from, at;
         double shot_at, arrives;
+        std::size_t arrow;
     };
-    static constexpr double lead_seconds = 202.67;
-    static constexpr int slows_at = 120;
-    static constexpr double slowest = 0.25;
-    static constexpr WorldStaging round_the_player{
-        {kinetra::ViewMode::perspective, kinetra::radians(30), 0, kinetra::radians(45)}, {1.5f, 2.5f}, 22};
+    static constexpr double lead_seconds = 167.3;
+    static constexpr double watched_shot = 10086;
+    static constexpr int pictures = 182, shot_in = 23, slowed_in = 33, arrives_in = 137, speeds_up_in = 163;
+    static constexpr double slowest = 0.16, afterwards = 0.4;
+    static constexpr kinetra::SceneView pack_view{kinetra::ViewMode::perspective, kinetra::radians(30), 0,
+                                                  kinetra::radians(45)};
+    static constexpr WorldStaging round_the_player{pack_view, {-5.5f, 2}, 23};
+    static constexpr float nearer = 20.5f;
 
-    Chase();
+    explicit Chase(double lead = lead_seconds);
+    static double speed(int picture);
+    static WorldStaging seen_in(int picture);
     void step(double speed = 1);
-    void show_aim() { aim_shown_ = true; }
     kinetra::Vec2 draw(kinetra::Runtime &runtime, const WorldStaging &staging);
-    std::optional<kinetra::Vec2> farthest_ring() const { return farthest_ring_; }
 
     dotio::Application &application() { return application_; }
     const std::vector<Aim> &aims() const { return aims_; }
+    const std::optional<Aim> &watched() const { return watched_; }
+    bool watched_flies() const { return watched_flies_; }
+    std::optional<kinetra::Vec2> ring() const { return ring_; }
 
   private:
     void follow_arrows(const std::vector<bool> &flying);
+    void draw_watched(kinetra::Runtime &runtime, const kinetra::SceneCamera &eye);
 
     dotio::Application application_;
     kinetra::Camera2D camera_;
     std::vector<Aim> aims_;
     std::size_t corner_{};
-    bool aim_shown_{};
-    std::optional<kinetra::Vec2> farthest_ring_{};
+    std::optional<Aim> watched_{};
+    bool watched_flies_{};
+    std::optional<kinetra::Vec2> ring_{};
 };
 
 i4sim::Blueprint numbered_floor(std::string_view blueprint = i4sim_capture_blueprint);
+
+void draw_floor_with_routes(kinetra::Runtime &runtime, const i4sim::Simulation &simulation,
+                            const WorldStaging &staging);
 
 class ClosedMachine {
   public:
@@ -103,23 +115,30 @@ class ClosedMachine {
     static constexpr double lead_seconds = 75;
     static constexpr std::size_t machine = 8;
     static constexpr WorldStaging around_the_machine{
-        {kinetra::ViewMode::perspective, kinetra::radians(42), 0, kinetra::radians(45)}, {1100, 1480}, 1900};
-    static constexpr WorldStaging where_one_turns{around_the_machine.view, {830, 1730}, 1350};
+        {kinetra::ViewMode::perspective, kinetra::radians(42), 0, kinetra::radians(45)}, {1130, 1500}, 2020};
+    static constexpr float nearer = 1840;
+    static constexpr int pictures = 330, plans_shown_in = 148, closes_in = 180, slowed_in = 204;
+    static constexpr double slowest = 0.5;
 
     ClosedMachine();
+    static double speed(int picture);
+    static WorldStaging seen_in(int picture);
     void step(double speed = 1);
+    void show_plans() { plans_shown_ = true; }
     void close();
     kinetra::Vec2 draw(kinetra::Runtime &runtime, const WorldStaging &staging) const;
 
     const i4sim::Simulation &simulation() const { return controller_.simulation(); }
     std::vector<std::size_t> on_the_way() const;
     const std::vector<std::size_t> &sent_away() const { return sent_away_; }
+    const std::vector<std::vector<kinetra::Vec2>> &given_up() const { return given_up_; }
 
   private:
     i4sim::FactoryController controller_;
     kinetra::Camera2D camera_;
     std::vector<std::size_t> sent_away_;
-    std::vector<kinetra::Vec2> given_up_;
+    std::vector<std::vector<kinetra::Vec2>> given_up_;
+    bool plans_shown_{};
 };
 
 class Land {
@@ -166,6 +185,12 @@ struct Dive {
     static constexpr int pictures = 154, begun_before = 26, lands_at = 146;
 };
 
+struct Birth {
+    static constexpr double lead_seconds = 1718.1;
+    static constexpr int born_in = 11;
+    static constexpr WorldStaging beside_the_fire{Land::view, {-8, 28.9f}, 5.4f};
+};
+
 class Hand {
   public:
     static constexpr double lead_seconds = 1755.2;
@@ -198,12 +223,10 @@ class Hall {
   public:
     static constexpr WorldStaging seen_whole{
         {kinetra::ViewMode::perspective, kinetra::radians(50), 0, kinetra::radians(45)}, {4320, 3300}, 2700};
-    static constexpr WorldStaging seen_aslant{
-        {kinetra::ViewMode::perspective, kinetra::radians(48), kinetra::radians(15), kinetra::radians(45)},
-        {4320, 2500},
-        3700};
+    static constexpr WorldStaging one_machine{seen_whole.view, {4000, 4060}, 1080};
 
-    static constexpr int busy_at = 182, busy_again_at = 396;
+    static constexpr double busy_at = 182, one_is_served_at = 182.6;
+    static constexpr int done_in = 17;
 
     explicit Hall(double lead_seconds);
     void step();
@@ -218,9 +241,11 @@ class Hall {
 
 class LeftAlone {
   public:
+    static constexpr int pictures = 44;
+
     LeftAlone();
     void step();
-    void draw(kinetra::Runtime &runtime, float larger) const;
+    void draw(kinetra::Runtime &runtime) const;
 
   private:
     kinetra::LaunchMenu menu_;
