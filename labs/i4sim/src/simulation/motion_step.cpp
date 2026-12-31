@@ -103,10 +103,13 @@ void MoveMovers::run(MotionTick &tick) {
         auto &m = fleet.movers[i];
         if (!m.product)
             ++m.idle_ticks;
-        if (m.operator_held || !m.moving())
+        const bool drives =
+            !m.operator_held && m.moving() && (tick.routes_prepared || follow_route(goals, i));
+        if (!drives) {
+            if (m.lifecycle == MoverLifecycle::unreachable)
+                m.body.velocity = m.body.acceleration = {};
             continue;
-        if (!tick.routes_prepared && !follow_route(goals, i))
-            continue;
+        }
         MoverStep step{tick, i};
         if (!phases) {
             steps_.run(step);

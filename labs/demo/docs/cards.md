@@ -185,7 +185,7 @@ try: Raise HOME RANGE in AGENTS and watch the agents roam further.
 title: Showcase
 what: Where the showcase script sends its agents: stops, lures and formation slots.
 why: A showcase repeats without input; these points are what its agents steer for.
-try: Turn it on in Fleet and watch the agents trail their slots behind the lures.
+try: Turn it on in Fleet and watch the agents hold their slots behind the lures.
 ```
 
 ## The debug menu

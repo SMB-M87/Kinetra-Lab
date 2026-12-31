@@ -3832,6 +3832,7 @@ TEST_CASE("Evo's UPS meter stays full in every slow motion while the world keeps
 
 TEST_CASE("Evo's UPS meter sets its rate by the SPEED rule, slower and faster than usual (#1237)") {
     auto session = session_of(evo::Configuration::meadow, std::make_shared<kinetra_lab::GuideMemory>());
+    session->run_every_due_tick();
     auto &application = session->application();
     auto camera = window();
     SyntheticInput input;

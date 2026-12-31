@@ -465,14 +465,14 @@ TEST_CASE("Chaos reproduces its recorded characterization" * doctest::test_suite
 
 TEST_CASE("Fleet reproduces its recorded characterization") {
     check_authored(Scenario::fleet,
-                   "agents=12 bodies=19 renumbered=0 waypoints=23403 limited=208 formed=0 ended=0 plans=0 "
-                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=8e4dcb4530cdf6bd");
+                   "agents=12 bodies=19 renumbered=0 waypoints=0 limited=33 formed=0 ended=0 plans=0 "
+                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=09185c08525f9672");
 }
 
 TEST_CASE("Swarm reproduces its recorded characterization" * doctest::test_suite("long")) {
     check_authored(Scenario::swarm,
-                   "agents=30 bodies=36 renumbered=0 waypoints=61800 limited=7607 formed=0 ended=0 plans=0 "
-                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=49754b5481ec4fd0");
+                   "agents=30 bodies=36 renumbered=0 waypoints=0 limited=6594 formed=0 ended=0 plans=0 "
+                   "walked=0 teleports=0 selected=0 locked=0 forces=0 aids=0 state=82dc27146a89588c");
 }
 
 TEST_CASE("Rush Hour reproduces its recorded characterization (#911)") {
@@ -519,8 +519,8 @@ TEST_CASE("Chaos under legacy steering reproduces its recorded characterization"
 
 TEST_CASE("Fleet under legacy steering reproduces its recorded characterization") {
     check_legacy(Scenario::fleet,
-                 "agents=12 bodies=19 renumbered=0 waypoints=24943 limited=0 formed=0 ended=0 plans=0 "
-                 "walked=0 teleports=0 selected=0 locked=0 forces=28800 aids=28800 state=20e53cb29382d51d");
+                 "agents=12 bodies=19 renumbered=0 waypoints=23804 limited=0 formed=0 ended=0 plans=0 "
+                 "walked=0 teleports=0 selected=0 locked=0 forces=28800 aids=28800 state=9a657f8cc6505511");
 }
 
 TEST_CASE("Corridor with passing reproduces its recorded characterization") {
