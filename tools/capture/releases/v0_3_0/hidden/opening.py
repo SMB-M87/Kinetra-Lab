@@ -19,7 +19,7 @@ NAME = 170
 NAMED_AT = {"demo": (96, HEIGHT - 150, "lm"), "dotio": (96, 150, "lm"), "i4sim": (96, HEIGHT - 345, "lm"),
             "reversi": (60, HEIGHT / 2, "lm"), "skatepark": (96, HEIGHT - 150, "lm"), "evo": (WIDTH - 96, 150, "rm")}
 SMALLER = {"reversi": 140}
-SIGNED = 36
+SIGNED = 26
 
 
 def dive(shot: Shot, age: int) -> Image.Image:

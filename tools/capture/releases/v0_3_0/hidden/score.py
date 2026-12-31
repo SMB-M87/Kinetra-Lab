@@ -4,7 +4,7 @@ import numpy as np
 
 from . import rhythm, timeline
 from .footage import WORK
-from .instruments import (RATE, bass, bell, broken, bullet, crash, disc, fire, hat, hiss, kick, lifted, machine_hum,
+from .instruments import (RATE, bass, bell, broken, bullet, crash, disc, fire, hat, hiss, hit, kick, lifted, machine_hum,
                           machine_stops, pad, pluck, power_chord, riser, snare, tape_rewind, thud, tick, water,
                           wheels, whoosh)
 from .mixer import Bus, mixed, save
@@ -156,7 +156,8 @@ def dotio(_: Bus, effects: Bus) -> None:
     for picture in SHOTS_FIRED:
         slowed = timeline.TIME_SLOWS <= picture
         effects.play(bullet(slowed), when("chase", picture), 0.30 if slowed else 0.42, -0.4)
-    effects.play(thud(), when("chase", timeline.SHOT_LANDS), 0.55, 0.2)
+    effects.play(hit(), when("chase", timeline.SHOT_LANDS), 0.9, 0.2)
+    effects.play(kick(), when("chase", timeline.SHOT_LANDS), 0.6)
 
 
 def i4sim(music: Bus, effects: Bus) -> None:
@@ -189,7 +190,7 @@ def evo(music: Bus, effects: Bus) -> None:
     effects.play(hiss(), flood, 0.55, -0.3)
     effects.play(water(end - flood, when("hand", timeline.WATER_FULL) - flood), flood, 0.8, -0.2)
     food_falls(music, effects, when("hand", timeline.FOOD_GIVEN))
-    music.play(bell(WARM_CHORD[-1]), when("hand", timeline.FIRST_BITE), 0.3, -0.2)
+    music.play(bell(WARM_CHORD[-1]), when("hand", timeline.YOUNG_ONE_COMES), 0.3, -0.2)
 
 
 def other_jump(_: Bus, effects: Bus) -> None:

@@ -83,6 +83,17 @@ def thud() -> Sound:
     return heard
 
 
+def held(time: Sound, hold: float, release: float) -> Sound:
+    return np.clip(np.minimum(time / 0.001, (hold + release - time) / release), 0, 1)
+
+
+def hit() -> Sound:
+    time = clock(0.14)
+    share = np.minimum(1, time / 0.12)
+    heavy = np.sign(np.sin(2 * np.pi * np.cumsum(220 - 130 * share) / RATE))
+    return 0.45 * band(noise(time), 0, 6000) * held(time, 0.02, 0.12) + 0.35 * heavy * held(time, 0.02, 0.1)
+
+
 def power_chord(note: int, seconds: float, mute: bool = False) -> Sound:
     time = clock(seconds)
     strings = sum(saw(pitch(each) * bent, time) for each in (note, note + 7, note + 12) for bent in (0.996, 1.004))

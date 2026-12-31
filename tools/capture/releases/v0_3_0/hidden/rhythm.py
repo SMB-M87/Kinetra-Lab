@@ -72,7 +72,6 @@ PIECES = (
         Part(when("wrong-guess", timeline.PLAYER_DISC_LANDS), THIN),
         Part(at("chase"), frozenset({"pulse", "bass", "hats", "quick"})),
         Part(when("chase", timeline.TIME_SLOWS), THIN),
-        Part(when("chase", timeline.TIME_GOES_ON), frozenset({"pulse", "bass", "hats", "quick"})),
         Part(at("floor"), THIN | {"bass", "quick"}),
         Part(machine_stop()[1], THIN | {"motif"}),
     ), machine_stop()),

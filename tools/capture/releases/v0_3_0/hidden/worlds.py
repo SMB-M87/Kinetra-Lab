@@ -18,12 +18,12 @@ SQUARE = HEIGHT / SQUARES_HIGH
 BOARD_LEFT, BOARD_TOP = WIDTH / 2 - 4 * SQUARE, HEIGHT / 2 - 4 * SQUARE
 BOARD_COLOUR = (196, 206, 214)
 UNDER_THE_PLAYER, OVER_THE_RING = 92, 104
-RING, RING_SPREADS = 48, 12
 LAUNCHER_NEARER = 0.05
 SIGN_WITHIN = 180
-CLOSER, CLOSER_FROM, CLOSER_UNTIL = 0.08, 20, 140
-NAMED, UNNAMED, FADES = 214, 474, 14
-UNDER_THE_RING, WARMS = 92, 45
+CLOSER = 0.08
+NAMED, UNNAMED, FADES = 214, 420, 14
+NEAR_RING, SEES_THE_YOUNG = 170, 20
+OVER_THE_CREATURE, BESIDE_THE_RING, WARMS = 92, 84, 45
 HOME_NAMED = (570, 935)
 HAND_COLOUR = (115, 230, 200)
 
@@ -63,8 +63,7 @@ def lettered(image: Image.Image) -> Image.Image:
 
 
 def board(shot: Shot, age: int) -> Image.Image:
-    seen = START[shot.name] + age - START["your-turn"]
-    nearer = eased((seen - CLOSER_FROM) / (CLOSER_UNTIL - CLOSER_FROM))
+    nearer = (START[shot.name] + age - START["your-turn"]) / (START["chase"] - START["your-turn"])
     image = zoom(lettered(as_seen(picture_of(shot, age))), 1 + CLOSER * nearer, (0.5, 0))
     planned = since(shot, age, timeline.GUESS_SHOWN)
     if planned >= 0:
@@ -77,13 +76,11 @@ def dotio(shot: Shot, age: int) -> Image.Image:
     image, picture = as_seen(picture_of(shot, age)), shot.begin + age
     x, y = places("chase")[picture]
     shout(image, "YOU", age, (x, y + UNDER_THE_PLAYER), 60)
-    aimed, landed = picture - timeline.AIM_SHOWN, picture - timeline.SHOT_LANDS
+    aimed = picture - timeline.AIM_SHOWN
     if aimed < 0:
         return image
     hidden(image, "THE AIM", aimed)
     ring, spoken = places("chase", "ring.txt")[picture], picture - SPOKEN_AT["where-you-will-be"]
-    if landed >= 0:
-        ringed(image, ring, RING, 1 + landed / RING_SPREADS, 1 - landed / RING_SPREADS)
     if spoken >= 0:
         shout(image, "WHERE YOU'LL BE", spoken, (ring[0], ring[1] - OVER_THE_RING), 64, YELLOW, pop=0.06)
     return image
@@ -93,9 +90,9 @@ def floor(shot: Shot, age: int) -> Image.Image:
     image = as_seen(picture_of(shot, age))
     spoken = age - SPOKEN_AT["no-accidents"]
     if spoken >= 0:
-        shout(image, f"{timeline.ROBOTS} ROBOTS", spoken, (WIDTH - 80, HEIGHT - 180), 82, anchor="rm")
+        shout(image, f"{timeline.ROBOTS} ROBOTS", spoken, (64, 90), 58, anchor="lm")
     if spoken >= 36:
-        shout(image, "0 ACCIDENTS", spoken - 36, (WIDTH - 80, HEIGHT - 85), 82, YELLOW, "rm")
+        shout(image, "0 ACCIDENTS", spoken - 36, (64, 156), 58, YELLOW, "lm")
     return image
 
 
@@ -120,14 +117,23 @@ def on_its_word(image: Image.Image, picture: int, key: str, file: str) -> None:
 
 def this_one(image: Image.Image, picture: int) -> None:
     x, y = places("hand", "creature.txt")[picture]
+    if picture >= timeline.FOOD_GIVEN:
+        gone = picture - timeline.YOUNG_ONE_COMES - SEES_THE_YOUNG
+        back = min((picture - timeline.FOOD_GIVEN) / FADES, 1 - gone / FADES)
+        if back > 0:
+            ringed(image, (x, y), NEAR_RING, 1, eased(back))
+        return
     put_down = picture - timeline.HAND_PUTS_DOWN
     age, seen = put_down if put_down >= 0 else picture - NAMED, eased(1 - (picture - UNNAMED) / FADES)
     if age < 0 or seen <= 0:
         return
     ringed(image, (x, y), 56, popped(age, 1.2 if put_down >= 0 else 0.6), seen)
-    if put_down >= 0 or picture < timeline.HAND_OPENS:
-        size, below = int(46 * popped(age, 0.2)), UNDER_THE_RING if put_down >= 0 else -UNDER_THE_RING
-        write(image, "THIS ONE", (min(x, WIDTH - 150), y + below), font(BLACK_FACE, size), YELLOW, seen=seen)
+    face = font(BLACK_FACE, int(46 * popped(age, 0.2)))
+    if put_down >= 0:
+        write(image, "THIS ONE", (x + BESIDE_THE_RING, y), face, YELLOW, "lm",
+              eased(1 - (picture - timeline.HAND_OPENS_AGAIN + FADES) / FADES))
+    elif picture < timeline.HAND_OPENS:
+        write(image, "THIS ONE", (min(x, WIDTH - 150), y - OVER_THE_CREATURE), face, YELLOW, seen=seen)
 
 
 def carried(image: Image.Image, picture: int) -> None:

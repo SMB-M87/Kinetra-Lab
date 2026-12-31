@@ -54,7 +54,7 @@ class Act:
 
 TAKES = {
     "dive": Take("film-dive-clip", 154),
-    "four": Take("film-take-four-clip", 68),
+    "four": Take("film-take-four-clip", 47),
     "five": Take("film-take-five-clip", 83),
     "other-jump": Take("film-other-jump-clip", 130),
     "take-six": Take("film-take-six-clip", 85),
@@ -62,9 +62,9 @@ TAKES = {
     **{f"alone-{name}": Take(f"film-alone-{name}-clip", 44) for name in LEFT_ALONE},
     **{f"tile-{number}": Take(f"film-tile-{number}-clip", 38 if number in SHORT_FALLS else 39) for number in FALLS},
     "wrong-guess": Take("film-wrong-guess-clip", 240),
-    "chase": Take("film-chase-clip", 182),
+    "chase": Take("film-chase-clip", 154),
     "closed-machine": Take("film-closed-machine-clip", 330),
-    "hand": Take("film-hand-clip", 702),
+    "hand": Take("film-hand-clip", 648),
     "left-alone": Take("film-left-alone-clip", 44),
 }
 TILES = tuple(f"tile-{number}" for number in FALLS)
@@ -77,23 +77,23 @@ ACTS = (
         ("a clean jump", (
             Shot("hero", 66, ("five",), begin=3, hit=60),
             Shot("freeze", 55, ("five",), begin=69, still=54),
-            Shot("take-4", 66, ("four",), begin=1, hit=43),
+            Shot("take-4", 55, ("four",), begin=1, hit=43, still=9),
         )),
         ("what they hide", (
             Shot("grid", 154),
         )),
         ("six worlds", (
             *(Shot(f"world-{name}", 22, (f"world-{name}",)) for name in WORLDS),
-            Shot("title", 88, ("five",), begin=69, still=87),
+            Shot("title", 66, ("five",), begin=69, still=65),
         )),
     )),
     Act("the worlds", 14, (
         ("Reversi", (
-            Shot("your-turn", 92, ("wrong-guess",), begin=8),
-            Shot("wrong-guess", 118, ("wrong-guess",), begin=100),
+            Shot("your-turn", 80, ("wrong-guess",), begin=10),
+            Shot("wrong-guess", 116, ("wrong-guess",), begin=90),
         )),
         ("Dotio", (
-            Shot("chase", 182, ("chase",)),
+            Shot("chase", 154, ("chase",)),
         )),
         ("i4sim", (
             Shot("floor", 79, ("closed-machine",), begin=68),
@@ -102,7 +102,7 @@ ACTS = (
     )),
     Act("the hand", 18, (
         ("Evo", (
-            Shot("hand", 702, ("hand",)),
+            Shot("hand", 648, ("hand",)),
         )),
     )),
     Act("the end", 11, (
@@ -122,31 +122,31 @@ SHOTS = {shot.name: shot for act in ACTS for shot in act.shots()}
 
 TAKE_FIVE_SHOWN = 25
 GRID_FULL = 88
-TITLE_BELLS = 1.75
+TITLE_BELLS = 1.02
 TITLE_REVEALED = 17
 WHITE_DISC_LANDS = 25
-GUESS_SHOWN = 49
-PLAYER_DISC_LANDS = 109
-WHITE_TAKES_IT = 167
-SHOTS_FIRED = (8, 19, 23, 122, 147)
-AIM_SHOWN = 23
-TIME_SLOWS = 28
-SHOT_LANDS = 137
-TIME_GOES_ON = 140
+GUESS_SHOWN = 44
+PLAYER_DISC_LANDS = 98
+WHITE_TAKES_IT = 152
+SHOTS_FIRED = (4, 13, 24, 28, 127)
+AIM_SHOWN = 28
+TIME_SLOWS = 33
+SHOT_LANDS = 142
 PLANS_SHOWN = 148
 MACHINE_CLOSES = 180
 DETOUR_SHOWN = 200
 HOME_SEEN = 146
 HAND_COMES = 196
 HAND_OPENS = 252
-HAND_TAKES = 294
-HAND_PUTS_DOWN = 342
-HAND_OPENS_AGAIN = 388
-FLOOD_CHOSEN = 432
-WATER_FULL = 477
-HAND_OPENS_KINDLY = 597
-FOOD_GIVEN = 612
-FIRST_BITE = 641
+HAND_TAKES = 284
+HAND_PUTS_DOWN = 318
+HAND_OPENS_AGAIN = 352
+FLOOD_CHOSEN = 378
+WATER_FULL = 423
+HAND_OPENS_KINDLY = 543
+FOOD_GIVEN = 558
+FIRST_BITE = 564
+YOUNG_ONE_COMES = 615
 JUMP_LEAVES = 26
 CHILD_IS_BORN = 11
 PRODUCT_IS_DONE = 17
@@ -156,15 +156,15 @@ LINES = (
     Line("watch-this", "dive", 0.5, 0.76, "Watch this."),
     Line("effortless", "hero", 1.35, 0.67, "Effortless."),
     Line("take-five", "freeze", 0.3, 1.32, "That... was take five."),
-    Line("four", "take-4", 1.0, 1.08, "Oh, I liked four."),
+    Line("four", "take-4", 0.35, 1.08, "Oh, I liked four."),
     Line("thirty-three", "grid", 0.25, 2.91, "In one minute, these four riders fell thirty-three times."),
     Line("never-supposed", "grid", 3.45, 1.58, "You were never supposed to see this."),
     Line("kinetra", "world-demo", 0.35, 2.08, "I'm Kinetra. I run these worlds.", until="world-reversi"),
     Line("hide-things", "title", 0.25, 1.37, "And I hide things from you."),
-    Line("your-turn", "your-turn", 0.4, 0.70, "Your turn."),
-    Line("next-move", "your-turn", 1.45, 1.45, "I already picked your next move."),
+    Line("your-turn", "your-turn", 0.25, 0.70, "Your turn."),
+    Line("next-move", "your-turn", 1.15, 1.45, "I already picked your next move."),
     Line("not-on-the-list", "wrong-guess", 0.55, 1.26, "That wasn't on my list."),
-    Line("took-yours", "wrong-guess", 2.6, 1.07, "So I took yours."),
+    Line("took-yours", "wrong-guess", 2.45, 1.07, "So I took yours."),
     Line("shooting-at-you", "chase", 0.25, 1.29, "You think I'm shooting at you."),
     Line("not-at-you", "chase", 2.15, 0.64, "I'm not."),
     Line("where-you-will-be", "chase", 3.4, 1.25, "I'm shooting where you'll be."),
@@ -176,10 +176,10 @@ LINES = (
     Line("others-call", "hand", 3.55, 1.26, "It hears the others call."),
     Line("its-home", "hand", 6.9, 0.93, "This is its home."),
     Line("anything", "hand", 8.45, 1.21, "I could change anything."),
-    Line("so-i-did", "hand", 14.4, 0.74, "So I did."),
-    Line("oops", "hand", 15.8, 0.51, "Oops."),
-    Line("in-the-game", "hand", 18.55, 1.23, "Relax. In the game..."),
-    Line("yours", "hand", 20.4, 1.18, "...that hand is yours."),
+    Line("so-i-did", "hand", 12.6, 0.74, "So I did."),
+    Line("oops", "hand", 14.0, 0.51, "Oops."),
+    Line("in-the-game", "hand", 16.75, 1.23, "Relax. In the game..."),
+    Line("yours", "hand", 18.6, 1.18, "...that hand is yours."),
     Line("looks-effortless", "other-jump", 0.25, 1.66, "So when something looks effortless..."),
     Line("what-i-cut", "other-jump", 2.75, 1.11, "...ask me what I cut."),
     Line("go-on", "cards", 0.3, 0.99, "Go on. Leave."),

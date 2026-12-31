@@ -26,7 +26,8 @@ MOMENTS_OF_THE_HAND = {"moves_out": timeline.HOME_SEEN, "opens": timeline.HAND_O
                        "puts_it_down": timeline.HAND_PUTS_DOWN, "opens_again": timeline.HAND_OPENS_AGAIN,
                        "floods": timeline.FLOOD_CHOSEN, "pointer_comes": timeline.HAND_COMES,
                        "opens_kindly": timeline.HAND_OPENS_KINDLY, "feeds": timeline.FOOD_GIVEN,
-                       "first_bite": timeline.FIRST_BITE, "pictures": timeline.TAKES["hand"].pictures}
+                       "first_bite": timeline.FIRST_BITE, "young_one": timeline.YOUNG_ONE_COMES,
+                       "pictures": timeline.TAKES["hand"].pictures}
 MOMENTS_OF_THE_TAKES = {
     "Chase": {"pictures": timeline.TAKES["chase"].pictures, "shot_in": timeline.AIM_SHOWN,
               "arrives_in": timeline.SHOT_LANDS},
@@ -109,7 +110,7 @@ class HiddenFilm(unittest.TestCase):
                    ("hand", timeline.HAND_OPENS), ("hand", timeline.HAND_TAKES), ("hand", timeline.HAND_PUTS_DOWN),
                    ("hand", timeline.HAND_OPENS_AGAIN), ("hand", timeline.FLOOD_CHOSEN), ("hand", timeline.WATER_FULL),
                    ("hand", timeline.HAND_OPENS_KINDLY), ("hand", timeline.FOOD_GIVEN),
-                   ("hand", timeline.FIRST_BITE),
+                   ("hand", timeline.FIRST_BITE), ("hand", timeline.YOUNG_ONE_COMES),
                    *(("chase", picture) for picture in timeline.SHOTS_FIRED), ("chase", timeline.SHOT_LANDS),
                    ("closed", timeline.PLANS_SHOWN), ("alone-evo", timeline.CHILD_IS_BORN),
                    ("alone-i4sim", timeline.PRODUCT_IS_DONE)]
