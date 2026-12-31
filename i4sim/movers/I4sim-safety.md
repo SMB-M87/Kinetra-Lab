@@ -60,6 +60,11 @@ It works only with reciprocal steering, because that already looks for a speed w
 
 The rules for walls and for the lines of the traffic policies shape the speed a mover would like. The hard limits have the last word, and nothing changes the speed after them.
 
+**A trip beside a wall ends beside it.** Suppose a station's stop touches a wall. The hard limits keep the mover about 2 millimeters away, so it can never stand on the stop itself. Its trip therefore ends at the nearest spot in the same cell that the guarantee allows, and there it counts as arrived. That holds for every trip:
+
+- A stop or a parking place keeps its own position; only the mover stands beside it. Code that asks whether a mover is at its place uses `Mover::away_from`, because comparing the two positions would say no.
+- A goal set by hand moves to that spot itself. If its cell has none, the goal is refused with `GOAL REJECTED: NO ROOM FOR THE MOVER`.
+
 The guarantee holds for movers that start far enough apart. A pair that begins closer than it allows is kept from getting closer still, and is counted in `unguarded_solves()`. A contact that happens all the same is counted and not cut, so a mistake in the guarantee shows in the numbers and is not covered up.
 
 It is off by default. There is no row for it in the debug menu. You turn it on as the B side of a [comparison](I4sim-comparison), or in an experiment with `"geometry": {"guaranteedAvoidance": true}`.
