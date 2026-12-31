@@ -12,6 +12,7 @@
 #include "i4sim/simulation/planning_metrics.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/simulation/snapshot.h"
+#include "i4sim/testing/named_motion.h"
 #include "i4sim/testing/showcase.h"
 
 #include <doctest/doctest.h>
@@ -246,7 +247,7 @@ TEST_CASE("empty travel is the way to a product and back, not the way with one")
 }
 
 TEST_CASE("each remedy's timer counts its firings, and only its own") {
-    auto motion = reciprocal(true);
+    auto motion = test::with_original();
     auto plain = corridor(motion);
     motion.route_recovery = true;
     auto recovering = corridor(motion);
@@ -338,8 +339,9 @@ TEST_CASE("a mover that traffic stops waits for the one that has the way, its re
         CAPTURE(name);
         const auto path = test::showcase_blueprint(name);
         Simulation simulation(load_blueprint(path), 7);
-        const auto scenario = load_scenario(path);
+        auto scenario = load_scenario(path);
         REQUIRE(scenario);
+        scenario->motion = test::with_planner_off(scenario->motion);
         apply_scenario(*scenario, simulation);
         simulation.run();
         std::size_t stopped = 0, recovering = 0;
@@ -368,7 +370,7 @@ TEST_CASE("a mover that traffic stops waits for the one that has the way, its re
 }
 
 TEST_CASE("a mover held by the operator waits for nobody and seals the one behind it") {
-    auto simulation = corridor(reciprocal(true));
+    auto simulation = corridor(test::with_planner_off());
     Observed observed;
     drive_until_head_on(simulation, observed);
     simulation.toggle_mover(0);
@@ -465,7 +467,7 @@ TEST_CASE("a cycle open for exactly the limit is not late, one tick more is, at 
 TEST_CASE("the causes add up to the waiting wherever the measurement starts, inside a waiting window too") {
     for (const int offset : {0, 1, 7, 10, 19}) {
         CAPTURE(offset);
-        auto simulation = corridor(reciprocal(true));
+        auto simulation = corridor(test::with_planner_off());
         Observed observed;
         drive_until_head_on(simulation, observed);
         while (simulation.ticks() % 20 != 0 || observed.flow.waiting_by_displacement() < 0.35)
@@ -485,7 +487,7 @@ TEST_CASE("the causes add up to the waiting wherever the measurement starts, ins
 }
 
 TEST_CASE("a measurement counts from its start: no standstill is longer than the time measured") {
-    auto simulation = corridor(reciprocal(true));
+    auto simulation = corridor(test::with_planner_off());
     Observed observed;
     drive_until_head_on(simulation, observed);
     while (simulation.ticks() % 20 != 0 || observed.planning.cycles().longest_seconds < 3)
@@ -505,7 +507,7 @@ TEST_CASE("a measurement counts from its start: no standstill is longer than the
 
 TEST_CASE(
     "a copied and a restored simulation give the same wait-for graph, and count their timers from zero") {
-    auto simulation = corridor(reciprocal(true));
+    auto simulation = corridor(test::with_planner_off());
     Observed observed;
     drive_until_head_on(simulation, observed);
     while (simulation.fleet().timers.replans < 3)
@@ -682,11 +684,11 @@ TEST_CASE("the wait-for graph moves no mover that the operator holds") {
 }
 
 TEST_CASE("switching the wait-for graph off lets a yielding mover go on to its goal") {
-    auto simulation = corridor(on_graph(reciprocal(true)));
+    auto simulation = corridor(test::with_planner_off());
     drive_until_yielding(simulation);
     const auto goals =
         std::vector{simulation.fleet().movers[0].destination, simulation.fleet().movers[1].destination};
-    simulation.configure_motion(reciprocal(true));
+    simulation.configure_motion(test::with_original());
     CHECK(yielding(simulation) == 0);
     for (int tick = 0; tick < 1000; ++tick) {
         simulation.tick();
@@ -702,7 +704,7 @@ TEST_CASE("in the factory a yielding mover keeps its goal and its product, and n
     std::size_t yields = 0;
     for (const std::uint32_t seed : {17U, 64U, 73U}) {
         CAPTURE(seed);
-        auto simulation = factory(on_graph(every_policy()), seed);
+        auto simulation = factory(test::with_planner_off(every_policy()), seed);
         for (int tick = 0; tick < 24000; ++tick) {
             const auto before = simulation.fleet();
             simulation.tick();
@@ -777,7 +779,7 @@ TEST_CASE("a mover that another keeps from the last millimeters to its goal wait
         CAPTURE(short_of_it);
         Simulation simulation(load_blueprint(test::showcase_blueprint("corridor-passing")));
         simulation.set_workload(false);
-        simulation.configure_motion(reciprocal(true));
+        simulation.configure_motion(test::with_planner_off());
         REQUIRE(simulation.move_to(0, {900, 700}));
         REQUIRE(simulation.move_to(1, {1015 - short_of_it, 700}));
         simulation.run();
@@ -1397,7 +1399,7 @@ TEST_CASE("a mover that made way while its parking place was taken drives home o
 
 TEST_CASE(
     "a mover held while it yields to a cycle stands still, and both reach their goal once it is freed") {
-    auto simulation = corridor(on_graph(reciprocal(true)));
+    auto simulation = corridor(test::with_planner_off());
     drive_until_yielding(simulation);
     const std::size_t yielder = simulation.fleet().yields_to_cycle(0) ? 0 : 1;
     const std::vector<Vec2> goals{simulation.fleet().movers[0].destination,
@@ -1424,7 +1426,7 @@ TEST_CASE(
 
 TEST_CASE(
     "a new goal for a mover that yields to a cycle ends the yielding, and the mover reaches that goal") {
-    auto simulation = corridor(on_graph(reciprocal(true)));
+    auto simulation = corridor(test::with_planner_off());
     drive_until_yielding(simulation);
     const std::size_t yielder = simulation.fleet().yields_to_cycle(0) ? 0 : 1;
     const Vec2 behind = yielder == 0 ? Vec2{300, 300} : Vec2{1900, 1100};
@@ -1688,7 +1690,8 @@ TEST_CASE(
 }
 
 namespace {
-Simulation on_two_lanes(float length, const std::vector<Vec2> &starts, const std::vector<Vec2> &goals) {
+Simulation on_two_lanes(float length, const std::vector<Vec2> &starts, const std::vector<Vec2> &goals,
+                        const MotionSettings &motion = on_graph(reciprocal(true))) {
     Blueprint floor;
     floor.name = "movers on two lanes";
     floor.dimension = {length, 400};
@@ -1700,16 +1703,16 @@ Simulation on_two_lanes(float length, const std::vector<Vec2> &starts, const std
             {std::to_string(i), Model::apm4330, starts[i] - mover_spec(Model::apm4330).dimension / 2});
     Simulation simulation(floor);
     simulation.set_workload(false);
-    simulation.configure_motion(on_graph(reciprocal(true)));
+    simulation.configure_motion(motion);
     for (std::size_t i = 0; i < goals.size(); ++i)
         REQUIRE(simulation.move_to(i, goals[i]));
     simulation.run();
     return simulation;
 }
 
-Simulation yielding_into_a_third() {
+Simulation yielding_into_a_third(const MotionSettings &motion = on_graph(reciprocal(true))) {
     return on_two_lanes(1000, {{300, 300}, {100, 300}, {100, 100}, {700, 300}},
-                        {{300, 100}, {900, 100}, {500, 100}, {100, 100}});
+                        {{300, 100}, {900, 100}, {500, 100}, {100, 100}}, motion);
 }
 
 Simulation meeting_the_one_let_pass() {
@@ -1746,7 +1749,7 @@ TEST_CASE("a cycle whose remedy runs into a third mover is tried again until its
 }
 
 TEST_CASE("a snapshot at any tick of a wait that is still open goes on as the run does") {
-    auto simulation = yielding_into_a_third();
+    auto simulation = yielding_into_a_third(test::with_planner_off());
     std::size_t open = 0;
     for (int tick = 0; tick < 1600; ++tick) {
         simulation.tick();
@@ -1991,7 +1994,7 @@ TEST_CASE("one member of each cycle yields in the tick the cycle closes, and all
             {std::to_string(i), Model::apm4330, starts[i] - mover_spec(Model::apm4330).dimension / 2});
     Simulation simulation(floor);
     simulation.set_workload(false);
-    simulation.configure_motion(on_graph(reciprocal(true)));
+    simulation.configure_motion(test::with_planner_off());
     for (const std::size_t i : {0U, 1U, 2U, 3U})
         REQUIRE(simulation.move_to(i, starts[i ^ 1U]));
     simulation.run();

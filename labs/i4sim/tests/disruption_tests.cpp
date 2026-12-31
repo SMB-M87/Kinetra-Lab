@@ -8,6 +8,7 @@
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/event_counts.h"
+#include "i4sim/testing/named_motion.h"
 #include "i4sim/testing/showcase.h"
 
 #include <doctest/doctest.h>
@@ -624,17 +625,12 @@ TEST_CASE("an aisle opens by any cell it covers, recorded at the cell it was clo
 }
 
 namespace {
-Simulation head_on_at_the_pocket() {
+Simulation head_on_at_the_pocket(const MotionSettings &settings) {
     auto floor = side_pocket();
     floor.movers = {{"eastward", Model::apm4330, {22.5f, 222.5f}},
                     {"westward", Model::apm4330, {1222.5f, 222.5f}}};
     Simulation s(floor);
     s.set_workload(false);
-    auto settings = s.motion_settings();
-    settings.heatmap = false;
-    settings.profile = SteeringProfile::reciprocal;
-    settings.geometry.guaranteed_avoidance = true;
-    settings.planning.wait_for_graph = true;
     s.configure_motion(settings);
     REQUIRE(s.move_to(0, {1300, 300}));
     REQUIRE(s.move_to(1, {100, 300}));
@@ -648,7 +644,7 @@ bool yields(const Simulation &s) {
 }
 
 TEST_CASE("a mover that yields to a cycle does not drive into an aisle that closes on its way") {
-    auto s = head_on_at_the_pocket();
+    auto s = head_on_at_the_pocket(i4sim::test::with_planner_off());
     while (!yields(s)) {
         REQUIRE(s.ticks() < 4000);
         s.tick();
@@ -673,7 +669,10 @@ TEST_CASE("a mover that yields to a cycle does not drive into an aisle that clos
 }
 
 TEST_CASE("no mover yields to a cycle through an aisle that is closed already") {
-    auto s = head_on_at_the_pocket();
+    MotionSettings settings;
+    settings.heatmap = false;
+    settings.geometry.guaranteed_avoidance = settings.planning.wait_for_graph = true;
+    auto s = head_on_at_the_pocket(settings);
     const auto pocket = std::size_t(s.floor_plan().grid().cell({900, 500}));
     REQUIRE(s.disrupt({DisruptionKind::aisle_block, pocket, true}));
     for (int tick = 0; tick < 6000; ++tick) {
@@ -690,7 +689,7 @@ TEST_CASE("no mover yields to a cycle through an aisle that is closed already") 
 }
 
 TEST_CASE("a mover held while it yields does not drive into an aisle that closed meanwhile") {
-    auto s = head_on_at_the_pocket();
+    auto s = head_on_at_the_pocket(i4sim::test::with_planner_off());
     while (!yields(s)) {
         REQUIRE(s.ticks() < 4000);
         s.tick();

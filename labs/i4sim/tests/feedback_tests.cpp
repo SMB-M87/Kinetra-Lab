@@ -2,6 +2,7 @@
 #include "i4sim/control/blueprint_session.h"
 #include "i4sim/presentation/detail/feedback.h"
 #include "i4sim/simulation/simulation.h"
+#include "i4sim/testing/named_motion.h"
 #include "i4sim/testing/showcase.h"
 
 #include <kinetra/view/motion.h>
@@ -42,12 +43,9 @@ std::ptrdiff_t visible(const Feedback &feedback, const kinetra::ui::Motion &moti
     });
 }
 
-Simulation head_on() {
+Simulation head_on(const MotionSettings &motion) {
     Simulation simulation(load_blueprint(test::showcase_blueprint("corridor-passing")));
     simulation.set_workload(false);
-    auto motion = simulation.motion_settings();
-    motion.profile = SteeringProfile::reciprocal;
-    motion.corridor_traffic = false;
     simulation.configure_motion(motion);
     REQUIRE(simulation.move_to(0, {1900, 700}));
     REQUIRE(simulation.move_to(1, {300, 700}));
@@ -63,7 +61,7 @@ Simulation factory(std::uint32_t seed = 42, std::string_view floor = "1680x960+"
 }
 
 TEST_CASE("a mover that stalls gets one ring in the blocked moment, and one more when it is freed") {
-    auto simulation = head_on();
+    auto simulation = head_on(test::with_original());
     Feedback feedback;
     feedback.advance(frame, simulation, 1);
     std::vector<Shown> moments;
@@ -115,7 +113,7 @@ TEST_CASE("a mover that fails and is repaired pulses once each, also while the r
 }
 
 TEST_CASE("a stalled mover that fails pulses as blocked, not as freed") {
-    auto simulation = head_on();
+    auto simulation = head_on(test::with_planner_off());
     for (int tick = 0; tick < 1500; ++tick)
         simulation.tick();
     REQUIRE(simulation.stalls().details(0));
@@ -254,6 +252,7 @@ TEST_CASE("in calm a ring stands still for its time and is gone after, and else 
 
 TEST_CASE("every stall of a busy run pulses at its mover in the tick it starts and in the tick it ends") {
     auto simulation = factory(42, "3840x2400");
+    simulation.configure_motion(test::with_planner_off());
     Feedback feedback;
     feedback.advance(frame, simulation, 1);
     std::size_t begun = 0, ended = 0;
