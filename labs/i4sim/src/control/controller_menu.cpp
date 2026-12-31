@@ -1,4 +1,5 @@
 #include "i4sim/control/controller_menu.h"
+#include "i4sim/simulation/detail/per_tick_settings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -52,8 +53,18 @@ void step_horizon(MotionSettings &motion, int delta) {
     motion.horizon = double(steps) / motion.steps_per_second;
 }
 
+bool in_force(MotionSettings motion, bool MotionSettings::*policy) {
+    motion.*policy = true;
+    return detail::policies_in_force(motion).*policy;
+}
+
+void mark_legacy(kinetra::DebugEntry &entry, bool legacy) {
+    if (legacy)
+        entry.value = [] { return std::string("LEGACY"); };
+}
+
 constexpr kinetra::LayerRow<Layer> layer_rows[]{{"GRID", Layer::grid},
-                                                {"HEATMAP", Layer::heatmap},
+                                                {"RESERVATIONS", Layer::reservations},
                                                 {"PATHS", Layer::paths},
                                                 {"ROUTES", Layer::routes},
                                                 {"RETREAT TARGETS", Layer::retreat_targets},
@@ -148,7 +159,9 @@ void ControllerMenu::add_motion_entries(std::vector<kinetra::DebugEntry> &entrie
                               rows.change([choice](MotionSettings &m) { choose_planner(m, choice); });
                       },
                   .card = "i4sim.menu.planner"});
-    entries.push_back(rows.check("RECOVERY", &MotionSettings::route_recovery));
+    auto recovery = rows.check("RECOVERY", &MotionSettings::route_recovery);
+    mark_legacy(recovery, !in_force(motion(), &MotionSettings::route_recovery));
+    entries.push_back(std::move(recovery));
     entries.push_back(rows.number(
         "SPEED", [](const MotionSettings &m) { return number_text(m.speed); },
         [](MotionSettings &m) { m.speed /= parameter_step; },
@@ -193,19 +206,20 @@ void ControllerMenu::add_motion_entries(std::vector<kinetra::DebugEntry> &entrie
 void ControllerMenu::add_traffic_entries(std::vector<kinetra::DebugEntry> &entries) {
     const auto first = entries.size();
     const auto rows = blueprint_.motion_setter();
-    entries.push_back(rows.check("CORRIDOR TRAFFIC", &MotionSettings::corridor_traffic));
-    entries.push_back(rows.check("JUNCTION TRAFFIC", &MotionSettings::junction_traffic));
-    entries.push_back(rows.check("PARKING TRAFFIC", &MotionSettings::parking_traffic));
-    auto passing = rows.check("PREDICTIVE PASS", &MotionSettings::predictive_passing);
-    if (!supports_predictive_passing(blueprint_.simulation().motion_settings().profile))
-        passing.value = [] { return std::string("LEGACY"); };
-    entries.push_back(std::move(passing));
-    entries.push_back(rows.check("MAKE WAY", &MotionSettings::make_way));
-    entries.push_back(rows.check("DEPARTURE CHECK", &MotionSettings::departure_check));
-    auto right_of_way = rows.check("RIGHT OF WAY", &MotionSettings::right_of_way);
-    if (!supports_right_of_way(blueprint_.simulation().motion_settings().profile))
-        right_of_way.value = [] { return std::string("LEGACY"); };
-    entries.push_back(std::move(right_of_way));
+    const MotionSettings &motion = blueprint_.simulation().motion_settings();
+    const auto policy = [&](std::string label, bool MotionSettings::*setting, bool supported = true) {
+        auto row = rows.check(std::move(label), setting);
+        mark_legacy(row, !supported || !in_force(motion, setting));
+        entries.push_back(std::move(row));
+    };
+    policy("CORRIDOR TRAFFIC", &MotionSettings::corridor_traffic);
+    policy("JUNCTION TRAFFIC", &MotionSettings::junction_traffic);
+    policy("PARKING TRAFFIC", &MotionSettings::parking_traffic);
+    policy("PREDICTIVE PASS", &MotionSettings::predictive_passing,
+           supports_predictive_passing(motion.profile));
+    policy("MAKE WAY", &MotionSettings::make_way);
+    policy("DEPARTURE CHECK", &MotionSettings::departure_check);
+    policy("RIGHT OF WAY", &MotionSettings::right_of_way, supports_right_of_way(motion.profile));
     kinetra_lab::name_cards(entries, first, "i4sim.menu");
 }
 

@@ -707,7 +707,8 @@ const std::vector<Scene> &scenes() {
                   }),
             study("study-i4sim-grid-heatmap",
                   [](Stage &stage) {
-                      study_i4sim(stage, {"PATHS", "VELOCITY", "FORCES", "BORDERS", "DETECTION", "HEATMAP"});
+                      study_i4sim(stage,
+                                  {"PATHS", "VELOCITY", "FORCES", "BORDERS", "DETECTION", "RESERVATIONS"});
                   }),
             study("study-i4sim-paths",
                   [](Stage &stage) {

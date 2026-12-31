@@ -10,6 +10,7 @@
 #include "i4sim/presentation/session.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/drawn_solids.h"
+#include "i4sim/testing/planned_run.h"
 #include "i4sim/testing/showcase.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
@@ -18,6 +19,7 @@
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/frame_reader.h>
+#include <kinetra/simulation/geometry.h>
 #include <kinetra/simulation/math.h>
 #include <kinetra/view/scene_camera.h>
 #include <kinetra/view/synthetic_input.h>
@@ -225,6 +227,11 @@ TEST_CASE("every debug layer draws in every view, alone and together, over a dis
         if (mover.product)
             simulation.disrupt({DisruptionKind::rush_order, std::size_t(*mover.product), true});
     feedback.advance(0.01, simulation, 1);
+    auto planned = i4sim::test::busy_planned_run("1680x960+", 4);
+    for (int tick = 0; tick < 100; ++tick)
+        planned.tick();
+    auto reservations = i4sim::ViewLayers::none();
+    reservations.toggle(i4sim::Layer::reservations);
     for (const Vec2 window : {desktop, phone}) {
         Runtime runtime("i4sim layers", int(window.x), int(window.y));
         runtime.reader().read_back(true);
@@ -252,15 +259,162 @@ TEST_CASE("every debug layer draws in every view, alone and together, over a dis
                     one.toggle(i4sim::parent_layer(layer));
                 CHECK_NOTHROW(drawn(one));
             }
-            for (const auto layer : {i4sim::Layer::grid, i4sim::Layer::heatmap, i4sim::Layer::detection,
-                                     i4sim::Layer::contact_shapes}) {
+            for (const auto layer :
+                 {i4sim::Layer::grid, i4sim::Layer::detection, i4sim::Layer::contact_shapes}) {
                 auto one = i4sim::ViewLayers::none();
                 one.toggle(layer);
                 CHECK(drawn(one) != bare);
             }
             CHECK(drawn(every_layer()) != bare);
+            const auto planned_picture = [&](const i4sim::ViewLayers &layers) {
+                runtime.begin(i4sim::world_background);
+                i4sim::draw_world(runtime, planned, layers, 0, 1, {}, view);
+                runtime.end();
+                return runtime.reader().frame().rgba;
+            };
+            CHECK(planned_picture(reservations) != planned_picture(i4sim::ViewLayers::none()));
         }
     }
+}
+
+TEST_CASE("the reservations paint each band in its mover's color and leave the run alone, in every view") {
+    auto bare = i4sim::test::busy_planned_run(), layered = i4sim::test::busy_planned_run();
+    auto on = i4sim::ViewLayers::none();
+    on.toggle(i4sim::Layer::reservations);
+    for (const Vec2 window : {desktop, phone}) {
+        CAPTURE(window.x);
+        Runtime runtime("i4sim reservations", int(window.x), int(window.y));
+        runtime.reader().read_back(true);
+        runtime.poll(false);
+        runtime.camera.viewport = window;
+        frame_floor(runtime.camera, layered);
+        std::array<int, scene_views.size()> painted{};
+        for (int tick = 1; tick <= 400; ++tick) {
+            bare.tick();
+            layered.tick();
+            if (tick % 40 != 0)
+                continue;
+            CAPTURE(tick);
+            const auto bands = i4sim::reservation_bands(layered);
+            for (std::size_t i = 0; i < scene_views.size(); ++i) {
+                const auto &[name, view] = scene_views[i];
+                CAPTURE(name);
+                const auto ends_drawn = [&](const i4sim::Simulation &simulation,
+                                            const i4sim::ViewLayers &layers) {
+                    runtime.begin(i4sim::world_background);
+                    i4sim::draw_world(runtime, simulation, layers, std::nullopt, 1, {}, view);
+                    runtime.end();
+                    std::vector<Pixel> pixels;
+                    for (const auto &stretch : bands.stretches)
+                        pixels.push_back(
+                            drawn_at(runtime, pixel_at(runtime.camera, view, flip_y(stretch.to))));
+                    return pixels;
+                };
+                const auto before = ends_drawn(bare, i4sim::ViewLayers::none());
+                const auto after = ends_drawn(layered, on);
+                for (std::size_t at = 0; at < bands.stretches.size(); ++at) {
+                    const auto &stretch = bands.stretches[at];
+                    painted[i] += after[at] != before[at] &&
+                                  shows(after[at], i4sim::reservation_color(stretch.mover, stretch.ahead));
+                }
+                CHECK(bare.fingerprint() == layered.fingerprint());
+            }
+        }
+        for (std::size_t i = 0; i < painted.size(); ++i) {
+            CAPTURE(scene_views[i].name);
+            CHECK(painted[i] > 50);
+        }
+    }
+}
+
+TEST_CASE("where reserved bands cross the floor taken soonest is on top, and every mover stands over them") {
+    auto simulation = i4sim::test::busy_planned_run();
+    auto on = i4sim::ViewLayers::none();
+    on.toggle(i4sim::Layer::reservations);
+    Runtime runtime("i4sim crossing reservations", int(desktop.x), int(desktop.y));
+    runtime.reader().read_back(true);
+    runtime.poll(false);
+    runtime.camera.viewport = desktop;
+    frame_floor(runtime.camera, simulation);
+    const float pixel = 1 / runtime.camera.pixels_per_unit;
+    const auto box = [](Vec2 position, Vec2 half_extents) {
+        kinetra::Body body;
+        body.shape = kinetra::Shape::box;
+        body.position = position;
+        body.half_extents = half_extents;
+        return kinetra::convex_shape(body);
+    };
+    const auto picture = [&](const i4sim::ViewLayers &layers) {
+        runtime.begin(i4sim::world_background);
+        i4sim::draw_world(runtime, simulation, layers, std::nullopt, 1, {}, {});
+        runtime.end();
+    };
+    const auto seen_at = [&](Vec2 place) {
+        return drawn_at(runtime, pixel_at(runtime.camera, {}, flip_y(place)));
+    };
+    int crossings = 0;
+    for (int tick = 1; tick <= 1600; ++tick) {
+        simulation.tick();
+        if (tick % 80 != 0)
+            continue;
+        CAPTURE(tick);
+        const auto &movers = simulation.fleet().movers;
+        const auto bands = i4sim::reservation_bands(simulation);
+        std::vector<kinetra::ConvexShape> stretches, solids;
+        for (const auto &stretch : bands.stretches)
+            stretches.push_back(i4sim::reserved_outline(simulation, stretch));
+        for (const auto &mover : movers)
+            solids.push_back(box(mover.body.position, mover.body.half_extents));
+        for (const auto &end : bands.ends)
+            solids.push_back(box(end.position, movers[end.mover].body.half_extents));
+        for (const auto &producer : simulation.production().producers())
+            solids.push_back(box(producer.definition.position, simulation.blueprint().cell_size / 2));
+        picture(i4sim::ViewLayers::none());
+        std::vector<Pixel> bare;
+        std::vector<bool> bare_floor;
+        for (const auto &mover : movers)
+            bare.push_back(seen_at(mover.body.position));
+        for (const auto &stretch : bands.stretches)
+            bare_floor.push_back(shows(seen_at(stretch.to), i4sim::plan_color::floor));
+        picture(on);
+        for (std::size_t mover = 0; mover < movers.size(); ++mover) {
+            CAPTURE(mover);
+            CHECK(seen_at(movers[mover].body.position) == bare[mover]);
+        }
+        for (std::size_t spotted = 0; spotted < bands.stretches.size(); ++spotted) {
+            const Vec2 place = bands.stretches[spotted].to;
+            const auto spot = box(place, {2 * pixel, 2 * pixel});
+            if (!bare_floor[spotted] || std::ranges::any_of(solids, [&](const auto &solid) {
+                    return kinetra::distance(spot, solid).distance < 2 * pixel;
+                }))
+                continue;
+            std::optional<std::size_t> top;
+            bool clear = true;
+            std::vector<std::size_t> crossing;
+            for (std::size_t i = 0; i < stretches.size(); ++i) {
+                if (kinetra::distance(spot, stretches[i]).distance > 0)
+                    continue;
+                const auto &stretch = bands.stretches[i];
+                crossing.push_back(stretch.mover);
+                if (top && stretch.ahead == bands.stretches[*top].ahead)
+                    clear = clear && stretch.mover == bands.stretches[*top].mover;
+                if (!top || stretch.ahead < bands.stretches[*top].ahead) {
+                    top = i;
+                    clear = kinetra::covered(spot, std::array{stretches[i]});
+                }
+            }
+            REQUIRE(top);
+            if (!clear ||
+                std::ranges::all_of(crossing, [&](std::size_t mover) { return mover == crossing.front(); }))
+                continue;
+            const auto &soonest = bands.stretches[*top];
+            CAPTURE(place.x);
+            CAPTURE(place.y);
+            CHECK(shows(seen_at(place), i4sim::reservation_color(soonest.mover, soonest.ahead)));
+            ++crossings;
+        }
+    }
+    CHECK(crossings > 40);
 }
 
 TEST_CASE("a visit to the other views changes neither the 2D picture nor the run") {

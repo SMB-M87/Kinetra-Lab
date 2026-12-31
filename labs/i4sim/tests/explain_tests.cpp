@@ -140,7 +140,7 @@ TEST_CASE("a running blueprint shows nothing without an explain card") {
         CHECK(unexplained(*session) == 0);
     }
     REQUIRE(shows(*session, "i4sim.layer.grid"));
-    click_card(*session, input, camera, "i4sim.layer.heatmap", rest);
+    click_card(*session, input, camera, "i4sim.layer.reservations", rest);
     click_card(*session, input, camera, "i4sim.layer.contact_shapes", rest);
     if (!shows(*session, "i4sim.layer.encounter"))
         click_card(*session, input, camera, "i4sim.layer.aids", rest);

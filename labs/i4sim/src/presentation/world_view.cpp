@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <ranges>
 #include <span>
 #include <string_view>
 
@@ -21,7 +22,8 @@ using namespace kinetra;
 
 constexpr Color floor_color = plan_color::floor, blocked_cell_color = plan_color::blocked_cell,
                 grid_line_color = plan_color::grid_line;
-constexpr float full_heat_weight = 16;
+constexpr int fade_steps = 32;
+constexpr float soonest_strength = 0.8f, latest_strength = 0.2f;
 constexpr float stop_shade = 0.4f;
 constexpr Color mover_alert_color = mover_color::alert;
 constexpr Color selection_color = mover_color::selection;
@@ -82,10 +84,6 @@ void draw_floor(Runtime &runtime, const Simulation &simulation, const ViewLayers
                                  standing(simulation, solid_share::blocked_cell), blocked_cell_color);
         if (!run.floor)
             continue;
-        if (!grid.blocked(id) && layers.shows(Layer::heatmap)) {
-            const float weight = std::min(1.f, grid.weight(id) / full_heat_weight);
-            runtime.renderer().box(center, blueprint.cell_size / 2, 0, heatmap_color(weight));
-        }
         if (layers.shows(Layer::grid)) {
             const auto corner = grid.center(id) - blueprint.cell_size / 2,
                        opposite = corner + blueprint.cell_size;
@@ -348,9 +346,24 @@ void draw_over_mover(Runtime &runtime, const Simulation &simulation, const ViewL
         draw_debug_box(runtime, flip_y(position), mover.body.half_extents, 0, mover_alert_color);
 }
 
+void draw_reservations(Runtime &runtime, const Simulation &simulation) {
+    const auto bands = reservation_bands(simulation);
+    for (const auto &stretch : bands.stretches) {
+        auto outline = reserved_outline(simulation, stretch);
+        for (Vec2 &point : std::span(outline.points).first(outline.count))
+            point = flip_y(point);
+        runtime.renderer().polygon(outline.core(), reservation_color(stretch.mover, stretch.ahead));
+    }
+    for (const auto &end : bands.ends)
+        draw_debug_box(runtime, flip_y(end.position), simulation.fleet().movers[end.mover].body.half_extents,
+                       0, reservation_color(end.mover));
+}
+
 void draw_under_movers(Runtime &runtime, const Simulation &simulation, const ViewLayers &layers, float blend,
                        const MoverTrails &trails, bool flat) {
     const auto &movers = simulation.fleet().movers;
+    if (layers.shows(Layer::reservations))
+        draw_reservations(runtime, simulation);
     if (layers.shows(Layer::detection)) {
         const auto &motion = simulation.motion_settings();
         for (const auto &mover : movers)
@@ -434,6 +447,47 @@ void draw_selected_aisle(Runtime &runtime, const Simulation &simulation, int ori
     const float ring = runtime.camera.world_length(3);
     draw_debug_box(runtime, flip_y(bounds.center()), bounds.half_extents() + Vec2{ring, ring}, 0,
                    selection_color);
+}
+
+ReservationBands reservation_bands(const Simulation &simulation) {
+    ReservationBands bands;
+    const auto &planning = simulation.planning();
+    const auto plans = planning.plans();
+    const double now = simulation.shown_time(), fade_step = planning.times().horizon / fade_steps;
+    for (int step = fade_steps - 1; step >= 0; --step) {
+        const double begin = now + step * fade_step, end = begin + fade_step;
+        for (std::size_t mover = 0; mover < plans.size(); ++mover) {
+            for (const auto &segment : plans[mover].claimed | std::views::reverse) {
+                const double from = std::max(begin, segment.start), to = std::min(end, segment.end);
+                if (segment.from != segment.to && from < to)
+                    bands.stretches.push_back({mover, float(step) / (fade_steps - 1),
+                                               position_at(segment, from), position_at(segment, to)});
+            }
+        }
+    }
+    for (std::size_t mover = 0; mover < plans.size(); ++mover)
+        if (plans[mover].moving)
+            bands.ends.push_back({mover, plans[mover].claimed.back().to});
+    return bands;
+}
+
+ConvexShape reserved_outline(const Simulation &simulation, const ReservedStretch &stretch) {
+    const auto &shape = simulation.planning().plans()[stretch.mover].shape.shape;
+    std::vector<Vec2> corners;
+    for (const Vec2 place : {stretch.from, stretch.to})
+        for (const Vec2 corner : shape.core())
+            corners.push_back(place + corner);
+    return convex_hull(corners);
+}
+
+Color reservation_color(std::size_t mover) {
+    constexpr auto colors = ui::default_theme().colors.categories;
+    return colors[mover % colors.size()];
+}
+
+Color reservation_color(std::size_t mover, float ahead) {
+    return mix_perceptual(floor_color, reservation_color(mover),
+                          lerp(soonest_strength, latest_strength, ahead));
 }
 
 Color heatmap_color(float share) {

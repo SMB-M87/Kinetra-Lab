@@ -60,7 +60,7 @@ try: Right-click it: the HUD shows QUEUE and REMAINING, and it is blocked until 
 title: Processing place
 what: The darker square where a mover stands while its producer works on the product.
 why: One mover at a time: the others wait in the queue, which is why routes bunch up here.
-try: Turn on HEATMAP and see the cells around it warm up.
+try: Turn on RESERVATIONS and see which mover holds this place next.
 ```
 
 ```card id=i4sim.object.blocked_cell
@@ -255,11 +255,11 @@ why: Routes are planned on this grid with A*, cell by cell.
 try: Zoom in on a narrow aisle and count its cells.
 ```
 
-```card id=i4sim.layer.heatmap
-title: Heatmap
-what: Free cells tinted by how busy they are.
-why: Under HEAT A* a busy cell costs more, so routes spread over the floor.
-try: Switch PLANNER between HEAT A* and A* and watch the routes.
+```card id=i4sim.layer.reservations
+title: Reservations
+what: The floor each moving mover has reserved: a band that fades with time and ends in an outline.
+why: Movers that plan ahead hold a place for a time; without planning the layer is empty.
+try: Find two bands that cross and watch which mover passes first.
 ```
 
 ```card id=i4sim.layer.paths
@@ -423,10 +423,12 @@ The debug menu ([Controls](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim#con
 | Section | Rows |
 | --- | --- |
 | SIMULATION | RUNNING, SINGLE TICK, RESTART FLOOR, UPS, FPS, WORKLOAD, ZOOM, FRAME SCENE |
-| LAYERS | GRID, HEATMAP, PATHS, VELOCITY, FORCES, AIDS, BORDERS, DETECTION, CONTACT SHAPES, each with its parts below it while on; arrows are a share of SPEED or FORCE |
+| LAYERS | GRID, RESERVATIONS, PATHS, VELOCITY, FORCES, AIDS, BORDERS, DETECTION, CONTACT SHAPES, each with its parts below it while on; arrows are a share of SPEED or FORCE |
 | MOTION | PROFILE, PLANNER (HEAT A*, A*, OFF), RECOVERY, SPEED, FORCE, HORIZON, STEP, RESET PARAMETERS |
 | TRAFFIC | CORRIDOR, JUNCTION and PARKING TRAFFIC, PREDICTIVE PASS, MAKE WAY, DEPARTURE CHECK, RIGHT OF WAY |
 | SYSTEMS | PREPARE ROUTES, RESOLVE CONTACTS: the [motion systems](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim#a-motion-tick) that may be switched off, a debug function |
+
+A row that says LEGACY keeps its setting without effect: PREDICTIVE PASS and RIGHT OF WAY under a profile without them, and those two with RECOVERY, CORRIDOR TRAFFIC and JUNCTION TRAFFIC while the movers plan ahead by reservations.
 
 ```card id=i4sim.menu.panel
 title: Debug menu
@@ -584,7 +586,7 @@ try: Switch it on and watch PARK WAIT.
 
 ```card id=i4sim.menu.predictive_pass
 title: Predictive pass
-what: Pairs two head-on movers early on checked side lanes; LEGACY under profiles without it.
+what: Pairs two head-on movers early on checked side lanes; LEGACY where it has no effect.
 why: Head-on movers on an open floor otherwise brake in front of each other.
 try: Inspect a mover in a pass: PASSING shows PARTNER and PHASE.
 ```
@@ -1262,4 +1264,4 @@ try: Start i4sim again with the same seed.
 
 ## Colors
 
-Every set of colors that carries meaning stays apart for every color vision, which `palette_tests` checks ([#501](https://github.com/SMB-M87/Kinetra-Lab/issues/501)): the arrows on a mover (seek bluish green, collision vermilion, border orange, predictive reddish purple, result white, velocity sky blue, Okabe-Ito hues from the theme), together with the parts of AIDS (encounter green, wanted lavender, trail gray, sensing cream) the route and targets (route blue, retreat mauve, passing purple) and the mover's gray body, all drawn from the same mover; a mover's states; the producers with a blocked one in salmon, beside the route that ends at one; and the traffic zones with the route and targets in them. The HEATMAP runs from the floor's color to orange in OKLab, so a busier cell is lighter under every vision.
+Every set of colors that carries meaning stays apart for every color vision, which `palette_tests` checks ([#501](https://github.com/SMB-M87/Kinetra-Lab/issues/501)): the arrows on a mover (seek bluish green, collision vermilion, border orange, predictive reddish purple, result white, velocity sky blue, Okabe-Ito hues from the theme), together with the parts of AIDS (encounter green, wanted lavender, trail gray, sensing cream) the route and targets (route blue, retreat mauve, passing purple) and the mover's gray body, all drawn from the same mover; a mover's states; the producers with a blocked one in salmon, beside the route that ends at one; and the traffic zones with the route and targets in them. The end report's picture of the busy cells runs from the floor's color to orange in OKLab, so a busier cell is lighter under every vision. RESERVATIONS gives the movers the theme's eight category colors in turn and mixes each towards the floor's color with the time ahead. Only at full strength, in the outlines, do these eight stay apart for every color vision, which Kinetra's `color_vision_tests` checks. The faded bands do not, so follow a band to its mover or its outline to see whose it is; with more than eight movers a color repeats.
