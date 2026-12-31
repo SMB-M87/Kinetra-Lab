@@ -173,8 +173,8 @@ std::vector<Vec2> passing_route(const Goals &goals, std::size_t index, Vec2 targ
         }
         return {};
     }
-    auto route =
-        clearance_route(goals.floor, m, target, obstacles, goals.motion.settings.path_planning, ties);
+    const bool round_corners = purpose == MakeWayRoute::yielding || goals.motion.settings.path_planning;
+    auto route = clearance_route(goals.floor, m, target, obstacles, round_corners, ties);
     if (purpose == MakeWayRoute::yielding && !i4sim::detail::MakeWay::traffic_clear(goals, m, route, regions))
         return {};
     return route;

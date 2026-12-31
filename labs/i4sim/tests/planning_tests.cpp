@@ -644,6 +644,22 @@ TEST_CASE(
     CHECK(simulation.motion().collisions() == 0);
 }
 
+TEST_CASE("with path planning off a mover that yields in a corridor backs out round the corner") {
+    auto simulation = corridor(test::with_planner_off());
+    REQUIRE_FALSE(simulation.motion_settings().path_planning);
+    drive_until_yielding(simulation);
+    const std::size_t yielder = simulation.fleet().yields_to_cycle(0) ? 0 : 1;
+    const auto way = simulation.fleet().yields[yielder]->route.route();
+    CHECK(way.size() > 1);
+    const float half = simulation.fleet().movers[yielder].body.half_extents.x;
+    CHECK((way.back().x + half < 600 || way.back().x - half > 1600));
+    for (int tick = 0; tick < 6000; ++tick)
+        simulation.tick();
+    for (const auto &mover : simulation.fleet().movers)
+        CHECK_FALSE(mover.moving());
+    CHECK(simulation.motion().collisions() == 0);
+}
+
 TEST_CASE("a cycle through a mover that is almost at its goal is resolved too") {
     auto simulation = corridor(reciprocal(true));
     Observed observed;
