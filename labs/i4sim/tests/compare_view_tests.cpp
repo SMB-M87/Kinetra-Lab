@@ -91,6 +91,29 @@ TEST_CASE("the chooser hangs from COMPARE and its rows and START fit a finger in
     }
 }
 
+TEST_CASE("COMPARE and START stand where web_smoke.mjs taps them on a phone") {
+    constexpr auto shown = kinetra::GifButton::shown;
+    struct Phone {
+        Vec2 window;
+        Rect start;
+    };
+    constexpr std::array phones{Phone{{390, 844}, {{74, 306}, {296, 36}}},
+                                Phone{{844, 390}, {{241, 306}, {296, 36}}}};
+    for (const auto &phone : phones) {
+        CAPTURE(phone.window.x);
+        const auto cell = i4sim::compare_button_rect(shown, phone.window.x);
+        CHECK(cell.left() == 229);
+        CHECK(cell.top() == 3);
+        CHECK(cell.size.x == 70);
+        CHECK(cell.size.y == 18);
+        const auto start = i4sim::chooser_layout(phone.window, shown).start;
+        CHECK(start.left() == phone.start.left());
+        CHECK(start.top() == phone.start.top());
+        CHECK(start.size.x == phone.start.size.x);
+        CHECK(start.size.y == phone.start.size.y);
+    }
+}
+
 TEST_CASE("the chooser answers the keys: down and up choose, Enter starts, Escape closes") {
     i4sim::CompareChooser chooser;
     SyntheticInput input;
