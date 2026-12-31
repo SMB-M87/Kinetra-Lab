@@ -53,7 +53,7 @@ MAKE WAY solves that in two steps. First it looks for a route around the parked 
 A few rules keep the remedy from becoming a new problem:
 
 - The whole trip is checked beforehand, both ways, at the exact size of the mover.
-- Only a mover without a task of its own is asked. It keeps its parking place while it is away.
+- Only a mover without a task of its own is asked. It keeps its parking place while it is away. A mover that you sent somewhere is asked only [with planned routes](#a-mover-at-a-goal-you-gave).
 - While it is away it takes no part in other agreements, such as passing.
 - A trip that has cleared nothing after six seconds is ended.
 - If the mover that stepped aside gets stuck itself, it goes back to being an ordinary mover after 1.2 seconds, and production can give it work again.
@@ -62,12 +62,25 @@ The course of such a request is Kinetra's [making way](https://github.com/SMB-M8
 
 Not every exit can be opened. If there is no free spot nearby, or the way to it runs through a [closed aisle](I4sim-disruptions#a-closed-aisle), make way reports that it cannot help, and the mover waits.
 
+### A mover at a goal you gave
+
+You send a mover to a spot in an aisle, and there it stands, with nothing to do. It is not parked, so by the rules above nobody asks it to leave, and a mover behind it can wait forever. When the movers [drive by planned routes](I4sim-planning-routes) (`reservations`), it is therefore asked as well, unless it carries a product.
+
+It returns to the goal you gave, not to its parking place, because you put it there. Meanwhile the factory keeps that spot free: no refuge, waiting place or parking place taken over from another mover is chosen on it. You can still send another mover there, and that later goal wins. The first one then waits for the spot, and after six seconds without progress it stays where it is.
+
+While it is on its way back it asks nobody else to make room. Otherwise two movers in one lane would send each other away again and again.
+
+If the floor changes during the trip, or `reservations` is switched off, the mover is sent back to its goal as if you had just given it. When a new wall covers that goal, it drives to its parking place.
+
+One case is left out: without [shared parking places](I4sim-parking-demand), a mover that has to park on that very spot does not ask, and waits.
+
 ## Which remedy for what
 
 | Reason of the stall | What helps |
 | --- | --- |
 | A mover stands still, and there is room around it | Route recovery, make way |
 | A parked mover fills the only way through | Make way |
+| An idle mover at a goal you gave fills it | [Make way](#a-mover-at-a-goal-you-gave), with planned routes only |
 | Two movers face each other on an open floor | Right of way, or [predictive passing](I4sim-passing) beforehand |
 | Two movers face each other in a corridor | [Corridor recovery](I4sim-traffic#corridor-recovery) |
 | A mover cannot leave its parking place | [Departure check](I4sim-parking#departure-check), make way |
