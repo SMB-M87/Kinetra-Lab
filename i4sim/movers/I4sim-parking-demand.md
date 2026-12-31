@@ -69,7 +69,7 @@ In the two long runs in which a free mover once waited 89 and 150 seconds for it
 - **The movers share out the places of the floor,** one each, at every moment. A snapshot in which they do not is refused.
 - **`Mover::parking` changes during a run.** Build something per place from `start_place`, or a restored run may choose the other of two equal ways.
 - **Switch it off, and every mover gets its start place back.**
-- **On a [changed floor](I4sim-floor-change)** movers keep the places that are left, and the others share the rest. A wall on a start place is refused, whoever parks there. Pause a run with EDIT and CONTINUE without a change, and it goes on as if you had not paused it.
+- **On a [changed floor](I4sim-floor-change)** movers keep the places that are left, and the others share the rest. A wall on a start place is [refused](I4sim-floor-change#what-is-refused) as long as the mover that started there stays, whoever parks there. Delete or move that mover, and the place can go. Pause a run with EDIT and CONTINUE without a change, and it goes on as if you had not paused it.
 - **A snapshot holds who has which place,** under [version 10](I4sim-changing#snapshots).
 
 ## Known limits
