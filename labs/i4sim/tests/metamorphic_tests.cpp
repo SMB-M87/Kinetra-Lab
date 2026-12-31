@@ -6,6 +6,7 @@
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/simulation/planning_metrics.h"
 #include "i4sim/simulation/simulation.h"
+#include "i4sim/testing/named_motion.h"
 #include "i4sim/testing/pressure.h"
 #include "i4sim/testing/recorder.h"
 #include "i4sim/testing/showcase.h"
@@ -809,8 +810,7 @@ struct Retreat {
 
 std::optional<Retreat> corridor_retreat(const Blueprint &blueprint, int quarters) {
     auto simulation = with_ties(i4sim::test::transformed(blueprint, turned(quarters)), true);
-    auto motion = simulation.motion_settings();
-    motion.profile = SteeringProfile::reciprocal;
+    auto motion = i4sim::test::with_planner_off();
     motion.corridor_traffic = true;
     simulation.configure_motion(motion);
     REQUIRE(simulation.move_to(0, on_turned_floor({1900, 700}, blueprint, quarters)));

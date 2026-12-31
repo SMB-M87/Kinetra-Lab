@@ -12,6 +12,7 @@
 #include "i4sim/testing/floor_changes.h"
 #include "i4sim/testing/floors.h"
 #include "i4sim/testing/invariants.h"
+#include "i4sim/testing/named_motion.h"
 #include "i4sim/testing/walled_floor.h"
 
 #include <doctest/doctest.h>
@@ -837,6 +838,7 @@ TEST_CASE("a stall under way at a change ends there and keeps its place in the r
 
 TEST_CASE("what a change cuts off ends in the event log before the change, and starts anew after it") {
     const auto cut = [](Simulation run, EventKind start, EventKind end, int ticks_after) {
+        run.configure_motion(test::with_planner_off(run.motion_settings()));
         run.record_events(true);
         const auto open = [&run] { return test::open_spells(run.event_log().events()).open; };
         const auto last = [&run] {

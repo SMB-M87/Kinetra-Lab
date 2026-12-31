@@ -1,6 +1,7 @@
 #include "i4sim/simulation/event_log_entry.h"
 #include "i4sim/testing/bench_adapter.h"
 #include "i4sim/testing/invariants.h"
+#include "i4sim/testing/named_motion.h"
 #include "i4sim/testing/showcase.h"
 
 #include <doctest/doctest.h>
@@ -897,7 +898,7 @@ MotionSettings planning_motion(bool policies) {
 }
 
 TEST_CASE("the measurements before and after a warm-up add up to those of the whole run") {
-    const auto motion = planning_motion(true);
+    const auto motion = test::with_planner_off(planning_motion(true));
     const auto blueprint = load_blueprint(blueprint_directory() / "4320x2400.json");
     const std::uint64_t half = 8000;
     const auto before = run_motion(blueprint, 3, motion, {.ticks = half});
