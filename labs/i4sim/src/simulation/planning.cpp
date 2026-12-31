@@ -10,6 +10,7 @@
 #include <iterator>
 #include <limits>
 #include <ranges>
+#include <string_view>
 #include <tuple>
 #include <utility>
 
@@ -35,8 +36,8 @@ namespace {
 constexpr double forever = std::numeric_limits<double>::infinity();
 
 auto rank(const Fleet &fleet, std::size_t index) {
-    const auto &product = fleet.movers[index].product;
-    return std::tuple{!product, product.value_or(0), index};
+    const Mover &mover = fleet.movers[index];
+    return std::tuple{!mover.product, mover.product.value_or(0), std::string_view(mover.definition.id)};
 }
 
 struct Claim {
@@ -253,15 +254,19 @@ void Planning::build(const FloorPlan &floor, const Fleet &fleet, const PerTickSe
     grid_ = floor.grid();
     const int cells = grid_->width() * grid_->height();
     const float room = reservation_.clearance + braking_ + motion.scaled(same_point_mm);
+    std::vector<const Mover *> movers;
+    for (const Mover &mover : fleet.movers)
+        movers.push_back(&mover);
+    std::ranges::sort(movers, {}, [](const Mover *mover) { return std::string_view(mover->definition.id); });
     std::vector<Vec2> bodies;
-    for (const auto &mover : fleet.movers)
-        if (std::ranges::find(bodies, mover.body.half_extents) == bodies.end())
-            bodies.push_back(mover.body.half_extents);
+    for (const Mover *mover : movers)
+        if (std::ranges::find(bodies, mover->body.half_extents) == bodies.end())
+            bodies.push_back(mover->body.half_extents);
     for (const Vec2 half_extents : bodies) {
         std::vector<Vec2> places = floor.processing_goals();
-        for (const auto &other : fleet.movers)
-            if (other.body.half_extents == half_extents)
-                places.push_back(start_place(other));
+        for (const Mover *other : movers)
+            if (other->body.half_extents == half_extents)
+                places.push_back(start_place(*other));
         FloorRoadmap built{half_extents, {}, grid_roadmap(*grid_, half_extents, places), {}, {}};
         built.cells.resize(std::size_t(cells));
         for (std::size_t node = 0; node < built.roadmap.node_count(); ++node)

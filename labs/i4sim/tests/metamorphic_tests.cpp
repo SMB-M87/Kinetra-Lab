@@ -1432,14 +1432,16 @@ TEST_CASE("with ties by travel the ways out of close starting places are the sam
     CHECK(farthest_from_other_factory("4320x2400", reversed(movers), 1000) < divergence_mm);
 }
 
+TEST_CASE("with ties by travel the ways out of close starting places turn with their floor") {
+    CHECK(farthest_from_other_factory("4320x2400", turned(2), 300) < divergence_mm);
+}
+
 TEST_CASE("with ties by travel a factory keeps its plans in any order of movers that carry no product") {
     const auto movers = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json").movers.size();
     CHECK(farthest_from_other_factory("3840x2400", reversed(movers), 8700, 7) < divergence_mm);
 }
 
-TEST_CASE(
-    "finding: in reverse order movers without products that drive by plans take turns in another order" *
-    doctest::should_fail()) {
+TEST_CASE("in reverse order movers without products that drive by plans take turns in the same order") {
     check_relation("reverse order, driving by plans", lane_intrusion_scenario(), every_planning_switch(),
                    reversed(lane_intrusion_scenario().goals.size()), divergence_mm);
 }
