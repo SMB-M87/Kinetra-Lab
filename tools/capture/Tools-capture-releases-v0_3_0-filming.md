@@ -1,97 +1,108 @@
 # Filming the v0.3.0 video
 
-Every shot of [the v0.3.0 video](Tools-capture-releases-v0_3_0) comes out of the program itself, so anybody can film it again and get the same picture. This page tells which world the film lives in, how to make and cut the shots, and how to count the film's figures yourself. [A page of its own](Tools-capture-releases-v0_3_0-filming-shots) lists the shots.
+Every shot of [the v0.3.0 video](Tools-capture-releases-v0_3_0) comes out of the program itself, so anybody can film it again. This page tells how one command makes the film, and what stops it when a line is no longer true. The first film of this version and the loose shots follow.
 
 ## Table of contents
 
-- [The world of the film](#the-world-of-the-film)
-- [The shots of the film](#the-shots-of-the-film)
-- [Count it yourself](#count-it-yourself)
-- [The cut](#the-cut)
+- [Two films in one folder](#two-films-in-one-folder)
+- [Make the film](#make-the-film)
+- [The takes](#the-takes)
+- [What stops the film](#what-stops-the-film)
+- [Change the film](#change-the-film)
 - [The loose shots](#the-loose-shots)
-- [Make it](#make-it)
+- [Make the first film](#make-the-first-film)
 - [Why a shot can go stale](#why-a-shot-can-go-stale)
-- [Change it](#change-it)
+- [Change a loose shot](#change-a-loose-shot)
 - [Invariants](#invariants)
 
-[The script](Tools-capture-releases-v0_3_0) · [Its shorts](Tools-capture-shorts-v0_3_0) · [A version's video](Tools-capture-video) · [Documentation index](Home)
+[The script](Tools-capture-releases-v0_3_0) · [The first film's shots](Tools-capture-releases-v0_3_0-filming-shots) · [Its shorts](Tools-capture-shorts-v0_3_0) · [A version's video](Tools-capture-video) · [Documentation index](Home)
 
-## The world of the film
+## Two films in one folder
 
-Almost the whole film is one hour in one world. It is the world that ONE LINE in the launcher starts, with one seed chosen. A run you play [stops at the first field](Evo-playing-end#which-worlds-end), at 9:17 in this world; a film goes on past it.
+- **The film, *What I hide from you*,** is made by `hidden/make.sh`.
+- **The first film,** the story of one family in Evo, is made by `film.sh`, which the *Video* workflow runs. [A page of its own](Tools-capture-releases-v0_3_0-filming-shots) has its world, its cut, its shots and how to change them.
 
-```sh
-line="--graduates --settle --one-founder --habitat regions --seed 50"
-```
+Both are in [the version's film folder](https://github.com/SMB-M87/Kinetra-Lab/tree/main/tools/capture/releases/v0_3_0).
 
-The founder is Ina. These are the moments the film needs, in minutes and seconds of the world's time. One second is 60 ticks.
-
-| When | What |
-| --- | --- |
-| 0:09.4 | Her first child |
-| 1:30.0 | She dies |
-| 4:00 and 4:06.3 | Nightfall, and the first fire |
-| 5:13.1 and 5:24.5 | Grazer 124 picks up stone, and starts a camp with it at (19.8, 7.8), by the ford |
-| 7:26.6, 9:17.0, 11:27.6 | The first hut, field and cart |
-| 17:02.1, 17:46.1, 18:54.0 | Kiln, engine and mine, all in the camp at (1.1, −4.8) |
-| 28:51.5 | Grazer 942 is born |
-| 29:00 to 30:00 | The sixth night, with eight hunters. The last fire goes out at 29:57.4 |
-| 30:21.5 | 942 dies |
-| 39:00 | Fifty-seven alive, all from 942 |
-
-**Never store this world and load it again.** A loaded world gets newcomers and is no longer the story of one line. So each shot starts at zero and runs fast to its moment: `speed=0:705,10:705,11:1` spends ten pictures on almost four minutes and then goes on at normal speed. Cut those first pictures off. A film of 33 minutes made this way had as many grazers at each of 201 moments as the same hour without a window.
-
-## The shots of the film
-
-The film is cut from twelve shots, from Ina's ninety seconds to another founder in an empty meadow. [The shots of the v0.3.0 video](Tools-capture-releases-v0_3_0-filming-shots) gives each with its lines from `shoot.sh`, what you see at which picture, and the part of the voice it carries. It also explains the keys that steer the camera.
-
-## Count it yourself
-
-The film's hour, with a line in a file for every birth, death, fire and trip:
+## Make the film
 
 ```sh
-kinetra_evo $line --seconds 3600 --observe seed-50
+tools/capture/setup_voice.sh                       # once: the voice, into .docs/voice
+tools/capture/releases/v0_3_0/hidden/make.sh ~/hidden .docs/voice
 ```
 
-`lineage.jsonl` names the parent of everyone who is born, so it answers who descends from grazer 942. `tribes.jsonl` counts the living and `events.jsonl` has the crafts. For the fifty families, run seeds 1 to 50 and add `--start rift` for the ones in the west. An hour takes a few seconds.
-
-## The cut
-
-`script.py` in [the film's folder](https://github.com/SMB-M87/Kinetra-Lab/tree/main/tools/capture/releases/v0_3_0) holds the film: for each scene its take, the pictures it uses, and its lines. The film's length follows from it.
+The first folder is for the work; `film.mp4` and its subtitles, `film.srt`, end up there. You need ffmpeg and the font Inter (`fonts-inter`). From an empty folder it takes about an hour, or 20 minutes if the compiler has built the labs before.
 
 ```mermaid
 flowchart LR
-    Script["script.py: scenes, lines,<br/>the pictures each line speaks of"] --> Timing["timing.py: when<br/>each line starts"]
-    Voice["v0.2.0's speak.py:<br/>the voice"] --> Timing
-    Takes["the takes, with data<br/>for every picture"] --> Cut
-    Timing --> Cut["cut.py"]
-    Cut --> Video["video, title, description,<br/>subtitles, transcript"]
+    Timeline["timeline.py: shots,<br/>lines, moments"] --> Takes["filming.py:<br/>the takes"]
+    Timeline --> Voice["voice.py:<br/>the lines"]
+    Timeline --> Sound["rhythm.py, score.py,<br/>mixer.py: music, effects, levels"]
+    Takes --> Picture["opening.py, worlds.py:<br/>every picture"]
+    Voice --> Sound
+    Picture --> Film["film.mp4<br/>and film.srt"]
+    Sound --> Film
 ```
 
-*Takeaway:* a line knows which pictures show what it says, and the cut stops when the voice misses them.
+*Takeaway:* one file holds the shots, lines and moments, and everything else reads it.
 
-- **`cuts`** lists the pictures of a scene: first, last and, if it is not one by one, the step. A step of 2 plays twice as fast, 0.5 shows each picture twice.
-- **`pause`** is the silence before a line, in seconds. **`at`** makes a line wait for a picture instead.
-- **`seen`** gives the pictures in which you can see what the line says. If a longer line runs out of them, `cut.py` says so and renders nothing.
-- **`holds`** is what the take's data must say in every picture while the line is spoken, such as 57 alive.
+- **It films only what is missing.** Delete a folder in `takes`, inside the work folder, to film that take again.
+- **It films the last commit.** The labs are built in a copy of the repository, `tree` in the work folder, and that copy is not refreshed. After a change to C++ or to a patch, commit, remove it with `git worktree remove --force ~/hidden/tree` and run the script again.
+- **Do not edit the film's Python while it runs.** It reads those files from your own checkout.
 
-A take must hold every picture of its cut. If it is shorter, the cut stops and names the take, so a scene never freezes on its last picture.
+## The takes
 
-The voice, the reading of the takes and the subtitles are those of [v0.2.0's video](Tools-capture-releases-v0_2_0#how-it-works), imported from its folder. Music, title cards and a thumbnail are not made yet; they come after the user has seen the draft. The description has one marked place, for the link to the version's discussion, which exists only after the tag.
+Each take is a scene of [the capture tool](Tools-capture-scenes) at 30 pictures per second.
+
+| Take | From | What is filmed |
+| --- | --- | --- |
+| `dive` | Evo, seed 54, at 29:09 | From the whole land into creature 822, in one curve. Time slows to a fifth, and its brain comes to rest |
+| `four`, `five`, `take-six` | Skatepark, seed 1 | Tries 20, 21 and 59 of the riders' first minute. `four` ends before the head sinks into a step, and the film holds its last picture |
+| `other-jump` | The same minute, at 11.7 s | A ride of another rider |
+| `tile-…`, 33 of them | The same minute | Every fall, from beside the place where it ends |
+| `world-…`, six | All six labs | A glimpse of 0.7 s, with one slow push of the camera |
+| `wrong-guess` | Reversi against STRATEGIST, seed 42 | The game after seven moves |
+| `chase` | Dotio on HARD, seed 36, at 2:47 | One shot, from the bow to the player. The tool steers the player, who can be hit only from picture 38 on, once time has slowed |
+| `closed-machine` | i4sim, seed 49, at 1:15 | The machine closes after six seconds, and a robot on its way there turns round |
+| `hand` | Evo, seed 54, at 29:17 | 21 seconds without a cut: creature 822 again, its brain, its home, and what the hand does |
+| `left-alone` | The launcher | It stands still; the edit moves a little nearer |
+| `alone-…`, three | Evo, i4sim and Demo | A birth, a finished piece of work and a closing circle, 1.5 s each, without any input |
+
+**Slow motion is the game's own clock, run slower.** The picture is drawn between two ticks, as in the game, and moves on evenly.
+
+**Evo is filmed in [calm mode](Shared-look#calm-mode).** At night the light round a fire switches every six ticks, like a fault. Calm mode holds it still, nothing more.
+
+Two patches of its own are put on the copy only, never on the labs. `skater.patch` writes down what the riders rehearse and plays one try back, from a camera of its own. `clean.patch` takes the names, rings and plates out of Evo's picture, and the names off i4sim's floor. A capture has no mouse pointer, so the film draws one where the take says it was. The dots between the hand and a creature that is taken up are drawn too: the game moves it in one tick.
+
+## What stops the film
+
+- **The riders:** filming stops if they do not make 33 falls in 246 tries, if take five is not the fifth try at its place and the first that lands, or if the rider of `other-jump` does not land.
+- **The hand:** filming stops if its menu is not open when the pointer goes to it.
+- **A take** with more or fewer pictures than the timeline asks for.
+- **The voice:** a line that takes longer than planned, or lies less than 12 dB above the other sound.
+
+`test_hidden_film.py` reads the timeline: each line falls inside its shot, cuts fall on the beat, every shot seen in Dotio is heard, and the numbers said are those shown. `film_takes_tests.cpp` plays Reversi, Dotio and i4sim without a window and counts what the lines say. `film_motion_tests.cpp`, in a `graphics` build, films the takes and checks the dive, the firelight, the birth and every line about Evo's creature in the pictures over which it is spoken. Run these after a change to a lab.
+
+## Change the film
+
+| To | Change |
+| --- | --- |
+| Say something else | The line in `timeline.py`, with its length in seconds, and [the script](Tools-capture-releases-v0_3_0#the-script) |
+| Make a shot longer | Its pictures in `timeline.py`: a multiple of the beat of its act. The take must hold them. The music follows by itself |
+| Film something else | The take's scene, `film_….cpp` in the capture tool. If a line speaks of it, its test too |
+| Move or restyle the words on the screen | `opening.py` for the first act, `worlds.py` for the others |
 
 ## The loose shots
 
-These shots have a script today and can be filmed at once. None is in the film. `stream`, `two` and the five of Reversi are [shorts](Tools-capture-shorts-v0_3_0); `energy` has no place in the film.
+These shots can be filmed at once, those of Evo with [shoot.sh](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/releases/v0_3_0/shoot.sh). Neither film has them. `stream`, `two` and the five of Reversi are [shorts](Tools-capture-shorts-v0_3_0); `energy` has no place yet.
 
 **`two`: a child of two parents, an option.** Grazer 69 and grazer 80 stand near a fire, and grazer 94 is born from both. It needs `--bonds`, which only `kinetra_evo` has, not the version you download. Both parents look like everybody else: ring them, or nobody sees who they are.
 
-**`stream`: a group flows around a rock.** Creatures have bodies now, by default: they walk or row, lean into a turn and swing their tails. The shot shows that at a quarter of the normal speed. Twelve creatures are on the move beside a rock when it starts, and they pass it on both sides, while the camera hangs over the rock and slowly moves away. Sixteen seconds of film are four seconds in the world. The world is seed 145, stored after 234 seconds.
+**`stream`: a group flows around a rock.** Creatures have bodies now, by default: they walk or row, lean into a turn and swing their tails. The shot shows that at a quarter of the normal speed. Twelve creatures are on the move beside a rock when it starts, and they pass it on both sides, while the camera hangs over the rock and slowly moves away. The world is seed 145, stored after 234 seconds.
 
-**`energy`: where the energy goes.** In a world with `--ecology flow`, energy moves from light to plants, from plants to grazers and from grazers to hunters. A panel sums that up once a minute. The shot follows a hunter while such a minute ends and the panel turns over. It runs at four times the normal speed and slows down toward that moment. Twenty seconds of film are about 63 seconds in the world. The world is founded as the released one is, on seed 25 with hunters, and stored after 480 seconds. On that seed the hunters catch enough in the filmed minute to show in the panel; on many others they catch nothing. That way of counting energy is an option, off by default.
+**`energy`: where the energy goes.** In a world with `--ecology flow`, energy moves from light to plants, from plants to grazers and from grazers to hunters. A panel sums that up once a minute. The shot follows a hunter while such a minute ends and the panel turns over. It runs at four times the normal speed and slows down toward that moment. The world is founded as the released one is, on seed 25 with hunters, and stored after 480 seconds. On many other seeds the hunters catch nothing in that minute. Counting energy that way is an option.
 
 **The `energy` shot has to be repaired first.** The statistics now open as a sheet over the lower part of the window and hide the hunter, and the panel fills only from frame 511 of 601.
-
-Both are described in [shoot.sh](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/releases/v0_3_0/shoot.sh).
 
 **Five shots of [Reversi](Reversi)**, the board game that is new in this version. They have a script of their own, [reversi.sh](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/releases/v0_3_0/reversi.sh), because [the capture tool](Tools-capture-scenes#a-player-for-reversi) films them and Evo's camera is not needed:
 
@@ -103,9 +114,9 @@ Both are described in [shoot.sh](https://github.com/SMB-M87/Kinetra-Lab/blob/mai
 | `ladder` | The last moves of a won game, the end screen, and the count on the ladder one higher | 12 s |
 | `look-back` | SOLVER goes through a lost game and points at the move that cost most | 16 s |
 
-## Make it
+## Make the first film
 
-The whole video, into `.docs/video/v0.3.0`:
+The whole first film, into `.docs/video/v0.3.0`:
 
 ```sh
 cmake --preset graphics
@@ -113,7 +124,7 @@ tools/capture/setup_voice.sh                       # once: the voice
 tools/capture/capture_video.sh v0.3.0
 ```
 
-You need ffmpeg and the font Inter (`fonts-inter`). The [*Video* workflow](Tools-capture-video#in-the-workflow) runs the same script. On three cores it takes about fourteen minutes, and most of that is filming.
+It needs the same programs. The [*Video* workflow](Tools-capture-video#in-the-workflow) runs the same script. On three cores it takes about fourteen minutes, and most of that is filming.
 
 **While you edit the text,** keep the takes and the voice in a folder of your own. A take that is already there is not filmed again, and only changed lines are spoken again. Filming that breaks off leaves no take behind, only a `.part` file that the next run overwrites, so that shot is filmed again:
 
@@ -135,17 +146,17 @@ tools/capture/releases/v0_3_0/footage.sh build-graphics .docs/v0.3.0 stream     
 tools/capture/releases/v0_3_0/reversi.sh build-graphics .docs/v0.3.0 take-back   # a shot of Reversi
 ```
 
-Without a name, each films all of its shots. `footage.sh` refuses a name it does not know before it films anything, and lists the shots there are. Every shot becomes a video of 1920 by 1080 at 30 pictures per second. One of Evo also gets a file with data for every picture, such as `stream.jsonl`. `fifty` needs the font Inter and Pillow, a Python package; name a Python that has it in `KINETRA_FILM_PYTHON`. If either is missing, `footage.sh` says so before it films. The film stays out of Git.
+Without a name, each films all of its shots. `footage.sh` refuses a name it does not know before it films anything, and lists the shots there are. Every shot becomes a video of 1920 by 1080 at 30 pictures per second. One of Evo also gets a file with data for every picture, such as `stream.jsonl`. `fifty` needs the font Inter and Pillow, a Python package; name a Python that has it in `KINETRA_FILM_PYTHON`.
 
 The camera is the one of [the v0.2.0 video](Tools-capture-releases-v0_2_0#how-it-works) with [its own keys](Tools-capture-releases-v0_3_0-filming-shots#the-cameras-own-keys) on top. The script adds both patches to Evo, films, and takes them out again.
 
 ## Why a shot can go stale
 
-The worlds of the film grow from creatures that were taught in Evo's schools, under the rules of the day. If anyone changes a lesson or a rule, another family comes out, and perhaps nobody digs a mine. The change need not be in Evo: its schools also show scenes of other applications, such as Demo's Fleet and Swarm, so a new default there gives other lessons too.
+The worlds of the first film grow from creatures that were taught in Evo's schools, under the rules of the day. If anyone changes a lesson or a rule, another family comes out, and perhaps nobody digs a mine. The change need not be in Evo: its schools also show scenes of other applications, such as Demo's Fleet and Swarm, so a new default there gives other lessons too.
 
 So before filming, `footage.sh` runs checks that live the worlds without a window. Most follow the film's story: Ina's four children, the first night, the stone over the ford, the village, the sixth night, the grazer that the hand moves and the fire that its flood puts out, the fifty-seven, and the line that dies out. They read the takes from `shoot.sh` and see whether each event falls in the pictures that show it. Two more do the same for `stream` and `energy`. If one fails, nothing is filmed, and you are told to pick the scene again.
 
-CI never runs these checks, not even on `main`. They judge a choice of scene and not the code. A red `main` because of a scene that nobody is filming yet would only be noise. The [impact table](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/verify/impact.md) names them only for a change to a version's folder or to the checks themselves. To run them by hand, in a `graphics` build, where they take less than a minute (in a `dev` build several minutes):
+CI never runs these checks: they judge a scene, not the code. The [impact table](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/verify/impact.md) names them only for a change to a version's folder or to the checks themselves. To run them by hand, in a `graphics` build, where they take less than a minute (in a `dev` build several minutes):
 
 ```sh
 cmake --build --preset graphics --target kinetra_evo
@@ -154,21 +165,16 @@ ctest --test-dir build-graphics -L release-shot
 
 They prove what happens and when, not where it is on the screen. Only looking does that. The one exception is `stream`: a test in the ordinary set works out that its picture ends inside the world.
 
-## Change it
+## Change a loose shot
 
 | To | Change |
 | --- | --- |
-| Say something else | The line in `script.py`, and [the script page](Tools-capture-releases-v0_3_0#the-script). The cut tells you when a line no longer fits its pictures |
-| Add a shot | A `take` line in `shoot.sh`, with a `camera` line for the extra keys and a `world` line if it starts from a stored world, and a paragraph above |
 | Film the stream elsewhere | Its `world` line and the place, `at`, in its `take`; then run `kinetra_capture_release_stream`. Choose a moment that also holds a few seconds earlier and later, at a rock far from the walls, or the picture shows a black strip outside the world |
 | Pick the energy scene again | Its `world` line; then run `kinetra_capture_release_energy` |
 | Change a shot of Reversi | Its list of beats in [reversi.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/src/scenes/reversi.cpp) |
-| Change the camera | `camera.patch` for this film only; `director.patch` of v0.2.0, as [its page](Tools-capture-releases-v0_2_0#change-it) says, for both videos |
-
-[Tests in the ordinary set](https://github.com/SMB-M87/Kinetra-Lab/tree/main/tools/capture/tests) read the shots (`test_release_shots.py`), the camera's keys (`test_release_story.py`) and the cut (`test_release_cut.py`). They fail when a shot uses an option that Evo or the camera does not know, when a patch no longer applies, or when a line cannot fit its pictures.
 
 ## Invariants
 
-- **The film is what the lab draws.** In Evo the script only moves the camera and sets the speed. The one exception is `hand`, which shows what a player can do: there it also moves a grazer and floods a camp.
+- **The film is what the lab draws.** Where the edit draws something itself, [the script](Tools-capture-releases-v0_3_0#the-script) says so. In the first film the script only moves the camera and sets the speed; `hand` also moves a grazer and floods a camp.
 - **Two runs give the same film** on the same machine.
 - **No recording is kept in the repository.**

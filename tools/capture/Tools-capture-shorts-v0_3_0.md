@@ -15,7 +15,7 @@ What fits in half a minute, and would only slow down [the film of version 0.3.0]
 
 ## From the film's own world
 
-These two use the world of the film, ONE LINE on seed 50, filmed upright.
+These two use the world of [the first film](Tools-capture-releases-v0_3_0#the-first-film), ONE LINE on seed 50, filmed upright.
 
 - **1, *Six seconds late*.** Question: what if you find fire six seconds after dark? Shot: `night`, from the last daylight to the sixth catch. The fire catches 6.3 seconds after nightfall, and six are caught that night, all of them after it.
 - **2, *Born at the wrong moment*.** Question: what can one creature do with ninety seconds, if sixty of them are night? Shot: `sixth` and `after`, close to grazer 942 from its birth to its death. It ends on the number of its descendants at minute 39: everybody.
@@ -24,7 +24,7 @@ These two use the world of the film, ONE LINE on seed 50, filmed upright.
 
 - **3, *Too far from the river*.** Question: does it matter where you are born? Shot: a drawing of fifty families in the meadow, near the river, and fifty at the rift in the west. All hundred find fire. 47 build a hut in the meadow, and 3 at the rift, because every stone for a hut lies across the river ([source](Evo-findings-line)).
 - **4, *Nobody leads*.** Question: who decides which way around the rock? Shot: `stream`, which has a script. Twelve creatures on the move pass a rock on both sides, at a quarter of the speed. What the voice may say about how they decide has to come from [the page on creatures](Evo-creature).
-- **5, *Eight of you*.** Question: how long would your family last among strangers? Shot: `send`, with the panel that counts them. Of twenty seeds, fifteen reached a field and sent a line. None of the fifteen lasted thirty minutes; the longest held out 22:07. The other five never sent one ([how it was counted](Tools-capture-releases-v0_3_0#where-the-facts-come-from)). An older count is on [the page on sending](Evo-playing-newcomer).
+- **5, *Eight of you*.** Question: how long would your family last among strangers? Shot: `send`, with the panel that counts them. Of twenty seeds, fifteen reached a field and sent a line. None of the fifteen lasted thirty minutes; the longest held out 22:07. The other five never sent one ([how it was counted](Tools-capture-releases-v0_3_0-filming-shots#count-it-yourself)). An older count is on [the page on sending](Evo-playing-newcomer).
 - **15, *Two parents*.** Question: whose child is it, if there are two? Shot: `two`, once a scene of the film. Children of two parents are an option of `kinetra_evo`, `--bonds`, and the version you download has no switch for it. The short has to say so.
 
 ## From Reversi

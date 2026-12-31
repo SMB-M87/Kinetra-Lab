@@ -1,18 +1,61 @@
-# The shots of the v0.3.0 video
+# The shots of the first v0.3.0 film
 
-[The v0.3.0 video](Tools-capture-releases-v0_3_0) is cut from twelve shots. For each one this page gives the lines that film it, what you see at which picture, and which part of the voice it carries. It also explains the keys that steer the camera. Use it to change a shot, or to find the picture that shows what a line says.
+[The first film of v0.3.0](Tools-capture-releases-v0_3_0#the-first-film), about one family in Evo, is cut from twelve shots. This page tells which world they are filmed in, how to count the film's figures yourself, how the camera is steered and how the shots are cut. For each shot it gives the lines that film it, what you see at which picture, and which part of the voice it carries.
 
 ## Table of contents
 
+- [The world of the film](#the-world-of-the-film)
+- [Count it yourself](#count-it-yourself)
 - [How to read a shot](#how-to-read-a-shot)
 - [The camera's own keys](#the-cameras-own-keys)
+- [The cut](#the-cut)
+- [Change the first film](#change-the-first-film)
 - [The twelve shots](#the-twelve-shots)
 
 [Filming the video](Tools-capture-releases-v0_3_0-filming) · [The script](Tools-capture-releases-v0_3_0) · [Documentation index](Home)
 
+## The world of the film
+
+Almost the whole film is one hour in one world. It is the world that ONE LINE in the launcher starts, with one seed chosen. A run you play [stops at the first field](Evo-playing-end#which-worlds-end), at 9:17 in this world; a film goes on past it.
+
+```sh
+line="--graduates --settle --one-founder --habitat regions --seed 50"
+```
+
+The founder is Ina. These are the moments the film needs, in minutes and seconds of the world's time. One second is 60 ticks.
+
+| When | What |
+| --- | --- |
+| 0:09.4 | Her first child |
+| 1:30.0 | She dies |
+| 4:00 and 4:06.3 | Nightfall, and the first fire |
+| 4:07 to 4:16 | Hunters catch six in the first night |
+| 5:13.1 and 5:24.5 | Grazer 124 picks up stone, and starts a camp with it at (19.8, 7.8), by the ford |
+| 7:26.6, 9:17.0, 11:27.6 | The first hut, field and cart |
+| 17:02.1, 17:46.1, 18:54.0 | Kiln, engine and mine, all in the camp at (1.1, −4.8) |
+| 28:00 | Twenty-three camps |
+| 28:51.5 | Grazer 942 is born |
+| 29:00 to 30:00 | The sixth night, with eight hunters. Forty-four alive become eight, and the last fire goes out at 29:57.4 |
+| 30:21.5 | 942 dies |
+| 39:00 | Fifty-seven alive, all from 942 |
+
+**Never store this world and load it again.** A loaded world gets newcomers and is no longer the story of one line. So each shot starts at zero and runs fast to its moment: `speed=0:705,10:705,11:1` spends ten pictures on almost four minutes and then goes on at normal speed. Cut those first pictures off.
+
+## Count it yourself
+
+The film's hour, with a line in a file for every birth, death, fire and trip:
+
+```sh
+kinetra_evo $line --seconds 3600 --observe seed-50
+```
+
+`lineage.jsonl` names the parent of everyone who is born, so it answers who descends from grazer 942. `tribes.jsonl` counts the living and `events.jsonl` has the crafts. For the fifty families, run seeds 1 to 50 and add `--start rift` for the ones in the west. An hour takes a few seconds.
+
+**The count of sent families** behind the shot `send` used twenty seeds on the program of commit `1ba8c56c`. Fifteen reached a field and sent a line, and the longest of those lasted 22:07. Seeds 15, 16, 17, 20 and 42 reached no field, so they never sent one.
+
 ## How to read a shot
 
-The lines below are those of [shoot.sh](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/releases/v0_3_0/shoot.sh). `$line` is [the world of the film](Tools-capture-releases-v0_3_0-filming#the-world-of-the-film), `$another` the same with seed 1, and `$real` is `--seconds 60 --speed 1`. Pictures are counted from the start of the take, at 30 per second. The first ten run fast to the moment, and the cut leaves them out. The `camera` lines use [keys of their own](#the-cameras-own-keys).
+The lines below are those of [shoot.sh](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/releases/v0_3_0/shoot.sh). `$line` is [the world of the film](#the-world-of-the-film), `$another` the same with seed 1, and `$real` is `--seconds 60 --speed 1`. Pictures are counted from the start of the take, at 30 per second. The names after *Carries* are the chapters in `script.py`. The first ten pictures run fast to the moment, and the cut leaves them out. The `camera` lines use [keys of their own](#the-cameras-own-keys).
 
 ## The camera's own keys
 
@@ -32,6 +75,40 @@ In every key, F is the number of the picture at which it happens. Give several w
 | `flood=F:X:Y` | The hand floods that place |
 
 The hand's menu and its ring do not show this way, only what the hand does. The hand keeps the game's own rules: if the game refuses a `move` or a `flood`, for example because the creature is no longer alive, filming stops and shows the reason.
+
+## The cut
+
+`script.py` in [the film's folder](https://github.com/SMB-M87/Kinetra-Lab/tree/main/tools/capture/releases/v0_3_0) holds the first film: for each scene its take, the pictures it uses, and its lines. The film's length follows from it.
+
+```mermaid
+flowchart LR
+    Script["script.py: scenes, lines,<br/>the pictures each line speaks of"] --> Timing["timing.py: when<br/>each line starts"]
+    Voice["v0.2.0's speak.py:<br/>the voice"] --> Timing
+    Takes["the takes, with data<br/>for every picture"] --> Cut
+    Timing --> Cut["cut.py"]
+    Cut --> Video["video, title, description,<br/>subtitles, transcript"]
+```
+
+*Takeaway:* a line knows which pictures show what it says, and the cut stops when the voice misses them.
+
+- **`cuts`** lists the pictures of a scene: first, last and, if it is not one by one, the step. A step of 2 plays twice as fast, 0.5 shows each picture twice.
+- **`pause`** is the silence before a line, in seconds. **`at`** makes a line wait for a picture instead.
+- **`seen`** gives the pictures in which you can see what the line says. If a longer line runs out of them, `cut.py` says so and renders nothing.
+- **`holds`** is what the take's data must say in every picture while the line is spoken, such as 57 alive.
+
+A take must hold every picture of its cut. If it is shorter, the cut stops and names the take, so a scene never freezes on its last picture.
+
+The voice, the reading of the takes and the subtitles are those of [v0.2.0's video](Tools-capture-releases-v0_2_0#how-it-works), imported from its folder.
+
+## Change the first film
+
+| To | Change |
+| --- | --- |
+| Say something else | The line in `script.py`. The cut tells you when a line no longer fits its pictures |
+| Add a shot | A `take` line in `shoot.sh`, with a `camera` line for the extra keys and a `world` line if it starts from a stored world, and a paragraph below |
+| Change the camera | `camera.patch` for this film only; `director.patch` of v0.2.0, as [its page](Tools-capture-releases-v0_2_0#change-it) says, for both videos |
+
+[Tests in the ordinary set](https://github.com/SMB-M87/Kinetra-Lab/tree/main/tools/capture/tests) read the shots (`test_release_shots.py`), the camera's keys (`test_release_story.py`) and the cut (`test_release_cut.py`). They fail when a shot uses an option that Evo or the camera does not know, when a patch no longer applies, or when a line cannot fit its pictures.
 
 ## The twelve shots
 
@@ -58,7 +135,7 @@ take night "follow=point at=-12.1,-14.0 smooth=2 zoom=0:30,1050:30,1150:42,1380:
 ### `fifty`: a drawing
 
 - **Seen:** two groups of fifty dots, one in the meadow and one in the west at the rift. The first are all lit by picture 135, the others by 260. Then forty-seven and three get a hut, and a number above each group counts them. The river appears at about 620.
-- **From:** `fifty.py` draws it from `fifty.json`, the first fire and hut of seeds 1 to 50 from both starts. See [how to count it](Tools-capture-releases-v0_3_0-filming#count-it-yourself).
+- **From:** `fifty.py` draws it from `fifty.json`, the first fire and hut of seeds 1 to 50 from both starts. See [how to count it](#count-it-yourself).
 - **Carries:** "I started fifty families" up to "across the river".
 
 ### `walk`: the first stone
