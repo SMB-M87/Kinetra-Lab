@@ -466,38 +466,35 @@ class DotioSession final : public Session {
             round_time_.stepped = true;
     }
 
-    std::optional<dotio::SeedEntryLayout> seed_rects(const ui::Frame &frame, ui::Rect area) const {
-        if (!end_screen_ || end_state_.opacity(frame.theme().motion) < 1)
-            return std::nullopt;
-        return dotio::seed_entry_layout(frame, area, *end_screen_);
-    }
     EndChoice end_screen_frame(ui::Frame &frame, ui::Rect area, bool drawn_only) {
         dotio::fit_end_screen(*end_screen_, frame, area, last_replay_.has_value());
-        const auto rects = seed_rects(frame, area);
+        const auto rects = dotio::seed_entry_layout(frame, area, *end_screen_);
+        const bool field_shown =
+            rects && rects->field.size.y > 0 && end_state_.opacity(frame.theme().motion) >= 1;
         end_card_ = ui::end_screen_layout(frame, area, *end_screen_).card;
         const auto actions = kinetra::ui_actions(frame.input());
         const kinetra::Vec2 pointer = actions.point.position;
-        const bool typing = rects && seed_field_.focused;
+        const bool typing = field_shown && seed_field_.focused;
         const ui::Rect launcher = dotio::launcher_layout(frame, area, *end_screen_);
         const auto replays =
             dotio::replay_buttons_layout(frame, area, *end_screen_, launcher, last_replay_.has_value());
         const ui::Rect watch = replays.watch;
         bool submitted = false;
-        frame.cover(rects && rects->row.contains(pointer) ? rects->row
-                    : launcher.contains(pointer)          ? launcher
-                    : watch.contains(pointer)             ? watch
-                    : replays.list.contains(pointer)      ? replays.list
-                                                          : ui::Rect{});
+        frame.cover(rects && rects->fresh.contains(pointer) ? rects->fresh
+                    : launcher.contains(pointer)            ? launcher
+                    : watch.contains(pointer)               ? watch
+                    : replays.list.contains(pointer)        ? replays.list
+                                                            : ui::Rect{});
         const auto toolbar = kinetra::SettingsOverlay::toolbar_targets(
             gif_.button(), application_.debug ? kinetra::DebugButton::shown : kinetra::DebugButton::hidden);
-        const auto seed = dotio::seed_entry_layout(frame, area, *end_screen_);
-        const bool go_on = ui::end_screen(
-            frame, area, seed && drawn_only ? dotio::without_seed_tip(*end_screen_) : *end_screen_,
-            end_state_, toolbar);
-        if (seed && drawn_only && frame.runtime()) {
+        std::vector<ui::Rect> above(toolbar.begin(), toolbar.end());
+        if (rects && rects->control.size.y > 0)
+            above.push_back(rects->control);
+        const bool go_on = ui::end_screen(frame, area, *end_screen_, end_state_, above);
+        if (rects && drawn_only && frame.runtime()) {
             kinetra::ScopedOpacity fade(frame.runtime()->renderer(),
                                         end_state_.opacity(frame.theme().motion));
-            dotio::draw_seed_tip(frame, *seed, *end_screen_);
+            dotio::draw_seed_texts(frame, *rects);
         }
         if (drawn_only && killcam_.ready() && frame.runtime())
             if (const auto view = dotio::killcam_view(frame, area, *end_screen_)) {
@@ -513,8 +510,7 @@ class DotioSession final : public Session {
             watch.size.x > 0 && ui::button(frame, watch, dotio::watch_button_label, dotio::studio_card);
         const bool listed = replays.list.size.x > 0 &&
                             ui::button(frame, replays.list, dotio::replays_button_label, dotio::replays_card);
-        bool fresh = false;
-        if (rects) {
+        if (field_shown) {
             ui::TextFieldState copy = seed_field_;
             auto &field = drawn_only ? copy : seed_field_;
             const auto edit = ui::text_field(frame, rects->field, "RANDOM", field, dotio::end_screen_card);
@@ -523,8 +519,9 @@ class DotioSession final : public Session {
                 seed_refused_ = false;
                 dotio::show_seed_refused(*end_screen_, false);
             }
-            fresh = ui::button(frame, rects->fresh, "NEW", dotio::end_screen_card);
         }
+        const bool fresh = rects && rects->fresh.size.x > 0 &&
+                           ui::button(frame, rects->fresh, dotio::new_button_label, dotio::end_screen_card);
         if (drawn_only || guide_.explaining() || !end_state_.unlocked())
             return EndChoice::none;
         if (watched || listed) {
@@ -764,6 +761,7 @@ class DotioSession final : public Session {
     }
     Application &application() override { return application_; }
     std::uint32_t seed() const override { return seed_; }
+    std::string_view seed_text() const override { return seed_field_.text; }
     const Ghost &best_run_ghost() const override { return ghost_; }
     const ui::EndScreen *end_screen() const override { return end_screen_ ? &*end_screen_ : nullptr; }
     bool explaining() const override { return guide_.explaining(); }
