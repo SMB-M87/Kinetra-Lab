@@ -232,6 +232,11 @@ std::string heading(const Simulation &simulation) {
     return text.substr(0, text.find('\n'));
 }
 
+void shuffle_places(std::vector<Vec2> &places, std::mt19937 &random) {
+    for (std::size_t at = places.size() - 1; at > 0; --at)
+        std::swap(places[at], places[std::size_t(random() * std::uint64_t(at + 1) >> 32U)]);
+}
+
 void rests_on(const Simulation &simulation, std::size_t mover, Vec2 place) {
     CHECK(simulation.fleet().movers[mover].body.position == place);
     CHECK(at_rest(simulation.fleet().movers[mover]));
@@ -652,7 +657,7 @@ TEST_CASE("movers sent around narrow floors make room a bounded number of times,
         for (int row = 0; row < rows; ++row)
             for (int column = 0; column < columns; ++column)
                 places.push_back(Vec2{float(column), float(row)} * cell + Vec2{cell, cell} / 2);
-        std::ranges::shuffle(places, random);
+        shuffle_places(places, random);
         auto floor = open_floor({columns * cell, rows * cell}, Model::apm4330,
                                 {places[2], places[3], places[4], places[5], places[6]});
         for (const int wall : {0, 1})
