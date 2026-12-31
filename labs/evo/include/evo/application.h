@@ -232,7 +232,7 @@ class Application {
     void clear_selection() {
         selected_.reset();
         camera_locked_ = false;
-        following_line_ = false;
+        line_camera_ = LineCamera::released;
     }
     void follow(std::uint32_t id);
     std::optional<std::uint32_t> creature_near(
@@ -240,9 +240,9 @@ class Application {
         const std::function<bool(const Creature &)> &counts = [](const Creature &) { return true; }) const;
 
     bool one_line() const;
-    bool following_line() const { return following_line_; }
+    bool following_line() const { return line_camera_ == LineCamera::shows; }
     std::string_view line_name() const { return line_name_; }
-    const Creature *chosen() const { return following_line_ ? nullptr : selected(); }
+    const Creature *chosen() const { return following_line() ? nullptr : selected(); }
     const Ladder &ladder() const { return ladder_; }
     struct Birth {
         std::uint32_t id{};
@@ -315,7 +315,9 @@ class Application {
     std::uint32_t worlds_begun_{};
     void begin_again(World begun, std::uint32_t seed);
     void begin(World begun, std::uint32_t seed);
-    bool line_taken_{}, following_line_{};
+    bool line_taken_{};
+    enum class LineCamera : std::uint8_t { released, shows, chosen };
+    LineCamera line_camera_{LineCamera::released};
     std::uint32_t line_founder_{};
     std::string_view line_name_;
     std::optional<Birth> first_child_;

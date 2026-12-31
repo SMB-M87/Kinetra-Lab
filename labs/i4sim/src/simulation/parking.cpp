@@ -42,7 +42,7 @@ std::vector<Body> parked_soon(const Fleet &fleet, const PerTickSettings &motion,
             continue;
         if (stands(m))
             bodies.push_back(m.body);
-        if (leaves_parking(m, motion) || (stands(m) && m.body.position == m.parking))
+        if (leaves_parking(m, motion) || (stands(m) && m.away_from(m.parking) == 0))
             continue;
         bodies.push_back(m.body);
         bodies.back().position = m.parking;

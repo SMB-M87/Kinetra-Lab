@@ -147,6 +147,36 @@ TEST_CASE("a mover whose place another was sent to by hand parks on the place of
         }
 }
 
+TEST_CASE("a mover back at its place 1 mm from a wall counts as one neighbour, as it does 5 mm from it") {
+    const Cell beside{4, 0}, own{5, 0}, other{8, 1};
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    for (const bool reservations : {false, true})
+        for (const float gap : {1.f, 5.f}) {
+            CAPTURE(reservations);
+            CAPTURE(gap);
+            auto floor = ::hall({beside, own, other});
+            floor.movers[0].position = Vec2{center(beside).x + 40, gap + half.y} - half;
+            floor.movers[1].position.x -= 40;
+            Hall hall(floor, true, reservations);
+            const Vec2 parking = hall.mover(1).parking;
+            hall.run.toggle_mover(1);
+            hall.run.toggle_mover(2);
+            hall.run.add_product(ProductKind::trimmer);
+            hall.finish_product();
+            hall.drive(15);
+            REQUIRE(hall.mover(0).lifecycle == MoverLifecycle::idle);
+            REQUIRE((hall.mover(0).body.position != hall.mover(0).parking) == (gap < 2));
+            hall.run.toggle_mover(0);
+            hall.run.toggle_mover(1);
+            hall.run.toggle_mover(2);
+            hall.send(2, {10, 3}, 10);
+            hall.run.toggle_mover(2);
+            hall.run.add_product(ProductKind::trimmer);
+            hall.finish_product();
+            CHECK(hall.mover(1).parking == parking);
+        }
+}
+
 TEST_CASE("a mover that a closed aisle cuts off from its place parks on one it can reach") {
     const Cell behind{10, 2}, near{3, 0}, gap{8, 2};
     const auto floor = hall({behind, near}, {{8, 0}, {8, 1}, {8, 3}, {8, 4}});
