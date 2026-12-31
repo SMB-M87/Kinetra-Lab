@@ -538,7 +538,7 @@ void Planning::restore_state(StateReader &in, const FloorPlan &floor, const Flee
         stand(fleet, index, now);
         restore_plan(in, plans_[index], *grid_, now);
         if (plans_[index].planned)
-            plans_[index].shape.margin = braking_distance(motion.speed, motion.acceleration_limit);
+            plans_[index].shape.margin = braking_;
     }
     const auto in_turn = in.list<std::size_t>("claimed_in_turn", plans_.size());
     std::vector<bool> claimed(plans_.size());
