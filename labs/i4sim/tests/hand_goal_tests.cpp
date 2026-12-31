@@ -560,6 +560,29 @@ TEST_CASE("a mover at a hand goal that makes room for another leaves the place w
     }
 }
 
+TEST_CASE("two movers sent to places that overlap, the one a few mm short, do not hold each other for ever") {
+    const Vec2 place{700, 500};
+    const float apart = mover_spec(Model::apm4330).dimension.x + 2.5f;
+    for (const float short_by : {3.f, 6.f, 9.f})
+        for (const float beside : {0.f, 30.f, 69.f}) {
+            CAPTURE(short_by);
+            CAPTURE(beside);
+            const Vec2 from = place + Vec2{short_by, 0};
+            const auto floor = open_floor({1400, 1000}, Model::apm4330, {from, from + Vec2{-apart, beside}});
+            const Vec2 across = place + Vec2{-61, beside};
+            Simulation simulation(floor);
+            simulation.set_workload(false);
+            simulation.configure_motion(new_default());
+            REQUIRE(simulation.move_to(1, across));
+            REQUIRE(simulation.move_to(0, place));
+            simulation.run();
+            tick(simulation, 15);
+            CHECK(at_rest(simulation.fleet().movers[0]));
+            rests_on(simulation, 1, across);
+            CHECK(simulation.motion().contact_ticks() == 0);
+        }
+}
+
 TEST_CASE("no mover waits or parks on the hand goal that another left to make room") {
     const Vec2 left{900, 500}, refuge{1700, 100}, station{1390, 500};
     const auto blueprint = open_floor({1800, 1000}, Model::apm4220, {{100, 100}, {100, 900}, {1700, 900}});
