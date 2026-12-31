@@ -1,11 +1,10 @@
 # Filming the v0.3.0 video
 
-Every shot of [the v0.3.0 video](Tools-capture-releases-v0_3_0) comes out of the program itself, so anybody can film it again and get the same picture. This page lists the shots with the world, the second and the camera of each. It also tells how to make the shots that already have a script, and how to count the film's figures yourself.
+Every shot of [the v0.3.0 video](Tools-capture-releases-v0_3_0) comes out of the program itself, so anybody can film it again and get the same picture. This page tells which world the film lives in, how to make and cut the shots, and how to count the film's figures yourself. [A page of its own](Tools-capture-releases-v0_3_0-filming-shots) lists the shots.
 
 ## Table of contents
 
 - [The world of the film](#the-world-of-the-film)
-- [The camera's own keys](#the-cameras-own-keys)
 - [The shots of the film](#the-shots-of-the-film)
 - [Count it yourself](#count-it-yourself)
 - [The cut](#the-cut)
@@ -42,139 +41,9 @@ The founder is Ina. These are the moments the film needs, in minutes and seconds
 
 **Never store this world and load it again.** A loaded world gets newcomers and is no longer the story of one line. So each shot starts at zero and runs fast to its moment: `speed=0:705,10:705,11:1` spends ten pictures on almost four minutes and then goes on at normal speed. Cut those first pictures off. A film of 33 minutes made this way had as many grazers at each of 201 moments as the same hour without a window.
 
-## The camera's own keys
-
-In a world of one line the game itself selects the oldest of the family and holds the camera on it. The director of [the v0.2.0 video](Tools-capture-releases-v0_2_0#how-it-works) then only zooms: its `follow` does nothing. A second patch, `camera.patch` in [the film's folder](https://github.com/SMB-M87/Kinetra-Lab/tree/main/tools/capture/releases/v0_3_0), goes over that director and adds the keys below. A shot gives them on a line of its own, `camera NAME "…"`, beside its `take` line. The script passes them to Evo in `EVO_CAMERA`.
-
-In every key, F is the number of the picture at which it happens. Give several with commas between them.
-
-| Key | Does |
-| --- | --- |
-| `free=F` | Lets go of the line. From then on `follow` and `at` work. Use 1 or later, because the game takes hold after picture 0 |
-| `take=F:ID` | Holds the camera on creature ID |
-| `go=F:X:Y` | Moves the point that `follow=point` looks at |
-| `lab=F`, `play=F` | Switches to LAB or back to PLAY |
-| `rules=F`, `close=F` | Closes the panel WORLD RULES, or the panel of a creature |
-| `click=F:X:Y` | Clicks at that place in the window |
-| `move=F:ID:X:Y` | The hand puts creature ID down at a place |
-| `flood=F:X:Y` | The hand floods that place |
-
-The hand's menu and its ring do not show this way, only what the hand does. The hand keeps the game's own rules: if the game refuses a `move` or a `flood`, for example because the creature is no longer alive, filming stops and shows the reason.
-
 ## The shots of the film
 
-The lines below are those of [shoot.sh](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/capture/releases/v0_3_0/shoot.sh). `$line` is the world above, `$another` the same with seed 1, and `$real` is `--seconds 60 --speed 1`. Pictures are counted from the start of the take, at 30 per second. The first ten run fast to the moment, and the cut leaves them out.
-
-### `founder`: Ina's ninety seconds
-
-```sh
-camera founder "free=1158"
-take founder "follow=none zoom=0:44 speed=0:1,900:1,901:12,1040:12,1041:1 frames=1290" $line $real
-```
-
-- **Seen:** Ina walks alone. The child comes at picture 283. From 900 to 1040 the clock runs twelve times as fast. At 1158 the camera lets go, and at 1160 she is gone; it stays with her body.
-- **Carries:** *Ninety seconds*, all of it.
-
-### `night`: the first fire
-
-```sh
-camera night "free=1 go=1050:-18.5:18,1400:-12.1:-14"
-take night "follow=point at=-12.1,-14.0 smooth=2 zoom=0:30,1050:30,1150:42,1380:42,1440:30 speed=0:660,10:660,11:1,800:1,830:0.62,1130:0.62,1150:0.5,1320:0.5,1380:1 frames=1650" $line $real
-```
-
-- **Seen:** the camp in daylight. Night falls at picture 610, and the fire catches at 800. At 1050 the camera goes to the hunters in the dark, in slow motion. All six are caught within the take, five of them in view. From 1430 on it is back at the fire.
-- **Carries:** *The first night*, and "So that's it" from 1432 on.
-
-### `fifty`: a drawing
-
-- **Seen:** two groups of fifty dots, one in the meadow and one in the west at the rift. The first are all lit by picture 135, the others by 260. Then forty-seven and three get a hut, and a number above each group counts them. The river appears at about 620.
-- **From:** `fifty.py` draws it from `fifty.json`, the first fire and hut of seeds 1 to 50 from both starts. See [below](#count-it-yourself).
-- **Carries:** "I started fifty families" up to "across the river".
-
-### `walk`: the first stone
-
-```sh
-camera walk "take=25:124"
-take walk "follow=none zoom=0:34 speed=0:850,10:850,11:1 frames=1300" $line $real
-```
-
-- **Seen:** grazer 124, just born, walks to the river and slides south along the bank. It is still dark until picture 510. It crosses at 850, has stone at 903 and lays it down at 1245, on the near side by the ford, where a new camp starts.
-- **Carries:** "This one is ten seconds old" from picture 297 on, and "home knows the way" from 1246.
-
-### `village`: twelve minutes in sixteen seconds
-
-```sh
-camera village "free=1"
-take village "follow=point at=1.1,-4.8 zoom=0:40,200:40,400:26,500:26,640:54 speed=0:1200,10:1200,11:1,30:48,500:48,501:1 frames=800" $line $real
-```
-
-- **Seen:** the camp that later gets the mine. The first field in the world is at picture 122, the first cart at 225 in a camp at the right edge. The camp in the middle gets its kiln at 413, its engine at 441 and its mine at 483. Then the camera goes close. At this speed each creature draws a bar behind it.
-- **Carries:** *A village*, up to "That's why I'm showing it to you".
-
-### `backout`: from the village to the land and down to one
-
-```sh
-camera backout "free=1 take=510:939,718:942"
-take backout "follow=point at=1.1,-4.8 smooth=3 zoom=0:28,70:28,250:4.2,480:4.2,700:200,790:200,900:640,1400:640,1600:200 speed=0:4980,10:4980,11:4,491:4,492:1,716:1,730:0.27 frames=1740" $line $real
-```
-
-- **Seen:** the camera backs out until the land is one colored area, holds from 250 to 480, and drops onto grazer 939. At picture 718 its child 942 is born and the camera takes that one. From 730 on, time runs at 0.27 of its speed. The brain on the body can be read from about 900 to 1400. Night falls at 1656.
-- **Carries:** "Twenty-three camps" up to "a nice place to stop", and then *One of them*.
-
-### `sixth`: the night
-
-```sh
-camera sixth "free=1 take=11:942"
-take sixth "follow=point at=0,0 zoom=0:200,60:200,300:13,700:10 speed=0:5195,10:5195,11:1,560:1,570:3,1015:3,1030:1,1077:1,1090:0.5 frames=1255" $line $real
-```
-
-- **Seen:** from 942 the camera rises until all camps are in view, and the fires go out one by one. The light goes at picture 260 and the eight hunters walk in. From 570 to 1015 the clock runs three times as fast. The last fire is out at 1077. From 1047 on, eight are alive. Day breaks at about 1226, and the take ends before the next child.
-- **Carries:** *The sixth night*. "Eight" falls at 1137.
-
-### `after`: 942 and the ones that come from it
-
-```sh
-camera after "free=1 take=11:942"
-take after "follow=point at=-10,-5 zoom=0:44,1050:44,1184:10,1420:10,2300:14 speed=0:5370,10:5370,11:1,1054:1,1086:44.5,1416:44.5,1450:0.05,1500:0.05,1510:0.0167,1740:0.0167,1760:0.6 frames=2300" $line $real
-```
-
-- **Seen:** the last seconds of the night, then children at pictures 334, 340, 508 and 883. 942 dies at 955, and the camera stays for three seconds. Then more than eight minutes pass in thirteen seconds. From 1486 to 1759 the world almost stands still, with 57 alive. At 1760 night falls, and the count in the film's data jumps to 65: those are the same 57 and eight hunters.
-- **Carries:** *Again*, all of it. Say "fifty-seven" while they are 57.
-
-### `hand`: pick one up, then flood a camp
-
-```sh
-camera hand "lab=1 free=1 rules=1 click=12:87:1053,16:171:1053,33:1620:123 take=30:187 close=36 move=120:187:12:-1 go=240:19.8:7.8 flood=330:19.8:7.8"
-take hand "follow=point at=7,-2 zoom=0:48 speed=0:1455,10:1455,11:1 frames=600" $line $real
-```
-
-- **Seen:** in LAB, grazer 187 stands somewhere else from picture 120 on. The camera goes to the camp beside the ford, and at 330 the water rises and the fire is out. The clicks before picture 60 clear the window, so the cut starts after them.
-- **Carries:** "You can interfere".
-
-### `catch`: what CINEMA finds
-
-- **Made by** the scene `evo-catch-clip` of [the capture tool](Tools-capture-scenes#a-moment-in-evo). `footage.sh` turns its pictures into a take.
-- **Seen:** a hunter catches a grazer beside the river, and the label that says so is there by picture 180.
-- **Carries:** "press C".
-
-### `send`: eight copies in the open world
-
-```sh
-code send 416 Yara $another
-take send "follow=camp tribe=4 zoom=0:24 speed=0:1,200:1,260:90 frames=600" --open-world --send "$dir/send.evo" $real
-```
-
-- **Seen:** blue is Yara's line, seed 1, sent at 6:56 into the open world, with the panel YARA'S LINE. From picture 260 on the clock runs ninety times as fast. The line dies out after 9:57, at picture 440. It is one of the fifteen that the voice speaks of.
-- **Carries:** "send one of yours".
-
-### `last`: another founder
-
-```sh
-take last "follow=none zoom=0:44 speed=0:0.65 frames=315" $another $real
-```
-
-- **Seen:** Yara again, alone in an empty meadow. The take runs at 0.65 of the speed and ends before her first child.
-- **Carries:** "There. That's yours."
+The film is cut from twelve shots, from Ina's ninety seconds to another founder in an empty meadow. [The shots of the v0.3.0 video](Tools-capture-releases-v0_3_0-filming-shots) gives each with its lines from `shoot.sh`, what you see at which picture, and the part of the voice it carries. It also explains the keys that steer the camera.
 
 ## Count it yourself
 
@@ -216,9 +85,9 @@ These shots have a script today and can be filmed at once. None is in the film. 
 
 **`two`: a child of two parents, an option.** Grazer 69 and grazer 80 stand near a fire, and grazer 94 is born from both. It needs `--bonds`, which only `kinetra_evo` has, not the version you download. Both parents look like everybody else: ring them, or nobody sees who they are.
 
-**`stream`: a group flows around a rock.** Creatures have bodies now, by default: they walk or row, lean into a turn and swing their tails. The shot shows that at a quarter of the normal speed. A group of 14 parts around a rock, passes on both sides and gathers again below it, while the camera hangs over the rock and slowly moves away. Sixteen seconds of film are four seconds in the world. The world is seed 29, stored after 91 seconds.
+**`stream`: a group flows around a rock.** Creatures have bodies now, by default: they walk or row, lean into a turn and swing their tails. The shot shows that at a quarter of the normal speed. Twelve creatures are on the move beside a rock when it starts, and they pass it on both sides, while the camera hangs over the rock and slowly moves away. Sixteen seconds of film are four seconds in the world. The world is seed 145, stored after 234 seconds.
 
-**`energy`: where the energy goes.** In a world with `--ecology flow`, energy moves from light to plants, from plants to grazers and from grazers to hunters. A panel sums that up once a minute. The shot follows a hunter while such a minute ends and the panel turns over. It runs at four times the normal speed and slows down toward that moment. Twenty seconds of film are about 63 seconds in the world. The world is founded as the released one is, on seed 1 with hunters, and stored after 480 seconds. That way of counting energy is an option, off by default.
+**`energy`: where the energy goes.** In a world with `--ecology flow`, energy moves from light to plants, from plants to grazers and from grazers to hunters. A panel sums that up once a minute. The shot follows a hunter while such a minute ends and the panel turns over. It runs at four times the normal speed and slows down toward that moment. Twenty seconds of film are about 63 seconds in the world. The world is founded as the released one is, on seed 25 with hunters, and stored after 480 seconds. On that seed the hunters catch enough in the filmed minute to show in the panel; on many others they catch nothing. That way of counting energy is an option, off by default.
 
 **The `energy` shot has to be repaired first.** The statistics now open as a sheet over the lower part of the window and hide the hunter, and the panel fills only from frame 511 of 601.
 
@@ -268,11 +137,11 @@ tools/capture/releases/v0_3_0/reversi.sh build-graphics .docs/v0.3.0 take-back  
 
 Without a name, each films all of its shots. `footage.sh` refuses a name it does not know before it films anything, and lists the shots there are. Every shot becomes a video of 1920 by 1080 at 30 pictures per second. One of Evo also gets a file with data for every picture, such as `stream.jsonl`. `fifty` needs the font Inter and Pillow, a Python package; name a Python that has it in `KINETRA_FILM_PYTHON`. If either is missing, `footage.sh` says so before it films. The film stays out of Git.
 
-The camera is the one of [the v0.2.0 video](Tools-capture-releases-v0_2_0#how-it-works) with [its own keys](#the-cameras-own-keys) on top. The script adds both patches to Evo, films, and takes them out again.
+The camera is the one of [the v0.2.0 video](Tools-capture-releases-v0_2_0#how-it-works) with [its own keys](Tools-capture-releases-v0_3_0-filming-shots#the-cameras-own-keys) on top. The script adds both patches to Evo, films, and takes them out again.
 
 ## Why a shot can go stale
 
-The worlds of the film grow from creatures that were taught in Evo's schools, under the rules of the day. If anyone changes a lesson or a rule, another family comes out, and perhaps nobody digs a mine.
+The worlds of the film grow from creatures that were taught in Evo's schools, under the rules of the day. If anyone changes a lesson or a rule, another family comes out, and perhaps nobody digs a mine. The change need not be in Evo: its schools also show scenes of other applications, such as Demo's Fleet and Swarm, so a new default there gives other lessons too.
 
 So before filming, `footage.sh` runs checks that live the worlds without a window. Most follow the film's story: Ina's four children, the first night, the stone over the ford, the village, the sixth night, the grazer that the hand moves and the fire that its flood puts out, the fifty-seven, and the line that dies out. They read the takes from `shoot.sh` and see whether each event falls in the pictures that show it. Two more do the same for `stream` and `energy`. If one fails, nothing is filmed, and you are told to pick the scene again.
 
@@ -283,7 +152,7 @@ cmake --build --preset graphics --target kinetra_evo
 ctest --test-dir build-graphics -L release-shot
 ```
 
-They prove what happens and when, not where it is on the screen. Only looking does that.
+They prove what happens and when, not where it is on the screen. Only looking does that. The one exception is `stream`: a test in the ordinary set works out that its picture ends inside the world.
 
 ## Change it
 

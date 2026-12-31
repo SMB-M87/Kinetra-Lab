@@ -452,6 +452,7 @@
 - [The v0.2.0 video](Tools-capture-releases-v0_2_0)
 - [The v0.3.0 video](Tools-capture-releases-v0_3_0)
 - [Filming the v0.3.0 video](Tools-capture-releases-v0_3_0-filming)
+- [The shots of the v0.3.0 video](Tools-capture-releases-v0_3_0-filming-shots)
 - [Writing a script for the ear](Tools-capture-script)
 - [Kinetra, the narrator of the videos](Tools-capture-script-narrator)
 - [The benchmark script: ninety seconds](Tools-capture-script-benchmark)
