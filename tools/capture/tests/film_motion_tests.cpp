@@ -58,18 +58,19 @@ struct Take {
 };
 }
 
-TEST_CASE("the film's takes run to their end and move, and the quick ones are the same again (#644)") {
+TEST_CASE("the film's takes run to their end and move, but for the launcher left alone, and the quick ones "
+          "are the same again (#644)") {
     struct Length {
         std::string_view scene;
         int pictures;
-        bool filmed_again;
+        bool filmed_again, stands_still = false;
     };
     const std::array lengths{Length{"film-dive-clip", capture::Dive::pictures, false},
                              Length{"film-wrong-guess-clip", 240, true},
                              Length{"film-chase-clip", capture::Chase::pictures, true},
                              Length{"film-closed-machine-clip", capture::ClosedMachine::pictures, true},
                              Length{"film-hand-clip", capture::Hand::pictures, false},
-                             Length{"film-left-alone-clip", capture::LeftAlone::pictures, true}};
+                             Length{"film-left-alone-clip", capture::LeftAlone::pictures, true, true}};
     const auto scenes = capture::film_takes();
     REQUIRE(scenes.size() == lengths.size());
     for (std::size_t at = 0; at < scenes.size(); ++at) {
@@ -83,7 +84,7 @@ TEST_CASE("the film's takes run to their end and move, and the quick ones are th
                               film.picture(film.pictures()), film.file("places.txt")};
         };
         const auto first = shown();
-        CHECK(first.front() != first[2]);
+        CHECK((first.front() == first[2]) == lengths[at].stands_still);
         if (lengths[at].filmed_again)
             CHECK(shown() == first);
     }
