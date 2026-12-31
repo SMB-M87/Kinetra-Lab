@@ -1,5 +1,6 @@
 #include "i4sim/control/picking.h"
 #include "i4sim/controller.h"
+#include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/showcase.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/testing/menu_ids.h"
@@ -15,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -1523,6 +1525,40 @@ TEST_CASE("a finer STEP while the h-crossing scene runs leaves its movers swappi
         run.configure_motion(motion);
         CHECK_MESSAGE(legs_completed(run, 2, 40) == 2, "The movers locked");
     }
+}
+
+TEST_CASE("the h-crossing scene refuses a STEP its horizon is too long for, and runs on as it was") {
+    FactoryController controller(42, true, 200);
+    REQUIRE(controller.load(h_crossing));
+    open_section(controller, "MOTION");
+    step(controller, "STEP");
+    REQUIRE(controller.simulation().motion_settings().steps_per_second == 400);
+    REQUIRE(controller.message().empty());
+    const auto state = [](const i4sim::Simulation &simulation) {
+        std::ostringstream out;
+        i4sim::store_snapshot(out, simulation);
+        return out.str();
+    };
+    auto run = controller.simulation();
+    run.run();
+    while (run.ticks() < 300)
+        run.tick();
+    const auto under_way = state(run);
+    const auto shown = state(controller.simulation());
+    const unsigned ups = controller.simulation().updates_per_second();
+    step(controller, "STEP");
+    CHECK(controller.message() == "HORIZON TOO LONG FOR THIS STEP: AT MOST 1024 STEPS");
+    CHECK(entry(controller, "STEP").value() == "400/S");
+    CHECK(controller.simulation().updates_per_second() == ups);
+    CHECK_MESSAGE(state(controller.simulation()) == shown, "The refused press changed the run");
+    for (const unsigned rate : {800U, 1600U, 3200U}) {
+        CAPTURE(rate);
+        auto motion = run.motion_settings();
+        motion.steps_per_second = rate;
+        CHECK_THROWS_AS(run.configure_motion(motion), std::invalid_argument);
+        CHECK_MESSAGE(state(run) == under_way, "The refused step changed the run");
+    }
+    CHECK_MESSAGE(legs_completed(run, 2, 40) == 2, "The movers locked");
 }
 
 TEST_CASE("reset parameters restores the default speed, force, horizon and step") {
