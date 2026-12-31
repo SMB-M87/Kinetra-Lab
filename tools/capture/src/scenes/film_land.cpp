@@ -4,6 +4,7 @@
 #include "evo/configuration.h"
 #include "evo/graduates.h"
 #include "evo/picking.h"
+#include "evo/presentation/brain_in_place.h"
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/simulation/math.h>
@@ -18,7 +19,6 @@ using kinetra::Vec2;
 
 constexpr Vec2 picture{1920, 1080};
 constexpr float panels_out_of_sight = 5;
-constexpr float how_deep = 5.05f;
 constexpr std::uint64_t ticks_a_step_before = 100;
 
 evo::World land() {
@@ -43,9 +43,46 @@ Land::Land(double lead_seconds, float larger)
 }
 
 void Land::step(double speed) {
-    kinetra::Camera2D unused;
-    unused.viewport = picture;
-    session_->advance(Stage::step_seconds * speed, input_.next_frame(), unused);
+    kinetra::Camera2D seen;
+    seen.viewport = picture;
+    if (seen_)
+        seen = camera(*seen_);
+    session_->advance(Stage::step_seconds * speed, input_.next_frame(), seen);
+}
+
+void Land::look(const WorldStaging &staging, float larger) {
+    seen_ = staging;
+    larger_ = larger;
+}
+
+void Land::point_at(Vec2 place) {
+    input_.move_to((place + picture * (panels_out_of_sight - 1) / 2) / larger_);
+}
+
+Vec2 Land::shown(Vec2 in_the_game, float larger) {
+    return in_the_game * larger - picture * (panels_out_of_sight - 1) / 2;
+}
+
+std::optional<Vec2> Land::on_hand(std::string_view card) const {
+    const auto &entries = session_->explained().entries();
+    const auto found = std::ranges::find(entries, card, &kinetra::ui::ExplainEntry::card);
+    if (found == entries.end())
+        return std::nullopt;
+    const auto &row = found->rect;
+    return shown({row.center().x, row.top() + row.size.y / 4}, larger_);
+}
+
+Vec2 Land::in_the_picture(Vec2 place, float height) const {
+    const kinetra::SceneCamera eye{camera(*seen_), seen_->view};
+    return shown(eye.screen(kinetra::at_height(place, height)).value(), larger_);
+}
+
+std::optional<Vec2> Land::brain_input(std::size_t sense) const {
+    const auto brain =
+        evo::brain_in_place(session_->application(), kinetra::SceneCamera{camera(*seen_), seen_->view});
+    if (!brain || brain->place.share < 1)
+        return std::nullopt;
+    return shown(brain->graph.inputs.at(sense), larger_);
 }
 
 void Land::dive_into(std::uint32_t creature) {
@@ -67,7 +104,7 @@ kinetra::Camera2D Land::camera(const WorldStaging &staging) const {
             .viewport = picture * panels_out_of_sight / larger_};
 }
 
-WorldStaging Land::on_the_way_in(const WorldStaging &from, float share) const {
+WorldStaging Land::on_the_way_in(const WorldStaging &from, float share, float how_deep) const {
     const auto &chosen = creature();
     const Vec2 place = session_->application().drawn(chosen).position;
     const float brain = evo::creature_rise(chosen, world().settings()).body.top();

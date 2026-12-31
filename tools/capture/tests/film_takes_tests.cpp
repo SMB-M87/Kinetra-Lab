@@ -64,7 +64,7 @@ TEST_CASE("the film's takes are wide clips of the film's own gallery (#644)") {
     }
     CHECK(names == std::vector<std::string_view>{
                        "film-dive-clip", "film-wrong-guess-clip", "film-chase-clip",
-                       "film-closed-machine-clip", "film-night-clip", "film-left-alone-clip",
+                       "film-closed-machine-clip", "film-hand-clip", "film-left-alone-clip",
                        "film-world-demo-clip", "film-world-dotio-clip", "film-world-i4sim-clip",
                        "film-world-reversi-clip", "film-world-evo-clip", "film-alone-demo-clip",
                        "film-alone-dotio-clip", "film-alone-i4sim-clip", "film-alone-evo-clip"});
@@ -228,45 +228,4 @@ TEST_CASE("the numbers on the film's robots change nothing in how the floor runs
         return places;
     };
     CHECK(run(capture::numbered_floor()) == run(named));
-}
-
-TEST_CASE("the film's hand opens over a creature by the fire in a crowded camp, withdraws, and has changed "
-          "nothing (#644)") {
-    capture::Night night;
-    const auto &world = night.world();
-    CHECK(world.night());
-    const auto round_the_fire = [&] {
-        std::ptrdiff_t most = 0;
-        for (const auto &camp : world.camps())
-            if (camp.fire && kinetra::distance(camp.center, capture::Night::round_the_fire.middle) <
-                                 world.settings().fire_glow)
-                most = std::max(most, std::ranges::count_if(world.creatures(), [&](const auto &creature) {
-                                    return kinetra::distance(creature.position, camp.center) < 8;
-                                }));
-        return most;
-    };
-    CHECK(round_the_fire() >= 12);
-    CHECK_FALSE(night.on_hand("evo.hand.food"));
-    night.point_at(night.creature());
-    night.step();
-    night.open_hand();
-    night.step();
-    night.step();
-    CHECK(night.on_hand("evo.hand.food"));
-    const auto move = night.on_hand("evo.hand.move");
-    REQUIRE(move);
-    night.point_at(*move);
-    for (int step = 0; step < steps_of(0.5); ++step)
-        night.step();
-    CHECK(night.on_hand("evo.hand.move"));
-    night.point_at({1500, 985});
-    night.step();
-    night.withdraw_hand();
-    night.step();
-    night.step();
-    CHECK_FALSE(night.on_hand("evo.hand.food"));
-    CHECK_FALSE(night.on_hand("evo.hand.move"));
-    CHECK_FALSE(world.tally().touched());
-    CHECK(world.night());
-    CHECK(round_the_fire() >= 12);
 }

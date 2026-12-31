@@ -122,31 +122,6 @@ class ClosedMachine {
     std::vector<kinetra::Vec2> given_up_;
 };
 
-class Night {
-  public:
-    static constexpr double lead_seconds = 851;
-    static constexpr WorldStaging round_the_fire{kinetra::perspective_view, {7.7f, 4.6f}, 9.6f};
-    static constexpr std::uint32_t beside_the_fire = 318;
-
-    Night();
-    void step();
-    void point_at(kinetra::Vec2 place);
-    void open_hand();
-    void withdraw_hand();
-    void draw(kinetra::Runtime &runtime);
-
-    const evo::World &world() const { return session_->application().world(); }
-    kinetra::Vec2 creature() const;
-    std::optional<kinetra::Vec2> on_hand(std::string_view card) const;
-
-  private:
-    kinetra::Camera2D camera() const;
-
-    std::shared_ptr<kinetra_lab::GuideMemory> memory_;
-    std::unique_ptr<evo::Session> session_;
-    kinetra::SyntheticInput input_;
-};
-
 class Land {
   public:
     static constexpr std::uint32_t seed = 54;
@@ -155,20 +130,32 @@ class Land {
     explicit Land(double lead_seconds, float larger = 1.8f);
     void step(double speed = 1);
     void dive_into(std::uint32_t creature);
-    WorldStaging on_the_way_in(const WorldStaging &from, float share) const;
+    void look(const WorldStaging &staging, float larger);
+    void draw(kinetra::Runtime &runtime) { draw(runtime, *seen_); }
+    WorldStaging on_the_way_in(const WorldStaging &from, float share, float how_deep = 5.05f) const;
     void draw(kinetra::Runtime &runtime, const WorldStaging &staging);
 
     evo::Application &application() { return session_->application(); }
     const evo::World &world() const { return session_->application().world(); }
     const evo::Creature &creature() const;
+    kinetra::Vec2 shown_at() const { return session_->application().drawn(creature()).position; }
     kinetra::Camera2D camera(const WorldStaging &staging) const;
 
+    void point_at(kinetra::Vec2 place);
+    void press(kinetra::MouseButton button = kinetra::MouseButton::left) { input_.click(button); }
+    std::optional<kinetra::Vec2> on_hand(std::string_view card) const;
+    kinetra::Vec2 in_the_picture(kinetra::Vec2 place, float height = 0) const;
+    std::optional<kinetra::Vec2> brain_input(std::size_t sense) const;
+
   private:
+    static kinetra::Vec2 shown(kinetra::Vec2 in_the_game, float larger);
+
     std::shared_ptr<kinetra_lab::GuideMemory> memory_;
     std::unique_ptr<evo::Session> session_;
     kinetra::SyntheticInput input_;
     std::uint32_t creature_{};
     float larger_;
+    std::optional<WorldStaging> seen_;
 };
 
 struct Dive {
@@ -177,6 +164,34 @@ struct Dive {
     static constexpr float larger = 5;
     static constexpr WorldStaging whole_land{Land::view, {-15, 2}, 90};
     static constexpr int pictures = 154, begun_before = 26, lands_at = 146;
+};
+
+class Hand {
+  public:
+    static constexpr double lead_seconds = 1755.2;
+    static constexpr float larger = 1.8f;
+    static constexpr WorldStaging home_and_beyond{Land::view, {18.9f, -11.8f}, 13.2f};
+    static constexpr float how_deep = 3.13f;
+    static constexpr kinetra::Vec2 far_from_home{27.2f, -12}, beside_the_fire{13.4f, -13.6f};
+    static constexpr std::size_t hunger = 2, hear = 6;
+    static constexpr int pictures = 756, moves_out = 162, stands_still = 270, points_at_it = 312, opens = 324,
+                         on_move = 348, takes_it = 360, over_the_far_side = 420, puts_it_down = 432,
+                         back_at_the_camp = 488, opens_again = 504, on_flood = 524, floods = 540, gone = 590;
+
+    Hand();
+    void play(int picture);
+    void draw(kinetra::Runtime &runtime) { land_.draw(runtime); }
+
+    Land &land() { return land_; }
+    kinetra::Vec2 pointer() const { return pointer_; }
+    kinetra::Vec2 creature() const;
+
+  private:
+    kinetra::Vec2 way(int picture) const;
+    kinetra::Vec2 line(std::string_view card) const;
+
+    Land land_;
+    kinetra::Vec2 pointer_{}, left_from_{};
 };
 
 class Hall {

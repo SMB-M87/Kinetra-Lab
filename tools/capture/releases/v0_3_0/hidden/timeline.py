@@ -64,7 +64,7 @@ TAKES = {
     "wrong-guess": Take("film-wrong-guess-clip", 240),
     "chase": Take("film-chase-clip", 240),
     "closed-machine": Take("film-closed-machine-clip", 330),
-    "night": Take("film-night-clip", 180),
+    "hand": Take("film-hand-clip", 756),
     "left-alone": Take("film-left-alone-clip", 75),
 }
 TILES = tuple(f"tile-{number}" for number in FALLS)
@@ -103,7 +103,7 @@ ACTS = (
     )),
     Act("the hand", 18, (
         ("Evo", (
-            Shot("night", 144, ("night",), begin=10),
+            Shot("hand", 756, ("hand",)),
         )),
     )),
     Act("the end", 11, (
@@ -135,9 +135,13 @@ SHOTS_FIRED = {
 }
 MACHINE_CLOSES = 180
 DETOUR_SHOWN = 200
-HAND_OPENS = 42
-HAND_CHANGES = 70
-HAND_LETS_GO = 116
+HOME_SEEN = 162
+HAND_OPENS = 324
+HAND_TAKES = 360
+HAND_PUTS_DOWN = 432
+HAND_OPENS_AGAIN = 504
+FLOOD_CHOSEN = 540
+WATER_FULL = 585
 JUMP_LEAVES = 27
 CREDIT_SHOWN = 8
 
@@ -160,8 +164,15 @@ LINES = (
     Line("no-accidents", "floor", 0.1, 2.23, "Twenty-nine robots. No accidents."),
     Line("closed-a-machine", "closed", 0.05, 1.26, "So I closed a machine."),
     Line("sorry", "closed", 2.85, 1.84, "Sorry. I wanted to see what they'd do."),
-    Line("anything", "night", 0.45, 1.71, "Down here I could change anything."),
-    Line("i-wont", "night", 3.0, 0.63, "I won't."),
+    Line("this-one", "hand", 0.5, 0.96, "Remember this one?"),
+    Line("hungry", "hand", 2.1, 0.90, "It gets hungry."),
+    Line("others-call", "hand", 3.65, 1.26, "It hears the others call."),
+    Line("its-home", "hand", 7.9, 0.93, "This is its home."),
+    Line("anything", "hand", 10.85, 1.21, "I could change anything."),
+    Line("so-i-did", "hand", 14.9, 0.74, "So I did."),
+    Line("oops", "hand", 20.9, 0.51, "Oops."),
+    Line("in-the-game", "hand", 22.0, 1.23, "Relax. In the game..."),
+    Line("yours", "hand", 23.85, 1.18, "...that hand is yours."),
     Line("looks-effortless", "other-jump", 0.25, 1.66, "So when something looks effortless..."),
     Line("what-i-cut", "other-jump", 2.75, 1.11, "...ask me what I cut."),
     Line("go-on", "cards", 0.3, 0.99, "Go on. Leave."),

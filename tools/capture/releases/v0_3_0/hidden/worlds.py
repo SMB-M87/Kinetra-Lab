@@ -6,11 +6,12 @@ from . import timeline
 from .footage import picture_of, places
 from .motion import eased
 from .opening import signature, title_ground, title_words
-from .paint import (BLACK_FACE, BOLD_FACE, INK, RED, YELLOW, as_seen, blank, font, grade, hidden, pointer, popped,
-                    rejected, shout, sign, viewfinder, write, zoom)
+from .paint import (BLACK_FACE, BOLD_FACE, INK, RED, YELLOW, arc_of_dots, as_seen, blank, font, grade, hidden, pointer, popped,
+                    rejected, ringed, shout, sign, viewfinder, write, zoom)
 from .timeline import HEIGHT, LINES, RATE, SHOTS, START, WIDTH, Shot
 
 LIST_LEFT, LIST_RIGHT, LIST_TOP = 1548, 1888, 96
+LINE = {line.key: line for line in LINES}
 SPOKEN_AT = {line.key: round(line.after * RATE) for line in LINES}
 SQUARES, SQUARES_HIGH = 8, 9.2
 SQUARE = HEIGHT / SQUARES_HIGH
@@ -18,7 +19,9 @@ BOARD_LEFT, BOARD_TOP = WIDTH / 2 - 4 * SQUARE, HEIGHT / 2 - 4 * SQUARE
 BOARD_COLOUR = (196, 206, 214)
 SAME_RING = 40
 CLOSER, CLOSER_FROM, CLOSER_UNTIL = 0.08, 20, 140
-BRIGHTER = tuple(round(255 * (value / 255) ** 0.72) for value in range(256)) * 3
+NAMED, POINTER_COMES, LEFT_OPEN = 224, 270, 40
+HOME_NAMED = (570, 935)
+HAND_COLOUR = (115, 230, 200)
 
 
 def since(shot: Shot, age: int, picture: int) -> int:
@@ -108,11 +111,43 @@ def closed(shot: Shot, age: int) -> Image.Image:
     return image
 
 
-def night(shot: Shot, age: int) -> Image.Image:
-    image = as_seen(picture_of(shot, age)).point(BRIGHTER)
-    pointer(image, places("night")[shot.begin + age])
-    image = zoom(image, 1.0 + 0.05 * age / shot.frames, (0.5, 0.46))
-    shout(image, "EVO", age, (96, HEIGHT - 150), 170, anchor="lm")
+def on_its_word(image: Image.Image, picture: int, key: str, file: str) -> None:
+    line = LINE[key]
+    age, length = picture - SPOKEN_AT[key], round(line.seconds * RATE)
+    place = places("hand", file)[picture]
+    if age >= 0 and place[0] >= 0:
+        ringed(image, place, 62, popped(age, 0.5), eased(1 - (age - length) / 8))
+
+
+def this_one(image: Image.Image, picture: int) -> None:
+    x, y = places("hand", "creature.txt")[picture]
+    put_down = picture - timeline.HAND_PUTS_DOWN
+    age = put_down if put_down >= 0 else picture - NAMED
+    if age < 0:
+        return
+    if 0 <= put_down < LEFT_OPEN:
+        ringed(image, places("hand", "creature.txt")[timeline.HAND_PUTS_DOWN - 1], 56, 1, 1 - put_down / LEFT_OPEN)
+    ringed(image, (x, y), 56, popped(age, 1.2 if put_down >= 0 else 0.6), 1)
+    shout(image, "THIS ONE", age, (min(x, WIDTH - 150), y + 92), 46, YELLOW, pop=0.2)
+
+
+def carried(image: Image.Image, picture: int) -> None:
+    if timeline.HAND_TAKES <= picture < timeline.HAND_PUTS_DOWN:
+        arc_of_dots(image, places("hand", "creature.txt")[picture], places("hand")[picture], HAND_COLOUR)
+
+
+def hand(shot: Shot, age: int) -> Image.Image:
+    picture = shot.begin + age
+    image = as_seen(picture_of(shot, age))
+    on_its_word(image, picture, "hungry", "hunger.txt")
+    on_its_word(image, picture, "others-call", "hear.txt")
+    home = picture - SPOKEN_AT["its-home"]
+    if 0 <= home < timeline.HAND_OPENS - SPOKEN_AT["its-home"]:
+        shout(image, "ITS HOME", home, HOME_NAMED, 84)
+    carried(image, picture)
+    this_one(image, picture)
+    if picture >= POINTER_COMES:
+        pointer(image, places("hand")[picture])
     return image
 
 
@@ -151,6 +186,6 @@ def left_alone(shot: Shot, age: int) -> Image.Image:
 
 
 DRAWN = {"your-turn": board, "wrong-guess": board, "chase": dotio, "aim": dotio, "floor": floor, "closed": closed,
-         "night": night, "other-jump": other_jump, "cards": as_filmed,
+         "hand": hand, "other-jump": other_jump, "cards": as_filmed,
          **{f"alone-{name}": left_alone for name in timeline.LEFT_ALONE},
          "end-card": end_card, "take-6": sixth_take, "black": black}

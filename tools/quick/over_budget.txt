@@ -516,6 +516,5 @@ kinetra_skatepark_watch:While the thumb steers, taps on GIF ask for none under t
 kinetra_capture:the film's Reversi player leaves the line its opponent expected, for a better move, and the opponent takes the square it had expected him on (#644)
 kinetra_capture:the film's enemies shoot at where the player will be, in the game as it ships, and there he is, while he runs one way (#644)
 kinetra_capture:the film's floor has twenty-nine robots that never touch, and two of them turn away from the closed machine at once, and none visits it while the film looks (#644)
-kinetra_capture:the film's hand opens over a creature by the fire in a crowded camp, withdraws, and has changed nothing (#644)
 kinetra_capture_video_tools
 kinetra_verify_impact

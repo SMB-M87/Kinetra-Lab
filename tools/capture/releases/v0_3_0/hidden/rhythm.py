@@ -10,6 +10,8 @@ BAR = 4
 RESTS_AFTER_THE_MACHINE = 3
 LOUD = frozenset({"pulse", "bass", "drums", "guitar"})
 THIN = frozenset({"pulse", "pad"})
+HEART = frozenset({"pulse", "heart"})
+RESTS_AFTER_THE_FLOOD = 4
 OPENING, WORLDS, HAND, END = ACTS
 
 
@@ -44,13 +46,14 @@ class Chord:
     part: Part
 
 
-def no_stop(act: Act) -> tuple[float, float]:
-    return span(act)[1], span(act)[1]
-
-
 def machine_stop() -> tuple[float, float]:
     begin = when("closed", timeline.MACHINE_CLOSES)
     return begin, begin + RESTS_AFTER_THE_MACHINE * WORLDS.beat / RATE
+
+
+def flood_stop() -> tuple[float, float]:
+    begin = when("hand", timeline.FLOOD_CHOSEN)
+    return begin, begin + RESTS_AFTER_THE_FLOOD * HAND.beat / RATE
 
 
 PIECES = (
@@ -72,7 +75,14 @@ PIECES = (
         Part(at("floor"), THIN | {"bass", "quick"}),
         Part(machine_stop()[1], THIN | {"motif"}),
     ), machine_stop()),
-    Piece(HAND, -5, (Part(at("night"), THIN | {"bass", "motif"}),), no_stop(HAND)),
+    Piece(HAND, -5, (
+        Part(at("hand"), HEART | {"pad", "sparse"}),
+        Part(when("hand", timeline.HOME_SEEN), THIN | {"heart", "bass", "motif"}),
+        Part(when("hand", timeline.HOME_SEEN + 4 * HAND.beat), THIN | {"bass", "motif", "wide"}),
+        Part(when("hand", timeline.HAND_TAKES), HEART | {"held"}),
+        Part(when("hand", timeline.HAND_PUTS_DOWN), THIN | {"bass", "quick"}),
+        Part(flood_stop()[1], HEART | {"held", "sparse"}),
+    ), flood_stop()),
     Piece(END, 0, (
         Part(at("other-jump"), THIN | {"bass", "motif"}),
         Part(at("cards"), THIN),

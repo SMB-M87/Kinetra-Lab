@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from functools import lru_cache
 
 import numpy as np
@@ -13,6 +14,7 @@ FONTS = "/usr/share/fonts/opentype/inter/"
 BLACK_FACE, BOLD_FACE = "InterDisplay-Black", "InterDisplay-Bold"
 YELLOW, RED, INK, WHITE = (255, 205, 40), (255, 59, 48), (12, 13, 18), (255, 255, 255)
 NEUTRAL = (1, 1, 1)
+DOT, DOT_STEP, DOTS_FROM, ARC = 6, 26, 40, 0.3
 
 
 @lru_cache(None)
@@ -118,6 +120,24 @@ def pointer(image: Image.Image, tip: tuple[float, float]) -> None:
     draw = ImageDraw.Draw(image)
     draw.polygon(points, fill=WHITE)
     draw.line([*points, points[0]], fill=INK, width=4, joint="curve")
+
+
+def ringed(image: Image.Image, place: tuple[float, float], radius: float, by: float, seen: float) -> None:
+    if seen <= 0:
+        return
+    layer = Image.new("RGBA", SIZE, (0, 0, 0, 0))
+    around = (place[0] - radius * by, place[1] - radius * by, place[0] + radius * by, place[1] + radius * by)
+    ImageDraw.Draw(layer).ellipse(around, outline=(*YELLOW, round(255 * min(1, seen))), width=7)
+    image.paste(layer, (0, 0), layer)
+
+
+def arc_of_dots(image: Image.Image, begin: tuple[float, float], end: tuple[float, float], colour) -> None:
+    draw, far = ImageDraw.Draw(image), math.dist(begin, end)
+    for along in range(DOTS_FROM, int(far), DOT_STEP):
+        share = along / far
+        x, y = (a + (b - a) * share for a, b in zip(begin, end))
+        y -= ARC * far * 4 * share * (1 - share)
+        draw.ellipse((x - DOT, y - DOT, x + DOT, y + DOT), fill=colour)
 
 
 def viewfinder(image: Image.Image, label: str, frame: int) -> None:

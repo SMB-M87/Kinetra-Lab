@@ -172,6 +172,26 @@ def fire(seconds: float) -> Sound:
     return heard * np.minimum(1, time * 2) * closing(time, seconds, 4)
 
 
+def hiss() -> Sound:
+    time = clock(1.6)
+    steam = band(noise(time), 2500, 9000) * np.exp(-time * 2.6) + 0.5 * band(noise(time), 500, 2500) * np.exp(-time * 6)
+    return steam * np.minimum(1, time * 60) * closing(time, 1.6, 8) * 0.5
+
+
+def lifted() -> Sound:
+    time = clock(0.45)
+    rising = 330 * time + 420 * time * time
+    return np.sin(2 * np.pi * rising) * np.sin(np.pi * time / 0.45) ** 2 * 0.4
+
+
+def water(seconds: float, full: float) -> Sound:
+    time = clock(seconds)
+    grain, coming = noise(time), np.minimum(1, time / full)
+    rush = band(grain, 120, 1600) * np.sin(np.pi * np.minimum(1, time / (2 * full))) ** 2
+    lapping = band(grain, 150, 700) * (0.55 + 0.25 * sine(0.55, time) + 0.2 * sine(0.83, time)) * coming
+    return (rush * 1.1 + lapping * 0.35) * np.minimum(1, time * 8) * closing(time, seconds, 3)
+
+
 def broken(seconds: float) -> Sound:
     time = clock(seconds)
     return (np.sign(sine(58, time)) * 0.35 + band(noise(time), 2000, 9000) * 0.35) * (sine(31, time) > -0.3)

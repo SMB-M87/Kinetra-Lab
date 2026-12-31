@@ -1,5 +1,6 @@
 #include "capture/scenes/film_takes.h"
 #include "capture/stage.h"
+#include "evo/hand.h"
 #include "evo/inspection.h"
 #include "evo/presentation/brain_graph.h"
 #include "kinetra_lab/testing/temporary_path.h"
@@ -13,10 +14,12 @@
 #include <array>
 #include <bit>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <set>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -65,7 +68,7 @@ TEST_CASE("the film's takes run to their end and move, and the quick ones are th
                              Length{"film-wrong-guess-clip", 240, true},
                              Length{"film-chase-clip", 240, true},
                              Length{"film-closed-machine-clip", 330, true},
-                             Length{"film-night-clip", 180, false},
+                             Length{"film-hand-clip", capture::Hand::pictures, false},
                              Length{"film-left-alone-clip", 75, true}};
     const auto scenes = capture::film_takes();
     REQUIRE(scenes.size() == lengths.size());
@@ -162,6 +165,86 @@ TEST_CASE(
     count(brain.hidden);
     count(brain.outputs);
     CHECK(working >= 5);
+}
+
+TEST_CASE("the film's hand takes the creature of its opening from its fire, sets it down across the river "
+          "and floods its camp, with a player's clicks (#644)") {
+    using capture::Hand;
+    struct Span {
+        int from, until;
+        bool holds(int picture) const { return picture >= from && picture <= until; }
+    };
+    constexpr Span says_hungry{63, 90}, says_others_call{109, 148}, says_home{237, 265};
+    Hand hand;
+    auto &land = hand.land();
+    const auto &world = land.world();
+    const auto &reach = world.settings();
+    const auto home = [&]() -> const evo::Camp & {
+        return *std::ranges::min_element(world.camps(), {}, [](const evo::Camp &camp) {
+            return kinetra::distance(camp.center, Hand::beside_the_fire);
+        });
+    };
+    const auto away = [&] { return kinetra::distance(land.creature().position, home().center); };
+    const auto to_play = evo::tools_for(evo::HandTarget::creature, false),
+               in_the_lab = evo::tools_for(evo::HandTarget::creature, true);
+    CHECK(std::ranges::count(to_play, evo::HandTool::move) == 0);
+    CHECK(std::ranges::count(in_the_lab, evo::HandTool::move) == 1);
+    CHECK(land.application().lab());
+
+    float hunger = 0;
+    std::set<std::uint32_t> heard;
+    bool heads_home = false;
+    kinetra::Vec2 taken_from;
+    for (int picture = 0; picture < Hand::pictures; ++picture) {
+        CAPTURE(picture);
+        if (picture == Hand::puts_it_down)
+            taken_from = land.creature().position;
+        if (picture == Hand::floods) {
+            CHECK(home().fire);
+            CHECK(home().burn_left > 1);
+        }
+        hand.play(picture);
+        const auto &creature = land.creature();
+        const auto brain = evo::brain_now(creature);
+        REQUIRE(creature.id == capture::Dive::creature);
+        REQUIRE(world.night());
+        CHECK(world.tally().moved == (picture >= Hand::puts_it_down));
+        CHECK(world.tally().floods == (picture >= Hand::floods));
+        CHECK(home().fire == (picture < Hand::floods));
+        if (picture <= says_others_call.until)
+            CHECK(land.brain_input(Hand::hear));
+        if (says_hungry.holds(picture)) {
+            CHECK(evo::at_work(brain.inputs[Hand::hunger]));
+            CHECK(brain.inputs[Hand::hunger] >= hunger);
+            hunger = brain.inputs[Hand::hunger];
+        }
+        if (says_others_call.holds(picture)) {
+            CHECK(evo::at_work(brain.inputs[Hand::hear]));
+            REQUIRE(creature.heard_from);
+            const auto caller =
+                std::ranges::find(world.creatures(), *creature.heard_from, &evo::Creature::id);
+            if (caller != world.creatures().end() && caller->role == evo::Role::grazer)
+                heard.insert(caller->id);
+        }
+        if (says_home.holds(picture))
+            for (const auto &camp : world.camps())
+                CHECK(kinetra::distance(creature.position, camp.center) >= away());
+        if (picture < Hand::takes_it)
+            heads_home = heads_home || world.attractor_of(creature) == home().center;
+        if (picture == Hand::puts_it_down) {
+            REQUIRE(world.river());
+            CHECK(kinetra::distance(taken_from, home().center) < reach.camp_radius);
+            CHECK(taken_from.x < world.river()->near_x);
+            CHECK(creature.position.x > world.river()->far_x);
+            CHECK(kinetra::distance(creature.position, taken_from) > 12);
+        }
+        if (picture >= Hand::floods)
+            CHECK(world.flooded(home().center));
+    }
+    CHECK(heard.size() >= 2);
+    CHECK(heads_home);
+    CHECK(land.creature().position.x < world.river()->near_x);
+    CHECK(world.tally().scattered == 0);
 }
 
 TEST_CASE("the film's last Reversi moves turn a row of seven, and half of its hall's hundred robots drive at "

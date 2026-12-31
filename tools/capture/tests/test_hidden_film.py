@@ -20,7 +20,11 @@ DRAWN_WITHOUT_A_TAKE = {"grid", "end-card", "black"}
 LONGEST_REST = 6
 ONE_MOVING_PICTURE = (("your-turn", "wrong-guess"), ("chase", "aim"), ("floor", "closed"))
 SILENCE_BEFORE = {"not-on-the-list": 0.6, "took-yours": 0.6, "not-at-you": 0.6, "where-you-will-be": 0.6,
-                  "sorry": 0.6, "i-wont": 0.6, "what-i-cut": 0.6}
+                  "sorry": 0.6, "so-i-did": 0.6, "oops": 0.6, "yours": 0.6, "what-i-cut": 0.6}
+QUIET_AS_THE_FIRE_DIES = 2.5
+MOMENTS_OF_THE_HAND = {"moves_out": timeline.HOME_SEEN, "opens": timeline.HAND_OPENS, "takes_it": timeline.HAND_TAKES,
+                       "puts_it_down": timeline.HAND_PUTS_DOWN, "opens_again": timeline.HAND_OPENS_AGAIN,
+                       "floods": timeline.FLOOD_CHOSEN, "pictures": timeline.TAKES["hand"].pictures}
 CREDIT_READ_FOR = 1.5
 LONGEST_STOP = 2.5
 
@@ -90,8 +94,9 @@ class HiddenFilm(unittest.TestCase):
         moments = [("your-turn", timeline.WHITE_DISC_LANDS), ("your-turn", timeline.GUESS_SHOWN),
                    ("wrong-guess", timeline.PLAYER_DISC_LANDS), ("wrong-guess", timeline.WHITE_TAKES_IT),
                    ("closed", timeline.MACHINE_CLOSES),
-                   ("closed", timeline.DETOUR_SHOWN), ("night", timeline.HAND_OPENS),
-                   ("night", timeline.HAND_CHANGES), ("night", timeline.HAND_LETS_GO),
+                   ("closed", timeline.DETOUR_SHOWN), ("hand", timeline.HOME_SEEN),
+                   ("hand", timeline.HAND_OPENS), ("hand", timeline.HAND_TAKES), ("hand", timeline.HAND_PUTS_DOWN),
+                   ("hand", timeline.HAND_OPENS_AGAIN), ("hand", timeline.FLOOD_CHOSEN), ("hand", timeline.WATER_FULL),
                    *((shot, picture) for shot, pictures in timeline.SHOTS_FIRED.items() for picture in pictures)]
         for name, picture in moments:
             with self.subTest(shot=name, picture=picture):
@@ -153,6 +158,33 @@ class HiddenFilm(unittest.TestCase):
 
     def test_the_film_is_no_longer_than_agreed(self) -> None:
         self.assertLessEqual(timeline.SECONDS, 155)
+
+    def test_the_hand_does_on_the_timeline_what_it_does_in_its_take(self) -> None:
+        header = (CAPTURE / "include/capture/scenes/film_takes.h").read_text(encoding="utf-8")
+        take = header[header.index("class Hand {"):]
+        for name, picture in MOMENTS_OF_THE_HAND.items():
+            with self.subTest(moment=name):
+                found = re.search(rf"\b{name} = (\d+)", take)
+                self.assertTrue(found and int(found[1]) == picture)
+
+    def test_the_lines_about_the_creature_are_checked_in_the_pictures_they_are_spoken_over(self) -> None:
+        checked = (CAPTURE / "tests/film_motion_tests.cpp").read_text(encoding="utf-8")
+        for key, name in (("hungry", "says_hungry"), ("others-call", "says_others_call"), ("its-home", "says_home")):
+            line = next(line for line in timeline.LINES if line.key == key)
+            with self.subTest(line=key):
+                first, last = map(int, re.search(rf"{name}\{{(\d+), (\d+)\}}", checked).groups())
+                self.assertLessEqual(abs(first - line.after * timeline.RATE), 1)
+                self.assertLessEqual(abs(last - (line.after + line.seconds) * timeline.RATE), 1)
+        spoken = {line.key: timeline.spoken(line)[0] for line in timeline.LINES}
+        self.assertGreaterEqual(spoken["anything"], timeline.when("hand", timeline.HAND_OPENS))
+        self.assertGreater(spoken["so-i-did"], timeline.when("hand", timeline.HAND_PUTS_DOWN))
+
+    def test_nobody_speaks_while_the_fire_dies(self) -> None:
+        dies = timeline.when("hand", timeline.FLOOD_CHOSEN)
+        for line in timeline.LINES:
+            begin, end = timeline.spoken(line)
+            with self.subTest(line=line.key):
+                self.assertTrue(end < dies or begin > dies + QUIET_AS_THE_FIRE_DIES)
 
     def test_the_patches_apply(self) -> None:
         for patch in ("skater.patch", "clean.patch"):

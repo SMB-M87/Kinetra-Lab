@@ -18,6 +18,8 @@ namespace capture {
 namespace {
 using kinetra::Vec2;
 
+constexpr Vec2 nowhere{-1, -1};
+
 constexpr int film_frames(double seconds) {
     return static_cast<int>(seconds * Stage::film_fps);
 }
@@ -66,7 +68,6 @@ void wrong_guess(Stage &stage) {
 
 void chase(Stage &stage) {
     constexpr int slowing = 6;
-    constexpr Vec2 nowhere{-1, -1};
     stage.film();
     Chase chase;
     std::vector<Vec2> player, ring;
@@ -105,53 +106,22 @@ void closed_machine(Stage &stage) {
     write_places(stage, machine);
 }
 
-struct PointerRest {
-    int frame;
-    Vec2 place;
-};
-
-void night(Stage &stage) {
-    constexpr int at_the_creature = 38, hand_opens = 42, on_food = 58, on_move = 74, leaves = 102,
-                  let_go = 116, gone = 132;
-    constexpr Vec2 comes_from{1980, 1130}, open_ground{1500, 985};
+void hand(Stage &stage) {
     stage.film();
-    Night night;
-    std::vector<Vec2> pointer;
-    const auto way = [&](int frame) {
-        const auto line = [&](std::string_view card) {
-            const auto place = night.on_hand(card);
-            if (!place)
-                throw std::logic_error("The film's hand is not open");
-            return *place;
-        };
-        const auto between = [&](Vec2 from, Vec2 to, int begin, int end) {
-            return kinetra::lerp(from, to, share_of(frame, begin, end));
-        };
-        if (frame < hand_opens)
-            return between(comes_from, night.creature(), 12, at_the_creature);
-        if (frame <= hand_opens + 4)
-            return pointer.back();
-        if (frame <= on_food)
-            return between(pointer.at(hand_opens), line("evo.hand.food"), hand_opens + 4, on_food);
-        if (frame <= leaves)
-            return between(line("evo.hand.food"), line("evo.hand.move"), on_food + 6, on_move);
-        if (frame <= let_go)
-            return between(pointer.at(leaves), open_ground, leaves, let_go);
-        return between(open_ground, comes_from, let_go, gone);
-    };
-    stage.record_drawn(film_frames(6), [&](int frame) {
-        pointer.push_back(way(frame));
-        night.point_at(pointer.back());
-        if (frame == hand_opens)
-            night.open_hand();
-        if (frame == let_go)
-            night.withdraw_hand();
-        step_frame(night);
-        night.draw(stage.runtime());
+    Hand hand;
+    std::vector<Vec2> pointer, creature, hunger, hear;
+    stage.record_drawn(Hand::pictures, [&](int frame) {
+        hand.play(frame);
+        hand.draw(stage.runtime());
+        pointer.push_back(hand.pointer());
+        creature.push_back(hand.creature());
+        hunger.push_back(hand.land().brain_input(Hand::hunger).value_or(nowhere));
+        hear.push_back(hand.land().brain_input(Hand::hear).value_or(nowhere));
     });
-    if (night.world().tally().touched())
-        throw std::logic_error("The film's hand touched the world it says it leaves alone");
     write_places(stage, pointer);
+    write_places(stage, creature, "creature.txt");
+    write_places(stage, hunger, "hunger.txt");
+    write_places(stage, hear, "hear.txt");
 }
 
 void left_alone(Stage &stage) {
@@ -174,6 +144,6 @@ Scene take(std::string_view name, void (*script)(Stage &)) {
 std::vector<Scene> film_takes() {
     return {take("film-dive-clip", dive),   take("film-wrong-guess-clip", wrong_guess),
             take("film-chase-clip", chase), take("film-closed-machine-clip", closed_machine),
-            take("film-night-clip", night), take("film-left-alone-clip", left_alone)};
+            take("film-hand-clip", hand),   take("film-left-alone-clip", left_alone)};
 }
 }

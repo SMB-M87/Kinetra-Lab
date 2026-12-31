@@ -4,8 +4,9 @@ import numpy as np
 
 from . import rhythm, timeline
 from .footage import WORK
-from .instruments import (RATE, bass, bell, broken, bullet, crash, disc, fire, hat, kick, machine_hum, machine_stops,
-                          pad, pluck, power_chord, riser, snare, tape_rewind, thud, tick, wheels, whoosh)
+from .instruments import (RATE, bass, bell, broken, bullet, crash, disc, fire, hat, hiss, kick, lifted, machine_hum,
+                          machine_stops, pad, pluck, power_chord, riser, snare, tape_rewind, thud, tick, water,
+                          wheels, whoosh)
 from .mixer import Bus, mixed, save
 from .timeline import FALLS, SECONDS, SHOTS, SHOTS_FIRED, at, ends, spoken, when
 
@@ -16,6 +17,7 @@ LAST_CHORD = (57, 64, 69, 76)
 MOTIF = (0, 2, 1, 2, 0, 2, 1, 3)
 OCTAVE = 12
 JOINED, RINGS_ON = 0.25, 0.3
+SPARSE, HELD, SECOND_HEARTBEAT = (2, 1, 0, 3), 76, 0.36
 LINE = {line.key: line for line in timeline.LINES}
 
 
@@ -28,6 +30,11 @@ def play_chord(music: Bus, chord: rhythm.Chord, lift: int) -> None:
     if "pad" in chord.part.layers:
         notes = LAST_CHORD if lands else CHORDS[chord.place % len(CHORDS)]
         music.play(pad(higher(notes, lift), chord.seconds + JOINED, JOINED, JOINED), chord.at, 0.75)
+    if "wide" in chord.part.layers:
+        notes = CHORDS[chord.place % len(CHORDS)]
+        music.play(pad(higher(notes, lift + OCTAVE), chord.seconds + JOINED, JOINED, JOINED), chord.at, 1.1)
+    if "held" in chord.part.layers:
+        music.play(pad((HELD + lift,), chord.seconds + JOINED, JOINED, JOINED), chord.at, 1.6)
     if lands:
         music.play(crash(), chord.at, 0.6)
         music.play(kick(), chord.at, 0.7)
@@ -47,6 +54,9 @@ def play_beat(music: Bus, beat: rhythm.Beat, long: float, lift: int) -> None:
     root, chord = ROOTS[bar % len(ROOTS)] + lift, higher(CHORDS[bar % len(CHORDS)], lift + OCTAVE)
     if "drums" in layers:
         play_drums(music, beat, long)
+    elif "heart" in layers:
+        music.play(kick(), beat.at, 0.4)
+        music.play(kick(), beat.at + long * SECOND_HEARTBEAT, 0.22)
     else:
         music.play(kick(), beat.at, 0.42 if beat.place % 2 == 0 else 0.2)
         music.play(hat(0.03), beat.at + long / 2, 0.22, 0.3)
@@ -59,6 +69,8 @@ def play_beat(music: Bus, beat: rhythm.Beat, long: float, lift: int) -> None:
     if "guitar" in layers:
         music.play(power_chord(root, long * 0.98), beat.at, 0.42, -0.25)
         music.play(power_chord(root + OCTAVE, long / 2, mute=True), beat.at + long / 2, 0.22, 0.35)
+    if "sparse" in layers and beat.place % 2 == 0:
+        music.play(pluck(chord[SPARSE[beat.place // 2 % len(SPARSE)]], 1.6, 0.25), beat.at, 0.3, 0.2)
     if layers & {"motif", "quick"}:
         parts = 2 if "quick" in layers and not beat.under_the_voice else 1
         for part in range(parts):
@@ -149,10 +161,18 @@ def i4sim(music: Bus, effects: Bus) -> None:
 
 
 def evo(_: Bus, effects: Bus) -> None:
-    effects.play(fire(ends("night") - at("night")), at("night"), 0.5)
-    effects.play(tick(1500, 0.06, 70), when("night", timeline.HAND_OPENS), 0.35, 0.2)
-    effects.play(tick(1800, 0.05, 80), when("night", timeline.HAND_CHANGES), 0.3, 0.2)
-    effects.play(tick(900, 0.08, 60), when("night", timeline.HAND_LETS_GO), 0.3, 0.2)
+    out, flood, end = (when("hand", picture) for picture in
+                       (timeline.HOME_SEEN, timeline.FLOOD_CHOSEN, timeline.SHOTS["hand"].frames))
+    effects.play(fire(out + 0.3 - at("hand")), at("hand"), 0.2)
+    effects.play(fire(flood - out), out, 0.6, -0.3)
+    for picture, pitch in ((timeline.HAND_OPENS, 1500), (timeline.HAND_OPENS_AGAIN, 1500)):
+        effects.play(tick(pitch, 0.06, 70), when("hand", picture), 0.35, -0.2)
+    effects.play(lifted(), when("hand", timeline.HAND_TAKES), 0.5, -0.3)
+    effects.play(disc(), when("hand", timeline.HAND_PUTS_DOWN), 0.8, 0.6)
+    effects.play(kick(), when("hand", timeline.HAND_PUTS_DOWN), 0.3, 0.6)
+    effects.play(tick(900, 0.08, 60), flood, 0.4, -0.2)
+    effects.play(hiss(), flood, 0.55, -0.3)
+    effects.play(water(end - flood, when("hand", timeline.WATER_FULL) - flood), flood, 0.8, -0.2)
 
 
 def other_jump(_: Bus, effects: Bus) -> None:
