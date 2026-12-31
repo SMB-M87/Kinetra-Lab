@@ -1389,36 +1389,41 @@ TEST_CASE("with ties by travel a mover that drives by its plan passes a pillar o
     CHECK(base.made_way[1] > 0);
 }
 
-TEST_CASE(
-    "with ties by travel a factory that drives by plans turns with its floor and in any order of movers") {
-    const auto farthest = [](const std::string &name, const FloorTransform &transform, int ticks) {
-        const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / (name + ".json"));
-        Simulation base(blueprint, 3), other(i4sim::test::transformed(blueprint, transform), 3);
-        for (auto *simulation : {&base, &other}) {
-            simulation->configure_motion(every_planning_switch());
-            simulation->run();
+namespace {
+float farthest_from_other_factory(const std::string &name, const FloorTransform &transform, int ticks) {
+    const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / (name + ".json"));
+    Simulation base(blueprint, 3), other(i4sim::test::transformed(blueprint, transform), 3);
+    for (auto *simulation : {&base, &other}) {
+        simulation->configure_motion(every_planning_switch());
+        simulation->run();
+    }
+    const auto &movers = base.fleet().movers;
+    float farthest = 0;
+    for (int tick = 0; tick < ticks; ++tick) {
+        base.tick();
+        other.tick();
+        for (std::size_t i = 0; i < movers.size(); ++i) {
+            const std::size_t same = transform.order.empty() ? i : transform.order[i];
+            const auto place =
+                i4sim::test::transformed_point(movers[same].body.position, blueprint.dimension, transform);
+            farthest = std::max(farthest, kinetra::distance(other.fleet().movers[i].body.position, place));
         }
-        const auto &movers = base.fleet().movers;
-        float apart = 0;
-        for (int tick = 0; tick < ticks; ++tick) {
-            base.tick();
-            other.tick();
-            for (std::size_t i = 0; i < movers.size(); ++i) {
-                const std::size_t same = transform.order.empty() ? i : transform.order[i];
-                const auto place = i4sim::test::transformed_point(movers[same].body.position,
-                                                                  blueprint.dimension, transform);
-                apart = std::max(apart, kinetra::distance(other.fleet().movers[i].body.position, place));
-            }
-        }
-        CHECK(base.production().products().size() > 1);
-        return apart;
-    };
+    }
+    CHECK(base.production().products().size() > 1);
+    return farthest;
+}
+}
+
+TEST_CASE("with ties by travel a factory that drives by plans turns with its floor") {
     for (const int quarters : {1, 2, 3}) {
         CAPTURE(quarters);
-        CHECK(farthest("1680x960+", turned(quarters), 3000) < divergence_mm);
+        CHECK(farthest_from_other_factory("1680x960+", turned(quarters), 3000) < divergence_mm);
     }
+}
+
+TEST_CASE("with ties by travel a factory that drives by plans keeps its paths in any order of movers") {
     const auto movers = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json").movers.size();
-    CHECK(farthest("3840x2400", reversed(movers), 6000) < divergence_mm);
+    CHECK(farthest_from_other_factory("3840x2400", reversed(movers), 6000) < divergence_mm);
 }
 
 TEST_CASE(
