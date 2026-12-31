@@ -436,6 +436,93 @@ TEST_CASE("a mover sent by hand to its own parking place 1 mm from a wall parks 
         }
 }
 
+TEST_CASE(
+    "a mover sent back by hand to where it rested in the corner of its parking place parks there again") {
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    for (const int columns : {7, 400})
+        for (const bool right : {false, true})
+            for (const bool bottom : {false, true})
+                for (const float gap : {0.f, 1.f, 1.9f}) {
+                    CAPTURE(columns);
+                    CAPTURE(right);
+                    CAPTURE(bottom);
+                    CAPTURE(gap);
+                    auto floor = open_hall(columns, 5);
+                    const Vec2 near = half + Vec2{gap, gap}, far = floor.dimension - near;
+                    const Vec2 place{right ? far.x : near.x, bottom ? far.y : near.y};
+                    const Vec2 inward{right ? -1.f : 1.f, bottom ? -1.f : 1.f};
+                    floor.movers = {small_mover("mover", place)};
+                    auto run = quiet_run(floor, guarantee_on().front().second);
+                    const auto &mover = run.fleet().movers[0];
+                    const auto send = [&](Vec2 to) {
+                        REQUIRE(run.move_to(0, to));
+                        tick(run, 600);
+                        REQUIRE(mover.lifecycle == MoverLifecycle::idle);
+                    };
+                    const Vec2 parking = mover.parking;
+                    send(parking + inward * 300);
+                    CHECK(mover.destination != parking);
+                    send(parking);
+                    CHECK(mover.destination == parking);
+                    const Vec2 rests = mover.body.position;
+                    REQUIRE(rests != parking);
+                    send(parking + inward * 300);
+                    send(rests);
+                    CHECK(mover.destination == parking);
+                    CHECK(mover.body.position == rests);
+                    send(rests + Vec2{inward.x, 0});
+                    CHECK(mover.destination != parking);
+                }
+}
+
+TEST_CASE("a mover that rests beside a wall makes way the same after its run is stored and restored") {
+    for (const auto &[name, settings] : guarantee_on()) {
+        CAPTURE(name);
+        auto motion = settings;
+        motion.make_way = true;
+        auto run = quiet_run(passage_past_a_parked_mover(1), motion);
+        REQUIRE(run.move_to(0, {1100, 300}));
+        tick(run, 2500);
+        REQUIRE(run.fleet().movers[1].body.position != run.fleet().movers[1].parking);
+        auto again = restored(snapshot_of(run));
+        for (Simulation *each : {&run, &again}) {
+            REQUIRE(each->move_to(0, {300, 300}));
+            tick(*each, 2500);
+            CHECK(arrived(*each, 0, {300, 300}));
+            CHECK_FALSE(each->fleet().movers[1].moving());
+        }
+        CHECK(snapshot_of(run) == snapshot_of(again));
+    }
+}
+
+TEST_CASE("a mover that shuttles from its parking place 1 mm from a wall keeps turning, then parks there") {
+    auto floor = open_hall(7, 3);
+    const Vec2 place{mover_spec(Model::apm4220).dimension.x / 2 + 1, 300};
+    floor.movers = {small_mover("mover", place)};
+    for (const auto &[name, motion] : guarantee_on()) {
+        CAPTURE(name);
+        auto run = quiet_run(floor, motion);
+        const auto &mover = run.fleet().movers[0];
+        const Vec2 parking = mover.parking;
+        REQUIRE(run.shuttle(0, {1100, 300}));
+        int homeward = 0;
+        Vec2 heading = mover.destination;
+        for (int i = 0; i < 6000; ++i) {
+            run.tick();
+            homeward += mover.destination != heading && mover.destination == parking;
+            heading = mover.destination;
+        }
+        CHECK(homeward >= 2);
+        CHECK(run.shuttle().contains(0));
+        REQUIRE(run.move_to(0, parking));
+        tick(run, 1500);
+        CHECK_FALSE(run.shuttle().contains(0));
+        CHECK(mover.lifecycle == MoverLifecycle::idle);
+        CHECK(mover.destination == parking);
+        CHECK(mover.goal_source == GoalKind::automatic);
+    }
+}
+
 TEST_CASE("a mover that rests in a corner far from the floor's origin is at its parking place for the order "
           "of places") {
     auto floor = open_hall(48, 6);
