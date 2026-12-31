@@ -54,8 +54,8 @@ class Act:
 
 TAKES = {
     "dive": Take("film-dive-clip", 154),
-    "four": Take("film-take-four-clip", 83),
-    "five": Take("film-take-five-clip", 79),
+    "four": Take("film-take-four-clip", 79),
+    "five": Take("film-take-five-clip", 83),
     "other-jump": Take("film-other-jump-clip", 132),
     "take-six": Take("film-take-six-clip", 85),
     **{f"world-{name}": Take(f"film-world-{name}-clip", 25 if name == "skatepark" else 22) for name in WORLDS},
