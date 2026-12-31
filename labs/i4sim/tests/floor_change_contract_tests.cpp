@@ -12,6 +12,7 @@
 #include <kinetra/simulation/math.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -198,6 +199,168 @@ TEST_CASE(
         CHECK(run.fleet().movers[0].lifecycle == MoverLifecycle::idle);
         CHECK(run.motion().border_contact_ticks() == 0);
     }
+}
+
+namespace {
+std::vector<std::pair<std::string, MotionSettings>> guarantee_on() {
+    auto settings = guarantee_off_and_on();
+    settings.erase(settings.begin());
+    return settings;
+}
+Blueprint stop_and_parking_from_walls(float gap) {
+    auto floor = open_hall(12, 6);
+    const float extent = floor.mover_max_extent;
+    floor = wall_at(wall_at(std::move(floor), 8, 3), 3, 0);
+    floor.movers = {{"mover", Model::apm4330, {600 - mover_spec(Model::apm4330).dimension.x - gap, 20}}};
+    floor.producers = {{"kuka", Model::kuka, {1500, 1100}, {1600 - extent - gap, 700 - extent / 2}, false},
+                       {"staubli", Model::staubli, {1100, 1100}, {1022, 822}, false},
+                       {"viper", Model::viper, {700, 1100}, {622, 822}, false},
+                       {"manuel", Model::manuel, {300, 1100}, {222, 822}, false}};
+    return floor;
+}
+}
+
+TEST_CASE(
+    "a mover sent to any side of a wall or into any corner ends there with the gap, and stays when sent "
+    "again") {
+    auto floor = wall_at(open_hall(7, 5), 3, 2);
+    floor.movers = {small_mover("mover", {500, 300})};
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2, size = floor.dimension;
+    const Vec2 low{600, 400}, high{800, 600}, middle{700, 500};
+    const std::vector<Vec2> spots{{low.x - half.x, middle.y},
+                                  {high.x + half.x, middle.y},
+                                  {middle.x, low.y - half.y},
+                                  {middle.x, high.y + half.y},
+                                  half,
+                                  {size.x - half.x, half.y},
+                                  {half.x, size.y - half.y},
+                                  size - half};
+    for (const auto &[name, motion] : guarantee_on())
+        for (const Vec2 spot : spots) {
+            CAPTURE(name);
+            CAPTURE(spot.x);
+            CAPTURE(spot.y);
+            auto run = quiet_run(floor, motion);
+            REQUIRE(run.move_to(0, spot));
+            tick(run, 900);
+            const auto &mover = run.fleet().movers[0];
+            CHECK_FALSE(mover.moving());
+            const Vec2 stands = mover.body.position;
+            const bool corner = spot.x != middle.x && spot.y != middle.y;
+            const Vec2 off{std::abs(stands.x - spot.x), std::abs(stands.y - spot.y)};
+            for (const auto &[moved, against] :
+                 {std::pair{off.x, corner || spot.y == middle.y}, {off.y, corner || spot.x == middle.x}}) {
+                CHECK(moved >= (against ? 2.f : 0.f));
+                CHECK(moved <= (against ? 2.2f : 0.f));
+            }
+            REQUIRE(run.move_to(0, spot));
+            tick(run, 200);
+            CHECK_FALSE(mover.moving());
+            CHECK(kinetra::distance(mover.body.position, stands) < 0.05f);
+            CHECK(run.motion().border_contact_ticks() == 0);
+        }
+}
+
+TEST_CASE("a trip to a spot at any distance from a wall ends, also 80 m from the floor's origin") {
+    auto floor = open_hall(400, 3);
+    floor.movers = {small_mover("mover", {79700, 300})};
+    const float flush = floor.dimension.x - mover_spec(Model::apm4220).dimension.x / 2;
+    for (const auto &[name, motion] : guarantee_on())
+        for (const float gap : {0.f, 1.f, 1.95f, 2.f, 2.1f, 2.5f, 3.f, 4.f, 6.f}) {
+            CAPTURE(name);
+            CAPTURE(gap);
+            auto run = quiet_run(floor, motion);
+            REQUIRE(run.move_to(0, {flush - gap, 300}));
+            tick(run, 400);
+            CHECK_FALSE(run.fleet().movers[0].moving());
+            CHECK(flush - run.fleet().movers[0].body.position.x >= std::max(gap, 2.f));
+        }
+}
+
+TEST_CASE(
+    "a mover on its way to a spot against a wall ends its trip when the guarantee goes on or off meanwhile") {
+    auto floor = open_hall(12, 6);
+    floor.movers = {small_mover("mover", {1500, 700})};
+    const Vec2 spot{floor.dimension.x - mover_spec(Model::apm4220).dimension.x / 2, 700};
+    const auto settings = guarantee_off_and_on();
+    for (const auto &[name, motion] : guarantee_on())
+        for (const bool goes_on : {true, false}) {
+            CAPTURE(name);
+            CAPTURE(goes_on);
+            auto run = quiet_run(floor, goes_on ? settings.front().second : motion);
+            REQUIRE(run.move_to(0, spot));
+            tick(run, 100);
+            REQUIRE(run.fleet().movers[0].moving());
+            run.configure_motion(goes_on ? motion : settings.front().second);
+            tick(run, 1000);
+            CHECK_FALSE(run.fleet().movers[0].moving());
+            CHECK(run.motion().border_contact_ticks() == 0);
+        }
+}
+
+TEST_CASE("a mover sent back and forth between two walls keeps turning with the guarantee on") {
+    auto floor = open_hall(5, 3);
+    floor.movers = {small_mover("mover", {500, 300})};
+    const float half = mover_spec(Model::apm4220).dimension.x / 2;
+    for (const auto &[name, motion] : guarantee_on()) {
+        CAPTURE(name);
+        auto run = quiet_run(floor, motion);
+        REQUIRE(run.move_to(0, {half, 300}));
+        tick(run, 500);
+        REQUIRE(run.shuttle(0, {floor.dimension.x - half, 300}));
+        int turns = 0;
+        Vec2 heading = run.fleet().movers[0].destination;
+        for (int i = 0; i < 6000; ++i) {
+            run.tick();
+            turns += run.fleet().movers[0].destination != heading;
+            heading = run.fleet().movers[0].destination;
+        }
+        CHECK(turns >= 3);
+        CHECK(run.shuttle().contains(0));
+    }
+}
+
+TEST_CASE("a mover that parks 1 mm from a wall makes way each time another needs its place") {
+    auto floor = open_hall(7, 3);
+    floor.zones = {{"north", {0, 0}, {1400, 200}},
+                   {"southwest", {0, 400}, {600, 200}},
+                   {"southeast", {800, 400}, {600, 200}}};
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    floor.movers = {small_mover("through", {300, 300}), small_mover("parked", {700, 201 + half.y})};
+    for (auto [name, motion] : guarantee_off_and_on()) {
+        CAPTURE(name);
+        motion.profile = SteeringProfile::reciprocal;
+        motion.make_way = true;
+        auto run = quiet_run(floor, motion);
+        for (const Vec2 to : {Vec2{1100, 300}, Vec2{300, 300}}) {
+            CAPTURE(to.x);
+            REQUIRE(run.move_to(0, to));
+            tick(run, 2500);
+            CHECK(arrived(run, 0, to));
+            CHECK_FALSE(run.fleet().movers[1].moving());
+        }
+        CHECK(run.motion().collisions() == 0);
+    }
+}
+
+TEST_CASE("with reservations every trip that ends beside a wall counts as an arrival") {
+    const auto planned = guarantee_on().back().second;
+    const auto arrivals = [&planned](float gap) {
+        auto run = quiet_run(stop_and_parking_from_walls(gap), planned);
+        run.add_product(ProductKind::trimmer);
+        tick(run, 9000);
+        REQUIRE(run.production().completed_products().size() == 1);
+        return run.planning().counts().arrivals;
+    };
+    CHECK(arrivals(1) == arrivals(5));
+
+    auto floor = open_hall(5, 3);
+    floor.movers = {small_mover("mover", {500, 300})};
+    auto run = quiet_run(floor, planned);
+    REQUIRE(run.move_to(0, mover_spec(Model::apm4220).dimension / 2));
+    tick(run, 600);
+    REQUIRE_FALSE(run.fleet().movers[0].moving());
+    CHECK(run.planning().counts().arrivals == 1);
 }
 
 TEST_CASE(
