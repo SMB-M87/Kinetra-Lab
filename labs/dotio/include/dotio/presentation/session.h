@@ -23,6 +23,7 @@ class Session : public kinetra_lab::Session {
     virtual Application &application() = 0;
     virtual const kinetra::ui::EndScreen *end_screen() const = 0;
     virtual std::uint32_t seed() const = 0;
+    virtual std::string_view seed_text() const = 0;
     virtual const Ghost &best_run_ghost() const = 0;
 };
 

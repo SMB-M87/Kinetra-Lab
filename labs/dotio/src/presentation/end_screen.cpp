@@ -194,69 +194,74 @@ void draw_killcam(kinetra::ui::Frame &frame, kinetra::ui::Rect view, Application
                             {.fill = theme.colors.value}, scale);
 }
 
-std::optional<std::size_t> seed_section(const kinetra::ui::EndScreen &screen) {
-    for (std::size_t index = 0; index < screen.sections.size(); ++index)
-        if (const auto *figures = std::get_if<kinetra::ui::EndFigures>(&screen.sections[index]))
-            if (figures->figures.size() == 1 && figures->figures.front().label == seed_label)
-                return index;
-    return std::nullopt;
+void show_seed_refused(kinetra::ui::EndScreen &screen, bool refused) {
+    if (screen.title_control)
+        screen.title_control->refusal = refused;
 }
 
-void show_seed_refused(kinetra::ui::EndScreen &screen, bool refused) {
-    const auto index = seed_section(screen);
-    if (!index)
-        return;
-    auto &figure = std::get<kinetra::ui::EndFigures>(screen.sections[*index]).figures.front();
-    figure.comparison = std::string(refused ? seed_refusal : seed_tip);
-    figure.trend = refused ? kinetra::ui::Trend::worse : kinetra::ui::Trend::none;
+namespace {
+
+float seed_label_width(const kinetra::ui::Frame &frame) {
+    const auto &theme = frame.theme();
+    return (kinetra::ui::text_width(theme, kinetra::ui::TextRole::small, seed_label) +
+            2 * theme.metrics.gap) *
+           frame.scale();
+}
+
+kinetra::Vec2 seed_control_size(const kinetra::ui::Frame &frame) {
+    const auto &theme = frame.theme();
+    const float digits =
+        kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, "0000000000") + 4 * theme.metrics.padding;
+    return {seed_label_width(frame) + digits * frame.scale(),
+            (theme.metrics.row_height + theme.metrics.padding) * frame.scale()};
+}
+
+float new_button_width(const kinetra::ui::Frame &frame) {
+    const auto &theme = frame.theme();
+    return (kinetra::ui::text_width(theme, kinetra::ui::TextRole::body, new_button_label) +
+            4 * theme.metrics.padding) *
+           frame.scale();
+}
+
+kinetra::ui::Rect new_button_layout(const kinetra::ui::Frame &frame, const kinetra::ui::EndScreen &screen,
+                                    const kinetra::ui::EndScreenLayout &layout) {
+    if (screen.row && screen.row->widths.size() > screen.row->action)
+        return layout.row.back();
+    const auto &metrics = frame.theme().metrics;
+    const float scale = frame.scale();
+    const float left = layout.action.right() + 2 * metrics.gap * scale;
+    const float room = std::max(0.f, layout.card.right() - 2 * metrics.padding * scale - left);
+    return {{left, layout.action.top()}, {std::min(new_button_width(frame), room), layout.action.size.y}};
+}
+
 }
 
 std::optional<SeedEntryLayout> seed_entry_layout(const kinetra::ui::Frame &frame, kinetra::ui::Rect area,
                                                  const kinetra::ui::EndScreen &screen) {
-    namespace ui = kinetra::ui;
-    const auto index = seed_section(screen);
-    if (!index)
+    if (!screen.title_control)
         return std::nullopt;
-    const ui::Rect section = ui::end_screen_layout(frame, area, screen).sections.at(*index);
-    const auto &theme = frame.theme();
-    const float scale = frame.scale();
-    const float label = (ui::text_height(theme, ui::TextRole::small) + theme.metrics.gap) * scale;
-    const float value = (ui::text_height(theme, ui::TextRole::heading) + theme.metrics.gap) * scale;
-    const float line = ui::text_height(theme, ui::TextRole::small) * scale;
-    const float height = theme.metrics.row_height * scale;
-    const float fresh =
-        (ui::text_width(theme, ui::TextRole::body, "NEW") + 4 * theme.metrics.padding) * scale;
-    const float digits =
-        (ui::text_width(theme, ui::TextRole::body, "0000000000") + 4 * theme.metrics.padding) * scale;
-    const float gap = theme.metrics.gap * scale;
-    if (section.size.y < label + value || section.size.x < 3 * fresh)
-        return std::nullopt;
-    const float field = std::min(digits, section.size.x - fresh - gap);
-    const float tip = section.bottom() - line;
-    const float middle = (section.top() + line + tip) / 2;
-    const ui::Rect row{{section.left(), middle - height / 2}, {field + gap + fresh, height}};
-    return SeedEntryLayout{row,
-                           {row.corner, {field, row.size.y}},
-                           {{row.right() - fresh, row.top()}, {fresh, row.size.y}},
-                           {section.left(), tip}};
+    const auto layout = kinetra::ui::end_screen_layout(frame, area, screen);
+    const kinetra::ui::Rect control = layout.title_control;
+    const float label = std::min(control.size.x, seed_label_width(frame));
+    return SeedEntryLayout{
+        control,
+        {control.corner + kinetra::Vec2{label, 0}, {control.size.x - label, control.size.y}},
+        new_button_layout(frame, screen, layout),
+        layout.refusal};
 }
 
-void draw_seed_tip(kinetra::ui::Frame &frame, const SeedEntryLayout &layout,
-                   const kinetra::ui::EndScreen &screen) {
-    const auto index = seed_section(screen);
-    if (!index || !frame.runtime())
+void draw_seed_texts(kinetra::ui::Frame &frame, const SeedEntryLayout &layout) {
+    if (!frame.runtime())
         return;
-    const auto &figure = std::get<kinetra::ui::EndFigures>(screen.sections[*index]).figures.front();
-    const auto &colors = frame.theme().colors;
-    kinetra::ui::draw_text(*frame.runtime(), frame.theme(), kinetra::ui::TextRole::small, figure.comparison,
-                           layout.tip, frame.scale(),
-                           figure.trend == kinetra::ui::Trend::worse ? colors.danger : colors.dim);
-}
-
-kinetra::ui::EndScreen without_seed_tip(kinetra::ui::EndScreen screen) {
-    if (const auto index = seed_section(screen))
-        std::get<kinetra::ui::EndFigures>(screen.sections[*index]).figures.front().comparison = " ";
-    return screen;
+    const auto &theme = frame.theme();
+    const float text = kinetra::ui::text_height(theme, kinetra::ui::TextRole::small) * frame.scale();
+    if (layout.control.size.y > 0)
+        kinetra::ui::draw_text(*frame.runtime(), theme, kinetra::ui::TextRole::small, seed_label,
+                               {layout.control.left(), layout.control.center().y - text / 2}, frame.scale(),
+                               theme.colors.dim);
+    if (layout.refusal.size.y > 0)
+        kinetra::ui::draw_text(*frame.runtime(), theme, kinetra::ui::TextRole::small, seed_refusal,
+                               layout.refusal.corner, frame.scale(), theme.colors.danger);
 }
 
 namespace {
@@ -275,8 +280,11 @@ std::optional<kinetra::ui::EndRow> centred_row(const kinetra::ui::Frame &frame, 
     const float scale = frame.scale();
     const float pad = theme.metrics.padding * scale;
     const auto labels = row_labels(watch);
+    const float fresh = screen.title_control ? new_button_width(frame) : 0.f;
     const auto count = static_cast<float>(labels.size());
     float taken = layout.action.size.x + count * theme.metrics.gap * scale;
+    if (fresh > 0)
+        taken += fresh + theme.metrics.gap * scale;
     for (const std::string_view label : labels)
         taken += ui::text_width(theme, ui::TextRole::body, label) * scale;
     const float room = layout.card.size.x - 4 * pad;
@@ -287,6 +295,8 @@ std::optional<kinetra::ui::EndRow> centred_row(const kinetra::ui::Frame &frame, 
     for (const std::string_view label : labels)
         row.widths.push_back(ui::text_width(theme, ui::TextRole::body, label) * scale + 2 * padding);
     row.action = labels.size();
+    if (fresh > 0)
+        row.widths.push_back(fresh);
     return row;
 }
 
@@ -296,8 +306,8 @@ kinetra::ui::Rect launcher_layout(const kinetra::ui::Frame &frame, kinetra::ui::
                                   const kinetra::ui::EndScreen &screen) {
     namespace ui = kinetra::ui;
     const ui::EndScreenLayout layout = ui::end_screen_layout(frame, area, screen);
-    if (screen.row && !layout.row.empty())
-        return layout.row.back();
+    if (screen.row && screen.row->action > 0 && screen.row->action <= layout.row.size())
+        return layout.row[screen.row->action - 1];
     const auto &metrics = frame.theme().metrics;
     const float scale = frame.scale();
     const float left = layout.card.left() + 2 * metrics.padding * scale;
@@ -332,7 +342,7 @@ ReplayButtons replay_buttons_layout(const kinetra::ui::Frame &frame, kinetra::ui
                                     bool watch) {
     namespace ui = kinetra::ui;
     const ui::EndScreenLayout layout = ui::end_screen_layout(frame, area, screen);
-    if (screen.row && layout.row.size() == row_labels(watch).size())
+    if (screen.row && screen.row->action == row_labels(watch).size())
         return watch ? ReplayButtons{layout.row[1], layout.row[0]} : ReplayButtons{{}, layout.row[0]};
     const auto &metrics = frame.theme().metrics;
     const float scale = frame.scale();
@@ -348,7 +358,8 @@ ReplayButtons replay_buttons_layout(const kinetra::ui::Frame &frame, kinetra::ui
 
     const float inner = 2 * metrics.padding * scale;
     float right = (launcher.size.x > 0 ? launcher.left() : layout.action.left()) - 2 * gap;
-    float after = layout.action.right() + 2 * gap;
+    const ui::Rect last = screen.title_control ? new_button_layout(frame, screen, layout) : layout.action;
+    float after = last.right() + 2 * gap;
     bool all = true;
     for (const auto &[rect, label] : shown) {
         const float width = wanted(label);
@@ -371,10 +382,13 @@ ReplayButtons replay_buttons_layout(const kinetra::ui::Frame &frame, kinetra::ui
         total += wanted(label) + gap;
     if (section.size.y < layout.action.size.y || total > section.size.x)
         return buttons;
+    const bool lowest = std::all_of(layout.sections.begin() + static_cast<std::ptrdiff_t>(*row) + 1,
+                                    layout.sections.end(), [](ui::Rect rect) { return rect.size.y <= 0; });
+    const float bottom = lowest ? layout.action.top() - 2 * gap : section.bottom();
     right = section.center().x + total / 2;
     for (const auto &[rect, label] : shown) {
         const float width = wanted(label);
-        *rect = {{right - width, section.bottom() - layout.action.size.y}, {width, layout.action.size.y}};
+        *rect = {{right - width, bottom - layout.action.size.y}, {width, layout.action.size.y}};
         right -= width + gap;
     }
     return buttons;
@@ -386,6 +400,8 @@ void fit_end_screen(kinetra::ui::EndScreen &screen, const kinetra::ui::Frame &fr
     screen.narrow_width = end_narrow_width * frame.scale();
     if (const auto row = button_row_section(screen))
         screen.sections.erase(screen.sections.begin() + static_cast<std::ptrdiff_t>(*row));
+    if (screen.title_control)
+        screen.title_control->size = seed_control_size(frame);
     screen.row.reset();
     screen.row = centred_row(frame, area, screen, watch);
     if (screen.row)
@@ -403,7 +419,7 @@ void fit_end_screen(kinetra::ui::EndScreen &screen, const kinetra::ui::Frame &fr
     std::size_t at = screen.sections.size();
     while (at > 0 && std::holds_alternative<ui::EndNotes>(screen.sections[at - 1]))
         --at;
-    for (std::size_t place = screen.sections.size(); place > at; --place) {
+    for (std::size_t place = screen.sections.size(); place > 0; --place) {
         auto tried = screen;
         tried.sections.insert(tried.sections.begin() + static_cast<std::ptrdiff_t>(place), blank);
         if (ui::end_screen_layout(frame, area, tried).sections[place].size.y >= button) {
@@ -459,11 +475,8 @@ kinetra::ui::EndScreen end_screen_of(const RoundEnd &end, RoundTime time, const 
     screen.sections.emplace_back(
         ui::EndSeries{"HEALTH, LAST 5 SECONDS",
                       std::vector<float>(end.health_trace.begin(), end.health_trace.end()), 0, 1});
-    if (seed) {
-        ui::EndFigures shown{{figure(std::string(seed_label), std::to_string(*seed))}, 1};
-        shown.figures.front().comparison = std::string(seed_tip);
-        screen.sections.emplace_back(std::move(shown));
-    }
+    if (seed)
+        screen.title_control.emplace();
     if (auto reasons = not_counted_reasons(end, time); !reasons.empty()) {
         reasons.insert(reasons.begin(), "Not counted for the record:");
         screen.sections.emplace_back(ui::EndNotes{std::move(reasons)});

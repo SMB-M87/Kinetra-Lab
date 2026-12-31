@@ -2852,11 +2852,10 @@ dotio::SeedEntryLayout seed_entry(const dotio::Session &session, const kinetra::
     return *layout;
 }
 
-kinetra::ui::EndFigure seed_figure(const dotio::Session &session) {
+bool seed_refused(const dotio::Session &session) {
     REQUIRE(session.end_screen());
-    const auto index = dotio::seed_section(*session.end_screen());
-    REQUIRE(index);
-    return std::get<kinetra::ui::EndFigures>(session.end_screen()->sections[*index]).figures.at(0);
+    REQUIRE(session.end_screen()->title_control);
+    return session.end_screen()->title_control->refusal;
 }
 
 void to_open_card(dotio::Session &session, SyntheticInput &input, kinetra::Camera2D &camera) {
@@ -2885,8 +2884,8 @@ TEST_CASE("Dotio's end screen shows the run's seed, and PLAY AGAIN plays that ma
     idle(*session, input, camera, 120);
     to_open_card(*session, input, camera);
     CHECK(session->seed() == 42);
-    CHECK(seed_figure(*session).value == "42");
-    CHECK(seed_figure(*session).comparison == dotio::seed_tip);
+    CHECK(session->seed_text() == "42");
+    CHECK_FALSE(seed_refused(*session));
     session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
     REQUIRE_FALSE(session->end_screen());
     CHECK_FALSE(world.round_over());
@@ -2901,7 +2900,7 @@ TEST_CASE("Dotio's end screen shows the run's seed, and PLAY AGAIN plays that ma
     CHECK(player.body.position.y == other.body.position.y);
     CHECK(world.survival_seconds() == fresh->application().simulation().survival_seconds());
     to_open_card(*session, input, camera);
-    CHECK(seed_figure(*session).value == "42");
+    CHECK(session->seed_text() == "42");
 }
 
 TEST_CASE("a seed typed on Dotio's end screen plays that maze and shows on the next card (#477)") {
@@ -2922,7 +2921,7 @@ TEST_CASE("a seed typed on Dotio's end screen plays that maze and shows on the n
     CHECK(start.x == fresh->application().simulation().get_player().body.position.x);
     CHECK(start.y == fresh->application().simulation().get_player().body.position.y);
     to_open_card(*session, input, camera);
-    CHECK(seed_figure(*session).value == "1234");
+    CHECK(session->seed_text() == "1234");
 }
 
 TEST_CASE("an entry on Dotio's end screen that is no seed is refused on the card and starts nothing (#477)") {
@@ -2939,13 +2938,12 @@ TEST_CASE("an entry on Dotio's end screen that is no seed is refused on the card
         REQUIRE(session->end_screen());
         CHECK(world.round_over());
         CHECK(session->seed() == 42);
-        CHECK(seed_figure(*session).comparison == dotio::seed_refusal);
-        CHECK(seed_figure(*session).trend == kinetra::ui::Trend::worse);
+        CHECK(seed_refused(*session));
         session->advance(end_frame, input.move_to({640, 790}).click().next_frame(), camera);
         CHECK(world.round_over());
     }
     clear_seed_field(*session, input, camera);
-    CHECK(seed_figure(*session).comparison == dotio::seed_tip);
+    CHECK_FALSE(seed_refused(*session));
     session->advance(end_frame, input.type("0").next_frame(), camera);
     session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
     REQUIRE_FALSE(session->end_screen());
@@ -2969,7 +2967,7 @@ TEST_CASE("Space typed into Dotio's seed field is the field's: it starts nothing
     session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
     REQUIRE(session->end_screen());
     CHECK(session->seed() == 42);
-    CHECK(seed_figure(*session).comparison == dotio::seed_refusal);
+    CHECK(seed_refused(*session));
     session->advance(end_frame, input.tap(Key::space).next_frame(), camera);
     CHECK(world.round_over());
     clear_seed_field(*session, input, camera);
@@ -3068,11 +3066,11 @@ TEST_CASE("Enter, Space and Escape work on Dotio's end screen while the pointer 
 }
 
 TEST_CASE(
-    "NEW on Dotio's end screen takes a click where it lies over the hidden debug menu in a small window "
-    "(#1900)") {
+    "the seed's field on Dotio's end screen takes a click where it lies over the hidden debug menu in a "
+    "small window (#1900, #1918)") {
     auto session = dotio::create_session(42, dotio::default_difficulty);
     auto camera = end_camera();
-    camera.viewport = {800, 480};
+    camera.viewport = {320, 568};
     SyntheticInput input;
     session->advance(end_frame, input.press(Key::shift).tap(Key::control).next_frame(), camera);
     input.release(Key::shift);
@@ -3081,11 +3079,15 @@ TEST_CASE(
     kinetra::DebugMenu menu;
     menu.screen_origin = kinetra::SettingsOverlay::debug_menu_origin;
     const auto panel = menu.panel_rect(camera.viewport, session->debug_rows().size());
-    const auto fresh = seed_entry(*session, camera).fresh;
-    const kinetra::Vec2 both{fresh.left() + 4, (fresh.top() + panel.bottom()) / 2};
-    REQUIRE(fresh.contains(both));
+    const auto field = seed_entry(*session, camera).field;
+    const kinetra::Vec2 both{field.left() + 4, field.center().y};
+    REQUIRE(field.contains(both));
     REQUIRE(panel.contains(both));
     session->advance(end_frame, input.move_to(both).click().next_frame(), camera);
+    REQUIRE(session->end_screen());
+    session->advance(end_frame, input.type("7").next_frame(), camera);
+    CHECK(session->seed_text().size() == 3);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
     CHECK_FALSE(session->end_screen());
     CHECK_FALSE(session->application().simulation().round_over());
     CHECK(session->seed() != 42);
@@ -3093,28 +3095,29 @@ TEST_CASE(
 
 namespace {
 void to_card_over_debug_menu(dotio::Session &session, SyntheticInput &input, kinetra::Camera2D &camera) {
-    camera.viewport = {800, 480};
+    camera.viewport = {320, 568};
     session.advance(end_frame, input.press(Key::shift).tap(Key::control).next_frame(), camera);
     input.release(Key::shift);
     to_open_card(session, input, camera);
     REQUIRE(session.application().debug);
 }
 
-kinetra::ui::Rect new_over_debug_menu(const dotio::Session &session, const kinetra::Camera2D &camera,
-                                      std::size_t rows) {
+kinetra::ui::Rect field_over_debug_menu(const dotio::Session &session, const kinetra::Camera2D &camera,
+                                        std::size_t rows) {
     kinetra::DebugMenu menu;
     menu.screen_origin = kinetra::SettingsOverlay::debug_menu_origin;
     const auto panel = menu.panel_rect(camera.viewport, rows);
-    const auto fresh = seed_entry(session, camera).fresh;
-    const kinetra::Vec2 from{std::max(fresh.left(), panel.left()), std::max(fresh.top(), panel.top())};
-    const kinetra::Vec2 to{std::min(fresh.right(), panel.right()), std::min(fresh.bottom(), panel.bottom())};
+    const auto field = seed_entry(session, camera).field;
+    const kinetra::Vec2 from{std::max(field.left(), panel.left()), std::max(field.top(), panel.top())};
+    const kinetra::Vec2 to{std::min(field.right(), panel.right()), std::min(field.bottom(), panel.bottom())};
     REQUIRE(to.x - from.x > 2);
     REQUIRE(to.y - from.y > 2);
     return {from, to - from};
 }
 }
 
-TEST_CASE("a click at each corner of NEW's part over the hidden debug menu starts a fresh maze (#1900)") {
+TEST_CASE("a click at each corner of the seed field's part over the hidden debug menu lets a seed be typed "
+          "(#1900, #1918)") {
     for (const kinetra::Vec2 at :
          {kinetra::Vec2{0.02f, 0.02f}, {0.98f, 0.02f}, {0.02f, 0.98f}, {0.98f, 0.98f}}) {
         CAPTURE(at.x);
@@ -3123,15 +3126,19 @@ TEST_CASE("a click at each corner of NEW's part over the hidden debug menu start
         auto camera = end_camera();
         SyntheticInput input;
         to_card_over_debug_menu(*session, input, camera);
-        const auto hidden = new_over_debug_menu(*session, camera, session->debug_rows().size());
+        const auto hidden = field_over_debug_menu(*session, camera, session->debug_rows().size());
         input.move_to(hidden.corner + kinetra::Vec2{hidden.size.x * at.x, hidden.size.y * at.y});
         session->advance(end_frame, input.click().next_frame(), camera);
+        REQUIRE(session->end_screen());
+        session->advance(end_frame, input.type("7").next_frame(), camera);
+        CHECK(session->seed_text().size() == 3);
+        session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
         CHECK_FALSE(session->end_screen());
         CHECK(session->seed() != 42);
     }
 }
 
-TEST_CASE("NEW over the hidden debug menu waits for the lock of Dotio's end screen (#1900)") {
+TEST_CASE("NEW with the hidden debug menu open waits for the lock of Dotio's end screen (#1900)") {
     auto session = dotio::create_session(42, dotio::default_difficulty);
     auto camera = end_camera();
     camera.viewport = {800, 480};
@@ -3142,7 +3149,7 @@ TEST_CASE("NEW over the hidden debug menu waits for the lock of Dotio's end scre
     die(*session);
     REQUIRE(frames_until_end_screen(*session, input, camera) <= 120);
     idle(*session, input, camera, 20);
-    input.move_to(new_over_debug_menu(*session, camera, session->debug_rows().size()).center());
+    input.move_to(seed_entry(*session, camera).fresh.center());
     session->advance(end_frame, input.click().next_frame(), camera);
     CHECK(session->end_screen());
     CHECK(session->seed() == 42);
@@ -3153,17 +3160,17 @@ TEST_CASE("NEW over the hidden debug menu waits for the lock of Dotio's end scre
     CHECK(session->seed() != 42);
 }
 
-TEST_CASE("Enter, Space and Escape keep their work while the pointer rests on NEW over the hidden debug menu "
-          "(#1886, #1900)") {
+TEST_CASE("Enter, Space and Escape keep their work while the pointer rests on the seed field over the hidden "
+          "debug menu (#1886, #1900, #1918)") {
     for (const Key key : {Key::enter, Key::space, Key::escape}) {
         CAPTURE(static_cast<int>(key));
         auto session = dotio::create_session(42, dotio::default_difficulty);
         auto camera = end_camera();
         SyntheticInput input;
         to_card_over_debug_menu(*session, input, camera);
-        input.move_to(new_over_debug_menu(*session, camera, session->debug_rows().size()).center());
+        input.move_to(field_over_debug_menu(*session, camera, session->debug_rows().size()).center());
         idle(*session, input, camera, 2);
-        REQUIRE_MESSAGE(session->end_screen(), "resting on NEW is no click");
+        REQUIRE_MESSAGE(session->end_screen(), "resting on the field is no click");
         session->advance(end_frame, input.tap(key).next_frame(), camera);
         if (key == Key::escape) {
             CHECK(session->request() == kinetra::SessionRequest::menu);
@@ -3174,14 +3181,14 @@ TEST_CASE("Enter, Space and Escape keep their work while the pointer rests on NE
     }
 }
 
-TEST_CASE("NEW over the hidden debug menu starts a fresh maze, not the seed typed beside it (#1900)") {
+TEST_CASE("NEW with the hidden debug menu open starts a fresh maze, not the seed typed on the card (#1900)") {
     auto session = dotio::create_session(42, dotio::default_difficulty);
     auto camera = end_camera();
     SyntheticInput input;
     to_card_over_debug_menu(*session, input, camera);
     clear_seed_field(*session, input, camera);
     session->advance(end_frame, input.type("1234").next_frame(), camera);
-    input.move_to(new_over_debug_menu(*session, camera, session->debug_rows().size()).center());
+    input.move_to(seed_entry(*session, camera).fresh.center());
     session->advance(end_frame, input.click().next_frame(), camera);
     REQUIRE_FALSE(session->end_screen());
     CHECK(session->seed() != 42);
@@ -3236,34 +3243,38 @@ CardClick click_on_card(kinetra::Vec2 viewport, CardPart part, bool over_menu) {
     return {session->seed() == 42 ? CardAnswer::nothing : CardAnswer::takes_seed, sounds};
 }
 
-void check_card_answers_alike(kinetra::Vec2 viewport) {
+void check_card_answers_alike(kinetra::Vec2 upright, kinetra::Vec2 wide) {
     struct Case {
         CardPart part;
+        kinetra::Vec2 viewport;
+        bool over_menu;
         CardAnswer answer;
     };
-    for (const Case expected :
-         {Case{CardPart::seed_field, CardAnswer::takes_seed}, Case{CardPart::empty, CardAnswer::same_maze},
-          Case{CardPart::fresh, CardAnswer::fresh_maze}}) {
+    for (const Case &expected : {Case{CardPart::seed_field, upright, true, CardAnswer::takes_seed},
+                                 Case{CardPart::seed_field, wide, false, CardAnswer::takes_seed},
+                                 Case{CardPart::empty, wide, true, CardAnswer::same_maze},
+                                 Case{CardPart::empty, wide, false, CardAnswer::same_maze},
+                                 Case{CardPart::fresh, upright, false, CardAnswer::fresh_maze},
+                                 Case{CardPart::fresh, wide, false, CardAnswer::fresh_maze}}) {
         CAPTURE(static_cast<int>(expected.part));
-        for (const bool over_menu : {true, false}) {
-            CAPTURE(over_menu);
-            const auto click = click_on_card(viewport, expected.part, over_menu);
-            CHECK(click.answer == expected.answer);
-            CHECK(click.sounds == 0);
-        }
+        CAPTURE(expected.viewport.x);
+        CAPTURE(expected.over_menu);
+        const auto click = click_on_card(expected.viewport, expected.part, expected.over_menu);
+        CHECK(click.answer == expected.answer);
+        CHECK(click.sounds == 0);
     }
 }
 }
 
-TEST_CASE("the seed's field, an empty part and NEW on Dotio's end card answer a click alike, with the same "
-          "sound, over the hidden debug menu and beside it (#1911)") {
-    check_card_answers_alike({800, 480});
+TEST_CASE(
+    "the seed's field and an empty part of Dotio's end card answer a click alike, with the same sound, over "
+    "the hidden debug menu and beside it, and NEW beside it (#1911, #1918)") {
+    check_card_answers_alike({320, 568}, {800, 480});
 }
 
-TEST_CASE(
-    "Dotio's end card answers a click alike over the hidden debug menu and beside it in a larger window "
-    "(#1911)") {
-    check_card_answers_alike({900, 500});
+TEST_CASE("Dotio's end card answers a click alike over the hidden debug menu and beside it in larger windows "
+          "(#1911, #1918)") {
+    check_card_answers_alike({390, 844}, {900, 500});
 }
 
 TEST_CASE(
@@ -3462,24 +3473,20 @@ TEST_CASE("Enter over the debug menu waits for the lock of Dotio's end screen (#
 }
 
 TEST_CASE(
-    "Dotio's end screen draws the line under the seed once, below the field, and a refusal there in the "
-    "colour of danger (#1884)") {
+    "Dotio's end screen draws SEED beside its field, and under the title row a refusal in the colour of "
+    "danger, only while the seed is refused (#1884, #1918)") {
     Runtime runtime("Dotio seed line", 1280, 800);
     runtime.reader().read_back(true);
     runtime.camera = end_camera();
     auto session = dotio::create_session(42, dotio::default_difficulty);
     SyntheticInput input;
     to_open_card(*session, input, runtime.camera);
-    const auto theme = kinetra::ui::default_theme();
-    const float scale = kinetra::DebugMenu::scale(runtime.camera.viewport);
-    const float line = kinetra::ui::text_height(theme, kinetra::ui::TextRole::small) * scale;
-    const auto count = [&](float top, float bottom, auto wanted) {
-        const auto entry = seed_entry(*session, runtime.camera);
+    const auto count = [&](kinetra::ui::Rect area, auto wanted) {
         const auto &frame = runtime.reader().frame();
-        const auto ground = frame.pixel(int(entry.row.left()) - 4, int(entry.tip.y));
+        const auto ground = frame.pixel(int(area.left()) - 4, int(area.center().y));
         int found = 0;
-        for (int y = int(std::ceil(top)); y < int(bottom); ++y)
-            for (int x = int(entry.row.left()); x < int(entry.row.left()) + 200; ++x)
+        for (int y = int(std::ceil(area.top())); y < int(area.bottom()); ++y)
+            for (int x = int(area.left()); x < int(area.right()); ++x)
                 found += wanted(frame.pixel(x, y), ground) ? 1 : 0;
         return found;
     };
@@ -3491,19 +3498,163 @@ TEST_CASE(
     const auto red = [](const auto &pixel, const auto &) {
         return int(pixel[0]) > int(pixel[1]) + 60 && int(pixel[0]) > int(pixel[2]) + 60;
     };
+    const auto label_of = [](const dotio::SeedEntryLayout &entry) {
+        return kinetra::ui::Rect{entry.control.corner,
+                                 {entry.field.left() - entry.control.left() - 1, entry.control.size.y}};
+    };
     session->render(runtime);
     const auto entry = seed_entry(*session, runtime.camera);
-    CHECK(count(entry.tip.y, entry.tip.y + line, marked) > 100);
-    CHECK(count(entry.row.bottom() + 1, entry.tip.y - 1, marked) == 0);
-    CHECK(count(entry.tip.y, entry.tip.y + line, red) == 0);
+    CHECK(count(label_of(entry), marked) > 30);
+    CHECK(count(label_of(entry), red) == 0);
+    CHECK(entry.refusal.size.y == 0);
 
     clear_seed_field(*session, input, runtime.camera);
     session->advance(end_frame, input.type("12a").next_frame(), runtime.camera);
     session->advance(end_frame, input.tap(Key::enter).next_frame(), runtime.camera);
-    REQUIRE(seed_figure(*session).comparison == dotio::seed_refusal);
+    REQUIRE(seed_refused(*session));
     session->render(runtime);
-    CHECK(count(entry.tip.y, entry.tip.y + line, red) > 100);
-    CHECK(count(entry.row.bottom() + 1, entry.tip.y - 1, marked) == 0);
+    const auto refused = seed_entry(*session, runtime.camera);
+    REQUIRE(refused.refusal.size.y > 0);
+    const int shown = count(refused.refusal, red);
+    CHECK(count(label_of(refused), marked) > 30);
+
+    clear_seed_field(*session, input, runtime.camera);
+    CHECK_FALSE(seed_refused(*session));
+    session->render(runtime);
+    CHECK(seed_entry(*session, runtime.camera).refusal.size.y == 0);
+    CHECK(shown > count(refused.refusal, red) + 300);
+}
+
+TEST_CASE(
+    "in three window sizes the seed's field on Dotio's end screen takes ten digits, a click on its label "
+    "starts nothing, a refusal leaves the field in place, and NEW starts a fresh maze (#1918)") {
+    for (const kinetra::Vec2 viewport : {kinetra::Vec2{1280, 800}, {800, 480}, {320, 568}}) {
+        CAPTURE(viewport.x);
+        auto session = dotio::create_session(42, dotio::default_difficulty);
+        auto camera = end_camera();
+        camera.viewport = viewport;
+        SyntheticInput input;
+        to_open_card(*session, input, camera);
+        const auto entry = seed_entry(*session, camera);
+        REQUIRE(entry.field.size.y > 0);
+        const kinetra::Vec2 label{entry.control.left() + 2, entry.control.center().y};
+        REQUIRE_FALSE(entry.field.contains(label));
+        session->advance(end_frame, input.move_to(label).click().next_frame(), camera);
+        idle(*session, input, camera, 2);
+        REQUIRE_MESSAGE(session->end_screen(), "the label is no PLAY AGAIN");
+
+        clear_seed_field(*session, input, camera);
+        session->advance(end_frame, input.type("4294967296").next_frame(), camera);
+        CHECK(session->seed_text() == "4294967296");
+        session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+        REQUIRE(session->end_screen());
+        CHECK(seed_refused(*session));
+        const auto refused = seed_entry(*session, camera);
+        CHECK(refused.field.size.x == entry.field.size.x);
+        CHECK(refused.refusal.top() >= refused.field.bottom());
+
+        clear_seed_field(*session, input, camera);
+        CHECK_FALSE(seed_refused(*session));
+        session->advance(end_frame, input.type("4294967295").next_frame(), camera);
+        CHECK(session->seed_text() == "4294967295");
+        CHECK(session->end_screen());
+        session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+        REQUIRE_FALSE(session->end_screen());
+        CHECK(session->seed() == 4294967295u);
+
+        to_open_card(*session, input, camera);
+        input.move_to(seed_entry(*session, camera).fresh.center()).click();
+        session->advance(end_frame, input.next_frame(), camera);
+        REQUIRE_FALSE(session->end_screen());
+        CHECK(session->seed() != 4294967295u);
+    }
+}
+
+TEST_CASE("by touch, in three window sizes, SEED starts nothing, its field takes a typed seed and NEW starts "
+          "a fresh maze on Dotio's end screen (#1918)") {
+    for (const kinetra::Vec2 viewport : {kinetra::Vec2{1280, 800}, {800, 480}, {320, 568}}) {
+        CAPTURE(viewport.x);
+        auto session = dotio::create_session(42, dotio::default_difficulty);
+        auto camera = end_camera();
+        camera.viewport = viewport;
+        SyntheticInput input;
+        const auto tap = [&](kinetra::Vec2 at) {
+            session->advance(end_frame, input.touch_tap(1, at).next_frame(), camera);
+            idle(*session, input, camera, 1);
+        };
+        to_open_card(*session, input, camera);
+        const auto entry = seed_entry(*session, camera);
+        tap({entry.control.left() + 2, entry.control.center().y});
+        REQUIRE_MESSAGE(session->end_screen(), "the label is no PLAY AGAIN");
+        CHECK(session->seed() == 42);
+        tap(entry.field.center());
+        REQUIRE_MESSAGE(session->end_screen(), "the field is no PLAY AGAIN");
+        session->advance(end_frame, input.type("7").next_frame(), camera);
+        const std::string typed(session->seed_text());
+        CHECK(typed.size() == 3);
+        tap(seed_entry(*session, camera).fresh.center());
+        REQUIRE_FALSE(session->end_screen());
+        CHECK(session->seed() != 42);
+        CHECK_MESSAGE(std::to_string(session->seed()) != typed, "NEW does not play the typed seed");
+        CHECK(session->request() == kinetra::SessionRequest::none);
+    }
+}
+
+TEST_CASE("NEW starts a fresh maze over a refused seed, and the next card of Dotio shows that maze's seed "
+          "without a refusal (#1918)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    to_open_card(*session, input, camera);
+    clear_seed_field(*session, input, camera);
+    session->advance(end_frame, input.type("12a").next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE(seed_refused(*session));
+    session->advance(end_frame,
+                     input.move_to(seed_entry(*session, camera).fresh.center()).click().next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    const auto drawn = session->seed();
+    CHECK(drawn != 42);
+    to_open_card(*session, input, camera);
+    CHECK_FALSE(seed_refused(*session));
+    CHECK(session->seed_text() == std::to_string(drawn));
+}
+
+TEST_CASE(
+    "a press on NEW held from the lock of Dotio's end screen starts nothing, a new click does (#1918)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    idle(*session, input, camera, 5);
+    die(*session);
+    REQUIRE(frames_until_end_screen(*session, input, camera) <= 120);
+    input.move_to(seed_entry(*session, camera).fresh.center()).press_button(MouseButton::left);
+    idle(*session, input, camera, 60);
+    input.release_button(MouseButton::left);
+    idle(*session, input, camera, 2);
+    REQUIRE(session->end_screen());
+    CHECK(session->seed() == 42);
+    session->advance(end_frame, input.click().next_frame(), camera);
+    CHECK_FALSE(session->end_screen());
+    CHECK(session->seed() != 42);
+}
+
+TEST_CASE("turning the window while a seed is typed on Dotio's end screen keeps the entry and plays it "
+          "(#1918)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    camera.viewport = {568, 320};
+    SyntheticInput input;
+    to_open_card(*session, input, camera);
+    clear_seed_field(*session, input, camera);
+    session->advance(end_frame, input.type("12").next_frame(), camera);
+    camera.viewport = {320, 568};
+    session->advance(end_frame, input.next_frame(), camera);
+    session->advance(end_frame, input.type("34").next_frame(), camera);
+    CHECK(session->seed_text() == "1234");
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    CHECK(session->seed() == 1234);
 }
 
 TEST_CASE("no input reaches Dotio's world, camera or HUD behind the end screen (#1384)") {
@@ -3540,7 +3691,7 @@ TEST_CASE("NEW and an empty seed field on Dotio's end screen start a fresh maze 
     CHECK(world.reset_count() == 0);
     const auto drawn = session->seed();
     to_open_card(*session, input, camera);
-    CHECK(seed_figure(*session).value == std::to_string(drawn));
+    CHECK(session->seed_text() == std::to_string(drawn));
     clear_seed_field(*session, input, camera);
     session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
     REQUIRE_FALSE(session->end_screen());
@@ -3573,7 +3724,7 @@ TEST_CASE("a seed typed with leading zeros on Dotio's end screen plays that seed
     REQUIRE_FALSE(session->end_screen());
     CHECK(session->seed() == 10);
     to_open_card(*session, input, camera);
-    CHECK(seed_figure(*session).value == "10");
+    CHECK(session->seed_text() == "10");
 }
 
 TEST_CASE("PLAY AGAIN on Dotio's end screen drops the debug menu's tuning for the session's balance (#477)") {
