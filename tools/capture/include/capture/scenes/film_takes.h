@@ -15,6 +15,7 @@
 #include <kinetra/runtime/launcher.h>
 #include <kinetra/simulation/math.h>
 #include <kinetra/view/camera.h>
+#include <kinetra/view/motion.h>
 #include <kinetra/view/scene_camera.h>
 #include <kinetra/view/synthetic_input.h>
 
@@ -157,7 +158,8 @@ class Land {
     void dive_into(std::uint32_t creature);
     void look(const WorldStaging &staging, float larger);
     void draw(kinetra::Runtime &runtime) { draw(runtime, *seen_); }
-    WorldStaging on_the_way_in(const WorldStaging &from, float share, float how_deep = 5.05f) const;
+    WorldStaging on_the_way_in(const WorldStaging &from, float share, float how_deep,
+                               std::optional<kinetra::Vec2> towards = {}) const;
     void draw(kinetra::Runtime &runtime, const WorldStaging &staging);
 
     evo::Application &application() { return session_->application(); }
@@ -184,11 +186,23 @@ class Land {
 };
 
 struct Dive {
-    static constexpr double lead_seconds = 1754;
+    static constexpr double lead_seconds = 1746;
+    static constexpr int ticks_more = 42;
     static constexpr std::uint32_t creature = 822;
     static constexpr float larger = 5;
     static constexpr WorldStaging whole_land{Land::view, {-15, 2}, 90};
+    static constexpr float how_deep = 5.05f;
+    static constexpr kinetra::Vec2 lands_on{15.87f, -8.425f};
     static constexpr int pictures = 154, begun_before = 26, lands_at = 146;
+
+    static Land begun();
+    static float share(int picture) {
+        return kinetra::smoothstep(static_cast<float>(picture + begun_before) /
+                                   static_cast<float>(lands_at + begun_before));
+    }
+    static WorldStaging seen_in(const Land &land, float share) {
+        return land.on_the_way_in(whole_land, share, how_deep, lands_on);
+    }
 };
 
 struct Birth {
@@ -204,17 +218,18 @@ class Hand {
     static constexpr float larger = 1.8f;
     static constexpr WorldStaging home_and_beyond{Land::view, {18.9f, -11.8f}, 13.2f};
     static constexpr float how_deep = 3.13f;
-    static constexpr kinetra::Vec2 far_from_home{26.6f, -12.2f}, beside_the_fire{13.4f, -14.8f},
-        across_the_river{27.5f, -15};
-    static constexpr float how_near = 1;
+    static constexpr kinetra::Vec2 far_from_home{26.3f, -13.8f}, beside_the_fire{13.4f, -14.8f},
+        across_the_river{29.2f, -15.6f};
+    static constexpr float how_near = 1.15f;
     static constexpr double slowest = 0.5;
     static constexpr std::size_t hunger = 2, hear = 6;
-    static constexpr int pictures = 702, moves_out = 146, real_time_in = 180, stands_still = 236,
-                         pointer_comes = 196, points_at_it = 242, opens = 252, on_move = 274, takes_it = 294,
-                         over_the_far_side = 332, puts_it_down = 342, back_at_the_camp = 380,
-                         opens_again = 388, on_flood = 407, floods = 432, gone = 480, comes_back = 561,
-                         beside_it = 593, opens_kindly = 597, feeds = 612, lets_it_eat = 630,
-                         stands_near = 600, first_bite = 641;
+    static constexpr kinetra::Vec2 beside_it_by{1.2f, 1.2f};
+    static constexpr int pictures = 648, moves_out = 146, real_time_in = 180, stands_still = 236,
+                         pointer_comes = 196, points_at_it = 242, opens = 252, on_move = 268, takes_it = 284,
+                         over_the_far_side = 312, puts_it_down = 318, back_at_the_camp = 346,
+                         opens_again = 352, on_flood = 366, floods = 378, gone = 426, comes_back = 507,
+                         beside_it = 539, opens_kindly = 543, feeds = 558, lets_it_eat = 576,
+                         stands_near = 530, first_bite = 564, young_one = 615;
 
     Hand();
     static double speed(int picture);

@@ -136,12 +136,11 @@ TEST_CASE(
     "the film dives from a whole land at night into the working brain of one creature that lives there, "
     "in one move (#644)") {
     using capture::Dive;
-    capture::Land land(Dive::lead_seconds, Dive::larger);
-    land.dive_into(Dive::creature);
+    capture::Land land = Dive::begun();
     const auto &world = land.world();
     CHECK(world.night());
     CHECK(std::ranges::count_if(world.camps(), [](const auto &camp) { return camp.fire; }) >= 5);
-    const auto wide = land.on_the_way_in(Dive::whole_land, 0);
+    const auto wide = Dive::seen_in(land, 0);
     const kinetra::SceneCamera whole{land.camera(wide), wide.view};
     const kinetra::Vec2 out_of_sight =
         (whole.camera().viewport - kinetra::Vec2{1920, 1080} / Dive::larger) / 2;
@@ -155,7 +154,7 @@ TEST_CASE(
     }
     float nearer = 0;
     for (int part = 0; part <= 20; ++part) {
-        const auto camera = land.camera(land.on_the_way_in(Dive::whole_land, float(part) / 20));
+        const auto camera = land.camera(Dive::seen_in(land, float(part) / 20));
         CHECK(camera.pixels_per_unit > nearer);
         nearer = camera.pixels_per_unit;
     }
@@ -170,6 +169,64 @@ TEST_CASE(
     CHECK(working >= 5);
 }
 
+TEST_CASE("the film's dive goes one way at one smooth pace, while the creature it lands on walks about near "
+          "the middle of the picture (#644)") {
+    using capture::Dive;
+    using kinetra::Vec2;
+    constexpr int creature_is_large = 60, lands = 130;
+    capture::Land land = Dive::begun();
+    std::optional<Vec2> middle, pace;
+    for (int picture = 0; picture < Dive::pictures; ++picture) {
+        CAPTURE(picture);
+        for (int step = 0; step < capture::Stage::film_steps_per_frame; ++step)
+            land.step();
+        const auto seen = Dive::seen_in(land, Dive::share(picture));
+        const float pixels = land.camera(seen).pixels_per_unit * Dive::larger;
+        const float beside = kinetra::distance(land.shown_at(), Dive::lands_on) * pixels;
+        if (picture >= creature_is_large)
+            CHECK(beside < (picture < lands ? 300 : 130));
+        if (middle) {
+            const Vec2 now = (seen.middle - *middle) * pixels;
+            CHECK(now.x > -0.5f);
+            if (pace)
+                CHECK(kinetra::distance(now, *pace) < 1);
+            pace = now;
+        }
+        middle = seen.middle;
+    }
+}
+
+TEST_CASE("the ground beside the film's fires keeps one brightness by night, as the game's calm mode has it "
+          "(#644)") {
+    constexpr std::array<int, 3> lit{87, 43, 13};
+    kinetra::Runtime runtime{"Film fire check", 960, 540};
+    runtime.reader().read_back(true);
+    capture::Land land(250);
+    REQUIRE(land.world().night());
+    const auto &camps = land.world().camps();
+    const auto fire = std::ranges::find_if(camps, [](const auto &camp) { return bool(camp.fire); });
+    REQUIRE(fire != camps.end());
+    const auto beside_the_fire = [&] {
+        land.draw(runtime, {capture::Land::view, fire->center, 13});
+        const auto &frame = runtime.reader().frame();
+        int count = 0;
+        for (int y = 0; y < frame.height; ++y)
+            for (int x = 0; x < frame.width; ++x) {
+                const auto pixel = frame.pixel(x, y);
+                count += pixel[0] == lit[0] && pixel[1] == lit[1] && pixel[2] == lit[2];
+            }
+        return count;
+    };
+    const int first = beside_the_fire();
+    CHECK(first > 1000);
+    for (int picture = 0; picture < 12; ++picture) {
+        for (int step = 0; step < capture::Stage::film_steps_per_frame; ++step)
+            land.step();
+        CAPTURE(picture);
+        CHECK(beside_the_fire() > first * 3 / 4);
+    }
+}
+
 TEST_CASE("the film's hand takes the creature of its opening from its fire, sets it down across the river, "
           "floods its camp and gives it food that it eats, with a player's clicks (#644)") {
     using capture::Hand;
@@ -178,8 +235,8 @@ TEST_CASE("the film's hand takes the creature of its opening from its fire, sets
         int from, until;
         bool holds(int picture) const { return picture >= from && picture <= until; }
     };
-    constexpr Span says_hungry{51, 78}, says_others_call{107, 144}, says_home{207, 235}, says_relax{557, 593};
-    constexpr float beside_its_fire = 3, rounding = 0.01f, half_a_menu = 250;
+    constexpr Span says_hungry{51, 78}, says_others_call{107, 144}, says_home{207, 235}, says_relax{502, 539};
+    constexpr float rounding = 0.01f, half_a_menu = 250;
     Hand hand;
     auto &land = hand.land();
     const auto &world = land.world();
@@ -271,7 +328,7 @@ TEST_CASE("the film's hand takes the creature of its opening from its fire, sets
             CHECK(shown(creature.position));
         if (picture == Hand::puts_it_down) {
             REQUIRE(world.river());
-            CHECK(kinetra::distance(taken_from, home().center) < beside_its_fire);
+            CHECK(kinetra::distance(taken_from, home().center) < world.settings().fire_glow);
             CHECK(taken_from.x < world.river()->near_x);
             CHECK(creature.position.x > world.river()->far_x);
         }
@@ -293,16 +350,25 @@ TEST_CASE("the film's hand takes the creature of its opening from its fire, sets
         for (const auto &other : world.creatures())
             alive.emplace(other.id, other.position);
         if (picture == Hand::feeds) {
-            CHECK(creature.eaten == eaten + 1);
+            CHECK(creature.eaten == eaten);
             CHECK(pixels(creature.position, 2 * evo::body_radius(creature, world.settings())) > 160);
         }
-        if (picture > Hand::feeds)
-            CHECK((creature.eaten > eaten + 1) == (picture >= Hand::first_bite));
+        if (picture > Hand::feeds) {
+            CHECK((creature.eaten > eaten) == (picture >= Hand::first_bite));
+            CHECK((creature.children > children) == (picture >= Hand::young_one));
+        }
+        if (picture >= Hand::stands_still) {
+            REQUIRE(land.application().selected());
+            CHECK(land.application().selected()->id == creature.id);
+        }
     }
     CHECK(words_that_switch <= 5);
     CHECK(heard.size() >= 2);
-    CHECK(land.creature().eaten == eaten + 3);
+    CHECK(land.creature().eaten == eaten + 4);
     CHECK(land.creature().children == children + 2);
+    CHECK(std::ranges::count_if(world.creatures(), [](const evo::Creature &young) {
+              return young.parent == capture::Dive::creature && young.eaten > 0;
+          }) == 2);
 }
 
 TEST_CASE("the film's last Reversi moves turn a row of seven, and half of its hall's hundred robots drive at "

@@ -104,9 +104,10 @@ kinetra::Camera2D Land::camera(const WorldStaging &staging) const {
             .viewport = picture * panels_out_of_sight / larger_};
 }
 
-WorldStaging Land::on_the_way_in(const WorldStaging &from, float share, float how_deep) const {
+WorldStaging Land::on_the_way_in(const WorldStaging &from, float share, float how_deep,
+                                 std::optional<Vec2> towards) const {
     const auto &chosen = creature();
-    const Vec2 place = session_->application().drawn(chosen).position;
+    const Vec2 place = towards.value_or(session_->application().drawn(chosen).position);
     const float brain = evo::creature_rise(chosen, world().settings()).body.top();
     const kinetra::SceneCamera eye{camera({from.view, place, from.world_high}), from.view};
     const Vec2 middle = eye.camera().viewport / 2, over_the_brain = eye.ground(middle, brain);
@@ -115,6 +116,14 @@ WorldStaging Land::on_the_way_in(const WorldStaging &from, float share, float ho
     const float deeper = kinetra::exp(-how_deep * share);
     return {from.view, place + (place - over_the_brain) + (from.middle - place) * (deeper * (1 - share)),
             from.world_high * deeper + (from.world_high - high_at_the_brain)};
+}
+
+Land Dive::begun() {
+    Land land(lead_seconds, larger);
+    for (int tick = 0; tick < ticks_more; ++tick)
+        land.step();
+    land.dive_into(creature);
+    return land;
 }
 
 void Land::draw(kinetra::Runtime &runtime, const WorldStaging &staging) {

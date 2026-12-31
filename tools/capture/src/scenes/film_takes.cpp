@@ -3,7 +3,6 @@
 #include "capture/stage.h"
 
 #include <kinetra/runtime/engine.h>
-#include <kinetra/view/motion.h>
 
 #include <algorithm>
 #include <array>
@@ -29,10 +28,6 @@ template <class Take> void step_frame(Take &take) {
         take.step();
 }
 
-float share_of(int frame, int from, int to) {
-    return kinetra::smoothstep(static_cast<float>(frame - from) / static_cast<float>(to - from));
-}
-
 void write_places(const Stage &stage, const std::vector<Vec2> &places, std::string_view file = "places.txt") {
     std::ofstream out(stage.clip_directory() / file);
     for (const auto &place : places)
@@ -43,12 +38,10 @@ void write_places(const Stage &stage, const std::vector<Vec2> &places, std::stri
 
 void dive(Stage &stage) {
     stage.film();
-    Land land(Dive::lead_seconds, Dive::larger);
-    land.dive_into(Dive::creature);
+    Land land = Dive::begun();
     stage.record_drawn(Dive::pictures, [&](int frame) {
         step_frame(land);
-        const float share = share_of(frame, -Dive::begun_before, Dive::lands_at);
-        land.draw(stage.runtime(), land.on_the_way_in(Dive::whole_land, share));
+        land.draw(stage.runtime(), Dive::seen_in(land, Dive::share(frame)));
     });
 }
 

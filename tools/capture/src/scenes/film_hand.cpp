@@ -9,7 +9,7 @@ namespace capture {
 namespace {
 using kinetra::Vec2;
 
-constexpr Vec2 outside{1240, 1140}, leaves_to{700, 1160}, rests_at{1120, 640};
+constexpr Vec2 outside{1240, 1140}, leaves_to{700, 1160}, rests_at{1240, 360};
 
 float share_of(int picture, int from, int to) {
     return kinetra::smoothstep(static_cast<float>(picture - from) / static_cast<float>(to - from));
@@ -55,7 +55,7 @@ Vec2 Hand::way(int picture) const {
     if (picture <= comes_back)
         return towards(leaves_to, floods + 8, gone);
     if (picture <= opens_kindly)
-        return towards(creature(), comes_back, beside_it);
+        return towards(land_.in_the_picture(land_.shown_at() + beside_it_by), comes_back, beside_it);
     if (picture <= feeds)
         return towards(line("evo.hand.food"), opens_kindly + 2, opens_kindly + 12);
     return towards(rests_at, feeds + 4, lets_it_eat);
@@ -65,7 +65,7 @@ WorldStaging Hand::seen_in(int picture) const {
     auto seen =
         land_.on_the_way_in(home_and_beyond, 1 - share_of(picture, moves_out, stands_still), how_deep);
     const float still_to_go = 1 - share_of(picture, floods, stands_near);
-    const float nearer = kinetra::exp(-how_near * (1 - still_to_go * still_to_go));
+    const float nearer = kinetra::exp(-how_near * (1 - still_to_go));
     seen.middle = kinetra::lerp(seen.middle, across_the_river, (1 - nearer) / (1 - kinetra::exp(-how_near)));
     seen.world_high *= nearer;
     return seen;
@@ -81,10 +81,10 @@ void Hand::play(int picture) {
          {pointer_comes, opens, takes_it, puts_it_down, opens_again, floods, comes_back, opens_kindly, feeds})
         if (picture == moment)
             left_from_ = pointer_;
+    if (picture >= stands_still)
+        land_.application().clear_selection();
     pointer_ = way(picture);
     land_.point_at(pointer_);
-    if (picture == stands_still)
-        land_.application().clear_selection();
     if (picture == opens || picture == opens_again || picture == opens_kindly)
         land_.press(kinetra::MouseButton::right);
     if (picture == takes_it || picture == puts_it_down || picture == floods || picture == feeds ||
@@ -92,6 +92,8 @@ void Hand::play(int picture) {
         land_.press();
     for (int step = 0; step < Stage::film_steps_per_frame; ++step)
         land_.step(speed(picture));
+    if (picture >= stands_still)
+        land_.dive_into(Dive::creature);
     look();
 }
 }
