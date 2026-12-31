@@ -77,8 +77,8 @@ take last "follow=none zoom=0:44 speed=0:0.65 frames=315" $another $real
 camera two "take=12:69,130:94"
 take two "follow=none zoom=0:60 speed=0:940,10:940,11:1 frames=420" $line --bonds $real
 
-world stream 91 --seed 29 --movement body
-take stream "follow=point at=-8.39,-2.98 zoom=0:72,360:56 speed=0:0.25 smooth=2 frames=480" --load-world "$dir/stream.world" --seconds 20 --speed 1
+world stream 234 --seed 145 --movement body
+take stream "follow=point at=-10.11,2.34 zoom=0:72,360:56 speed=0:0.25 smooth=2 frames=480" --load-world "$dir/stream.world" --seconds 20 --speed 1
 
 world energy 480 --graduates --habitat open --settle --hunters demo --ecology flow --seed 25
 take energy "follow=hunter zoom=0:40 speed=0:4,420:4,450:1 smooth=2 stats=1 debug=1 frames=600" --load-world "$dir/energy.world" --seconds 90 --speed 1
