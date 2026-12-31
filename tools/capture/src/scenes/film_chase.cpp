@@ -3,6 +3,7 @@
 
 #include "dotio/navigation/grid.h"
 #include "dotio/navigation/route.h"
+#include "dotio/picking.h"
 #include "dotio/presentation/presentation.h"
 
 #include <kinetra/runtime/engine.h>
@@ -83,9 +84,11 @@ Vec2 Chase::draw(kinetra::Runtime &runtime, const WorldStaging &staging) {
     dotio::render_world(runtime, application_, staging.view);
     application_.debug = true;
     const kinetra::ScopedCameraShift follow(runtime.camera, dotio::drawn_camera_shift(application_));
+    const dotio::PresentedPositions presented(application_);
     const auto &player = application_.simulation().get_player().body;
     if (aim_shown_) {
         const auto scene = runtime.scene(staging.view);
+        const auto where_arrows_fly = runtime.raised(dotio::solid_height::enemy / 2);
         const Vec2 offset = application_.simulation().world_offset();
         const float radius = dotio::world_length(player.radius);
         for (const auto &aim : aims_) {

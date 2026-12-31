@@ -63,7 +63,7 @@ TEST_CASE("the film's takes are wide clips of the film's own gallery (#644)") {
     }
     CHECK(names == std::vector<std::string_view>{"film-wrong-guess-clip", "film-chase-clip",
                                                  "film-closed-machine-clip", "film-night-clip",
-                                                 "film-left-alone-clip", "film-second-cut-clip"});
+                                                 "film-left-alone-clip"});
     const auto &all = capture::scenes();
     for (const auto &name : names)
         CHECK(std::ranges::count(all, name, &capture::Scene::name) == 1);
@@ -98,44 +98,61 @@ TEST_CASE("the film's Reversi player leaves the line its opponent expected, for 
     CHECK(guess.table().match().moves().back() != expected[2]);
 }
 
-TEST_CASE("the film's enemies shoot at where the player will be, in the game as it ships, and there he is "
-          "(#644)") {
+TEST_CASE("the film's enemies shoot at where the player will be, in the game as it ships, and there he is, "
+          "while he runs one way (#644)") {
     struct Shot {
         capture::Chase::Aim aim;
         Vec2 stood;
         float nearest;
+        bool slowed;
     };
+    constexpr int shown_from = 8 * Stage::film_steps_per_frame,
+                  slows_at = capture::Chase::slows_at * Stage::film_steps_per_frame,
+                  shown_until = slows_at +
+                                static_cast<int>(112 * Stage::film_steps_per_frame * capture::Chase::slowest);
     capture::Chase chase;
     auto &application = chase.application();
     auto &world = application.simulation();
     CHECK(world.difficulty_settings() == dotio::settings_for(dotio::Difficulty::hard));
     CHECK(world.enemy_tuning() == dotio::EnemyTuning{});
+    const auto place = [&] { return world.get_player().body.position + world.world_offset(); };
     std::vector<Shot> shots;
     double seen = double(application.ticks_total());
-    const int shown_from = steps_of(5), shown_until = steps_of(7);
-    for (int step = 0; step < steps_of(8); ++step) {
+    float farthest = -std::numeric_limits<float>::infinity(), turned_back = 0;
+    for (int step = 0; step < shown_until + steps_of(1); ++step) {
         chase.step();
-        const Vec2 here = world.get_player().body.position + world.world_offset();
+        const Vec2 here = place();
         const double now = double(application.ticks_total());
+        const bool shown = step >= shown_from && step < shown_until;
+        if (shown) {
+            farthest = std::max(farthest, here.x);
+            turned_back = std::max(turned_back, farthest - here.x);
+        }
         for (const auto &aim : chase.aims())
-            if (aim.shot_at > seen && step >= shown_from && step < shown_until)
-                shots.push_back({aim, here, kinetra::distance(aim.at, here)});
+            if (aim.shot_at > seen && shown)
+                shots.push_back({aim, here, kinetra::distance(aim.at, here), step >= slows_at});
         seen = now;
         for (auto &shot : shots)
             if (now <= shot.aim.arrives + 1)
                 shot.nearest = std::min(shot.nearest, kinetra::distance(shot.aim.at, here));
     }
     const float radius = world.get_player().body.radius;
-    int ahead = 0, met = 0;
+    const double slow_part_ends = double(application.ticks_total()) - steps_of(1);
+    int ahead = 0, met = 0, seen_to_arrive = 0;
     for (const auto &shot : shots) {
-        ahead += kinetra::distance(shot.aim.at, shot.stood) > radius;
+        const float lead = kinetra::distance(shot.aim.at, shot.stood);
+        ahead += lead > radius;
         met += shot.nearest <= radius;
+        seen_to_arrive += shot.slowed && lead > 5 * radius && shot.nearest < radius / 2 &&
+                          shot.aim.arrives < slow_part_ends;
     }
-    INFO("shots ", shots.size(), ", ahead ", ahead, ", met ", met);
+    INFO("shots ", shots.size(), ", ahead ", ahead, ", met ", met, ", seen to arrive ", seen_to_arrive);
     CHECK(world.reset_count() == 0);
-    CHECK(shots.size() > 20);
+    CHECK(turned_back < 1);
+    CHECK(shots.size() > 15);
     CHECK(10 * ahead > 9 * int(shots.size()));
     CHECK(3 * met > 2 * int(shots.size()));
+    CHECK(seen_to_arrive >= 1);
 }
 
 TEST_CASE("the film's floor has twenty-nine robots that never touch, and two of them turn away from the "

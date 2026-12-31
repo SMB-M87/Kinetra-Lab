@@ -2,10 +2,7 @@
 
 #include "capture/stage.h"
 
-#include "launcher/applications.h"
-
 #include <kinetra/runtime/engine.h>
-#include <kinetra/view/input.h>
 #include <kinetra/view/motion.h>
 
 #include <algorithm>
@@ -58,17 +55,19 @@ void wrong_guess(Stage &stage) {
 }
 
 void chase(Stage &stage) {
-    constexpr double slow = 0.25;
+    constexpr int slowing = 6;
     stage.film();
     Chase chase;
     std::vector<Vec2> player;
-    stage.record_drawn(film_frames(12), [&](int frame) {
-        const bool close = frame >= film_frames(5);
-        if (frame == film_frames(5))
+    stage.record_drawn(film_frames(8), [&](int frame) {
+        if (frame == Chase::slows_at)
             chase.show_aim();
+        const double speed =
+            kinetra::lerp(1.0f, static_cast<float>(Chase::slowest),
+                          share_of(frame, Chase::slows_at - slowing, Chase::slows_at + slowing));
         for (int step = 0; step < Stage::film_steps_per_frame; ++step)
-            chase.step(close ? slow : 1);
-        player.push_back(chase.draw(stage.runtime(), close ? Chase::close_by : Chase::from_above));
+            chase.step(speed);
+        player.push_back(chase.draw(stage.runtime(), Chase::round_the_player));
     });
     write_places(stage, player);
 }
@@ -155,24 +154,14 @@ void left_alone(Stage &stage) {
     });
 }
 
-void second_cut(Stage &stage) {
-    constexpr double on_the_lawn = 28.9;
-    stage.film();
-    stage.start(launcher::Variant::skatepark);
-    stage.step();
-    stage.press(kinetra::Key::v);
-    stage.wait(on_the_lawn);
-    stage.record(film_frames(1.5), [](int) {});
-}
-
 Scene take(std::string_view name, void (*script)(Stage &)) {
     return {name, SceneKind::clip, 1920, 1080, script, Gallery::film};
 }
 }
 
 std::vector<Scene> film_takes() {
-    return {take("film-wrong-guess-clip", wrong_guess),       take("film-chase-clip", chase),
+    return {take("film-wrong-guess-clip", wrong_guess), take("film-chase-clip", chase),
             take("film-closed-machine-clip", closed_machine), take("film-night-clip", night),
-            take("film-left-alone-clip", left_alone),         take("film-second-cut-clip", second_cut)};
+            take("film-left-alone-clip", left_alone)};
 }
 }

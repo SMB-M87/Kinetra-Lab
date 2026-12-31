@@ -67,10 +67,11 @@ class Chase {
         kinetra::Vec2 from, at;
         double shot_at, arrives;
     };
-    static constexpr double lead_seconds = 42.83;
-    static constexpr WorldStaging from_above{
-        {kinetra::ViewMode::perspective, kinetra::radians(30), 0, kinetra::radians(45)}, {0, 0}, 30};
-    static constexpr WorldStaging close_by{from_above.view, {2.2f, 2.1f}, 15};
+    static constexpr double lead_seconds = 202.67;
+    static constexpr int slows_at = 120;
+    static constexpr double slowest = 0.25;
+    static constexpr WorldStaging round_the_player{
+        {kinetra::ViewMode::perspective, kinetra::radians(30), 0, kinetra::radians(45)}, {1.5f, 2.5f}, 22};
 
     Chase();
     void step(double speed = 1);

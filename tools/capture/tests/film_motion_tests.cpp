@@ -3,6 +3,7 @@
 #include "kinetra_lab/testing/temporary_path.h"
 
 #include <kinetra/runtime/engine.h>
+#include <kinetra/simulation/math.h>
 
 #include <doctest/doctest.h>
 
@@ -15,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <vector>
 
 namespace {
 struct Take {
@@ -55,10 +57,10 @@ TEST_CASE("the film's takes run to their end and move, and the four quick ones a
         int pictures;
         bool filmed_again;
     };
-    const std::array lengths{
-        Length{"film-wrong-guess-clip", 360, true},    Length{"film-chase-clip", 360, true},
-        Length{"film-closed-machine-clip", 330, true}, Length{"film-night-clip", 180, false},
-        Length{"film-left-alone-clip", 255, true},     Length{"film-second-cut-clip", 45, false}};
+    const std::array lengths{Length{"film-wrong-guess-clip", 360, true}, Length{"film-chase-clip", 240, true},
+                             Length{"film-closed-machine-clip", 330, true},
+                             Length{"film-night-clip", 180, false},
+                             Length{"film-left-alone-clip", 255, true}};
     const auto scenes = capture::film_takes();
     REQUIRE(scenes.size() == lengths.size());
     for (std::size_t at = 0; at < scenes.size(); ++at) {
@@ -75,5 +77,35 @@ TEST_CASE("the film's takes run to their end and move, and the four quick ones a
         CHECK(first.front() != first[2]);
         if (lengths[at].filmed_again)
             CHECK(shown() == first);
+    }
+}
+
+TEST_CASE("the place the film's words follow is where the slowed player is drawn, picture after picture "
+          "(#644)") {
+    kinetra::Runtime runtime{"Film chase check", 960, 540};
+    runtime.reader().read_back(true);
+    capture::Chase chase;
+    const auto drawn = [&] {
+        const auto &frame = runtime.reader().frame();
+        kinetra::Vec2 sum{};
+        int count = 0;
+        for (int y = 0; y < frame.height; ++y)
+            for (int x = 0; x < frame.width; ++x)
+                if (const auto pixel = frame.pixel(x, y);
+                    pixel[2] > 150 && pixel[1] < 60 && 2 * pixel[0] < pixel[2] + 40) {
+                    sum += kinetra::Vec2{float(x), float(y)};
+                    ++count;
+                }
+        REQUIRE(count > 100);
+        return sum / float(count);
+    };
+    std::vector<kinetra::Vec2> apart;
+    for (int picture = 0; picture < 12; ++picture) {
+        for (int step = 0; step < capture::Stage::film_steps_per_frame; ++step)
+            chase.step(capture::Chase::slowest);
+        const auto place = chase.draw(runtime, capture::Chase::round_the_player);
+        apart.push_back(drawn() - place);
+        CAPTURE(picture);
+        CHECK(kinetra::distance(apart.back(), apart.front()) < 0.6f);
     }
 }
