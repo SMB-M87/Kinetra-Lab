@@ -228,6 +228,7 @@
 - [From order to product in i4sim](I4sim-production)
 - [How i4sim is built](I4sim-architecture)
 - [Changing i4sim](I4sim-changing)
+- [i4sim's rules in seconds](I4sim-changing-seconds)
 - [How i4sim differs from its original, and open points](I4sim-differences)
 
 <details>

@@ -48,28 +48,7 @@ The same blueprint, seed, settings and commands give the same run, tick for tick
 
 ## Rules in seconds
 
-A rule such as "a mover without progress for 120 ticks is stuck" is right only for one length of tick. Compute with smaller steps, and the factory would lose its patience sooner. So every rule with a time or a length is written in seconds and millimeters, in one place: [simulation_constants.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/i4sim/include/i4sim/simulation/detail/simulation_constants.h). `per_tick_settings()` converts them to steps, at least one step each. The ones you meet most:
-
-| Rule | Value | What it decides |
-| --- | --- | --- |
-| `stall_seconds` | 0.6 s | How long without progress counts as stuck |
-| `replan_seconds`, `obstruction_seconds` | 0.5 s | When a route is planned again or refined around parked movers |
-| `right_of_way_seconds` | 2.4 s | The longest right of way |
-| `stranded_seconds` | 1.2 s | When a mover that stepped aside goes back to work |
-| `departure_wait_seconds`, `make_way_timeout_seconds` | 6 s | The longest wait to depart; the longest trip that clears nothing |
-| `passing_timeout_seconds`, `passing_resume_seconds` | 1.2 s, 0.1 s | When a passing plan gives up; how long a lane has to be free |
-| `heatmap_period_seconds` | 0.05 s | How often the heatmap is refreshed |
-| `processing_seconds` | 5 s | One step of a recipe |
-| `clearance_mm` | 2 mm | The gap in checks of a route and in avoidance |
-| `arrival_distance_mm`, `same_point_mm` | 0.1 mm, 0.05 mm | When a mover has arrived; when two places are the same |
-| `stop_speed_mm_s` | 10 mm/s | Below this a mover stands still |
-| `negligible_cut_mm_s` | 2 mm/s | A cut by the safety stop up to this size does not count as a stop |
-
-A new rule goes the same way, and then has to pass the [convergence check](I4sim-tests-checks#convergence-checks), which compares short steps with long ones.
-
-Lengths and speeds have one more duty: multiply them by the blueprint's `length_scale`. It is 1 for every file. The tests use it to require exactly the same run from a factory eight times as large ([scaling](I4sim-tests-metamorphic#a-larger-factory)). A length without the factor breaks that test. Tolerances against rounding are the exception, because Kinetra derives them from the numbers it compares.
-
-**A measured time follows the step too.** STEP can change during a run, so ticks divided by the current step rate give a wrong time. Let each tick add its own length, as `contact_seconds` does, or ask `Simulation::time_at()` when a tick was.
+A rule with a time or a length is written in seconds and millimeters, never in ticks, because STEP changes the length of a tick. [i4sim's rules in seconds](I4sim-changing-seconds) lists the values you meet most, and tells what to watch for at coarse steps.
 
 ## Who may change what
 
