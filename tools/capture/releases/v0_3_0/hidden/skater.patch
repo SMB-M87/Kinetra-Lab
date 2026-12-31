@@ -1,0 +1,468 @@
+diff --git a/labs/skatepark/include/skatepark/film_ride.h b/labs/skatepark/include/skatepark/film_ride.h
+new file mode 100644
+index 0000000..6fc2fbc
+--- /dev/null
++++ b/labs/skatepark/include/skatepark/film_ride.h
+@@ -0,0 +1,40 @@
++#pragma once
++
++#include "skatepark/rider.h"
++#include "skatepark/watch_look.h"
++
++#include <kinetra/view/eye_camera.h>
++
++#include <cstddef>
++#include <cstdint>
++#include <functional>
++#include <vector>
++
++namespace skatepark::film {
++using States = std::vector<RiderState>;
++
++struct Try {
++    std::size_t rider{};
++    std::uint64_t begin{};
++    bool fell{};
++    std::size_t length{};
++    States states{};
++};
++
++struct Practice {
++    std::vector<Try> tries{};
++    std::vector<States> ridden{};
++};
++
++struct Play {
++    std::vector<States> riders{};
++    std::vector<std::size_t> shirts{};
++    std::function<kinetra::EyeView()> eye{};
++    std::size_t tick{};
++    bool held{true};
++};
++
++inline Practice *practice{};
++inline Play *play{};
++inline std::size_t crowd{look::first_riders};
++}
+diff --git a/labs/skatepark/include/skatepark/presentation/watch_session.h b/labs/skatepark/include/skatepark/presentation/watch_session.h
+index 0b09cb0..5f605e0 100644
+--- a/labs/skatepark/include/skatepark/presentation/watch_session.h
++++ b/labs/skatepark/include/skatepark/presentation/watch_session.h
+@@ -1,4 +1,5 @@
+ #pragma once
++#include "skatepark/film_ride.h"
+ 
+ #include "kinetra_lab/guide.h"
+ #include "kinetra_lab/session.h"
+@@ -53,7 +54,7 @@ struct WatchedPark {
+ };
+ 
+ struct WatchStart {
+-    std::size_t riders{look::first_riders};
++    std::size_t riders{film::crowd};
+     std::uint32_t seed{1};
+     kinetra::Device device{};
+     bool by_frame_time{};
+diff --git a/labs/skatepark/include/skatepark/riders.h b/labs/skatepark/include/skatepark/riders.h
+index 157b2d2..4f6b9d7 100644
+--- a/labs/skatepark/include/skatepark/riders.h
++++ b/labs/skatepark/include/skatepark/riders.h
+@@ -113,6 +113,7 @@ class Riders {
+ 
+     void warm_up();
+     void think();
++    void film_try(std::size_t rider, const Rehearsal &thought) const;
+     int price(const Rider &rider) const;
+     std::optional<Wish> wish(const Planned &rider, kinetra::Vec2 place);
+     template <typename Fits> const Line *cheapest(const Planned &rider, kinetra::Vec2 place, Fits fits);
+diff --git a/labs/skatepark/src/presentation/watch_session.cpp b/labs/skatepark/src/presentation/watch_session.cpp
+index d2c13b1..c6bd460 100644
+--- a/labs/skatepark/src/presentation/watch_session.cpp
++++ b/labs/skatepark/src/presentation/watch_session.cpp
+@@ -157,7 +157,13 @@ class ParkWatch final : public WatchSession {
+         const auto prepared = std::chrono::steady_clock::now() - begun_at_;
+         runtime.begin(scene_.light.horizon);
+         const auto drawn_from = std::chrono::steady_clock::now();
+-        runtime.draw(scene_, camera_.eye(runtime.camera.viewport));
++        const auto viewport_now = runtime.camera.viewport;
++        runtime.draw(scene_,
++                     film::play ? eye_camera(film::play->eye(), viewport_now) : camera_.eye(viewport_now));
++        if (film::play) {
++            runtime.end();
++            return;
++        }
+         if (watched_.frame_times) {
+             const auto viewport = runtime.camera.viewport;
+             kinetra::draw_frame_times(runtime, runtime.pacer().frame_times(),
+@@ -371,7 +377,7 @@ class ParkWatch final : public WatchSession {
+         look_up(riders);
+         for (std::size_t rider = 0; rider < riders.size(); ++rider) {
+             const float share = shown_.share(rider);
+-            if (share <= 0)
++            if (share <= 0 || (film::play && rider >= film::play->riders.size()))
+                 continue;
+             const auto &[board, body, travel] = riders[rider];
+             const auto first = scene_.moving.size();
+@@ -379,7 +385,8 @@ class ParkWatch final : public WatchSession {
+             board_.show(board, sky, scene_.moving);
+             if (!rider_fills_the_view(eye().place, body))
+                 rider_model_.show(body, sky, scene_.moving,
+-                                  look::rider_shirts.at(rider % look::rider_shirts.size()));
++                                  look::rider_shirts.at((film::play ? film::play->shirts.at(rider) : rider) %
++                                                        look::rider_shirts.size()));
+             if (watched_.appearance.shadows == ShadowDetail::off || !device_casts_shadows_)
+                 board_.show_shadow(watched_.place.scene, board, scene_.moving);
+             for (auto &piece : std::span(scene_.moving).subspan(first))
+diff --git a/labs/skatepark/src/riders.cpp b/labs/skatepark/src/riders.cpp
+index f50e611..5c5cb87 100644
+--- a/labs/skatepark/src/riders.cpp
++++ b/labs/skatepark/src/riders.cpp
+@@ -1,4 +1,5 @@
+ #include "skatepark/riders.h"
++#include "skatepark/film_ride.h"
+ 
+ #include <kinetra/simulation/fingerprint.h>
+ #include <kinetra/simulation/random.h>
+@@ -148,12 +149,25 @@ void Riders::warm_up() {
+ }
+ 
+ void Riders::step() {
++    if (film::play) {
++        for (std::size_t rider = 0; rider < std::min(riders_.size(), film::play->riders.size()); ++rider) {
++            const auto &states = film::play->riders[rider];
++            riders_[rider].rider.state(states[std::min(film::play->tick, states.size() - 1)]);
++        }
++        if (!film::play->held)
++            ++film::play->tick;
++        ++tick_;
++        return;
++    }
+     think();
+     for (auto &rider : riders_) {
+         const auto &moment = rider.script.at(static_cast<std::size_t>(tick_ - rider.script_begin));
+         rider.given = moment.controls;
+         rider.rider.state(moment.after);
+     }
++    if (film::practice)
++        for (std::size_t rider = 0; rider < riders_.size(); ++rider)
++            film::practice->ridden.at(rider).push_back(riders_[rider].rider.state());
+     ++tick_;
+     for (auto &rider : riders_)
+         std::erase_if(rider.coming, [this, &rider](const Crossing &crossing) {
+@@ -653,6 +667,23 @@ int Riders::price(const Rider &rider) const {
+            (scrapes ? price_of_an_edge : 1);
+ }
+ 
++void Riders::film_try(std::size_t rider, const Rehearsal &thought) const {
++    film::Try tried{.rider = rider,
++                    .begin = thought.begin,
++                    .fell = thought.rider.state().stance == Stance::fallen,
++                    .length = thought.script.size()};
++    for (const auto &moment : thought.script)
++        tried.states.push_back(moment.after);
++    if (tried.fell) {
++        auto lying = thought.rider;
++        for (int tick = 0; tick < static_cast<int>(feel::lie_seconds * feel::ticks_per_second); ++tick) {
++            lying.step(place_.scene, {});
++            tried.states.push_back(lying.state());
++        }
++    }
++    film::practice->tries.push_back(std::move(tried));
++}
++
+ void Riders::think() {
+     const int most = std::max(thinks_at_most, thinks_for_each * static_cast<int>(riders_.size()));
+     int left = std::min(thinks + static_cast<int>(waiting()) * thinks_when_held_up, most);
+@@ -693,6 +724,8 @@ void Riders::think() {
+                 continue;
+             auto thought = std::move(*rider.thought);
+             rider.thought.reset();
++            if (film::practice)
++                film_try(index, thought);
+             if (verdict == Verdict::succeeded) {
+                 agree(index, std::move(thought));
+             } else {
+diff --git a/tools/capture/CMakeLists.txt b/tools/capture/CMakeLists.txt
+index 7e31c7c..b6fd4df 100644
+--- a/tools/capture/CMakeLists.txt
++++ b/tools/capture/CMakeLists.txt
+@@ -49,7 +49,7 @@ if(NOT ZLIB_FOUND)
+ endif()
+ 
+ add_library(kinetra_capture_core STATIC src/png.cpp src/stage.cpp src/stills.cpp
+-    src/scenes/busy_stretch.cpp src/scenes/film_chase.cpp src/scenes/film_floor.cpp src/scenes/film_guess.cpp src/scenes/film_launcher.cpp src/scenes/film_night.cpp src/scenes/film_takes.cpp src/scenes/reversi.cpp src/scenes/scenes.cpp src/scenes/shorts.cpp src/scenes/showcase.cpp src/scenes/style.cpp src/scenes/ui_clips.cpp
++    src/scenes/busy_stretch.cpp src/scenes/film_chase.cpp src/scenes/film_floor.cpp src/scenes/film_guess.cpp src/scenes/film_launcher.cpp src/scenes/film_night.cpp src/scenes/film_skater.cpp src/scenes/film_takes.cpp src/scenes/reversi.cpp src/scenes/scenes.cpp src/scenes/shorts.cpp src/scenes/showcase.cpp src/scenes/style.cpp src/scenes/ui_clips.cpp
+     src/walkthrough/canvas.cpp src/walkthrough/clip_recorder.cpp src/walkthrough/pointer_path.cpp
+     src/walkthrough/walkthrough.cpp)
+ target_include_directories(kinetra_capture_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+diff --git a/tools/capture/include/capture/scenes/film_skater.h b/tools/capture/include/capture/scenes/film_skater.h
+new file mode 100644
+index 0000000..f80e605
+--- /dev/null
++++ b/tools/capture/include/capture/scenes/film_skater.h
+@@ -0,0 +1,8 @@
++#pragma once
++#include "capture/scenes/scenes.h"
++
++#include <vector>
++
++namespace capture {
++std::vector<Scene> skater_takes();
++}
+diff --git a/tools/capture/src/scenes/film_skater.cpp b/tools/capture/src/scenes/film_skater.cpp
+new file mode 100644
+index 0000000..af9e7e6
+--- /dev/null
++++ b/tools/capture/src/scenes/film_skater.cpp
+@@ -0,0 +1,230 @@
++#include "capture/scenes/film_skater.h"
++
++#include "capture/stage.h"
++
++#include "launcher/applications.h"
++#include "skatepark/feel.h"
++#include "skatepark/film_ride.h"
++#include "skatepark/park.h"
++#include "skatepark/riders.h"
++
++#include <kinetra/runtime/engine.h>
++#include <kinetra/simulation/math.h>
++#include <kinetra/view/eye_camera.h>
++#include <kinetra/view/input.h>
++
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <cstddef>
++#include <iterator>
++#include <stdexcept>
++#include <string>
++#include <utility>
++#include <vector>
++
++namespace capture {
++namespace {
++namespace film = skatepark::film;
++using film::States;
++using kinetra::Vec2;
++using kinetra::Vec3;
++
++constexpr std::size_t practising_riders = 4, crowd_on_stage = 8;
++constexpr std::uint32_t practice_seed = 1;
++constexpr int practice_seconds = 60;
++constexpr int ticks_per_second = skatepark::feel::ticks_per_second;
++constexpr int ticks_per_picture = ticks_per_second / Stage::film_fps;
++constexpr std::size_t tries_in_the_minute = 246;
++constexpr std::ptrdiff_t falls_in_the_minute = 33;
++
++struct Stretch {
++    double from, to, speed;
++};
++
++struct Eye {
++    Vec3 at, look;
++    float field_of_view, follow;
++};
++
++struct Fall {
++    int number, side;
++};
++
++constexpr Eye beside_the_ledge{{-7.4f, -12.6f, 1.7f}, {-5.0f, -14.3f, 0.95f}, 0.85f, 0.55f};
++constexpr Eye below_the_stairs{{-3.2f, -21.6f, 0.9f}, {-5.7f, -19.2f, 0.7f}, 0.75f, 0.3f};
++constexpr Eye at_the_heap{{-10.6f, -17.2f, 1.6f}, {-7.6f, -14.6f, 0.7f}, 0.85f, 0.3f};
++
++constexpr std::array falls{
++    Fall{8, 1},   Fall{11, 1},  Fall{14, 1},  Fall{15, 1},  Fall{18, 1},   Fall{20, 1},   Fall{47, 1},
++    Fall{49, 1},  Fall{53, 1},  Fall{54, 1},  Fall{59, 1},  Fall{61, 1},   Fall{68, -1},  Fall{74, 1},
++    Fall{83, 1},  Fall{84, 1},  Fall{86, 1},  Fall{87, -1}, Fall{91, -1},  Fall{97, -1},  Fall{100, -1},
++    Fall{108, 1}, Fall{110, 1}, Fall{112, 1}, Fall{113, 1}, Fall{128, -1}, Fall{165, -1}, Fall{167, 1},
++    Fall{168, 1}, Fall{169, 1}, Fall{170, 1}, Fall{172, 1}, Fall{192, 1}};
++static_assert(falls.size() == falls_in_the_minute);
++
++const film::Practice &practice() {
++    static const film::Practice minute = [] {
++        film::Practice kept;
++        kept.ridden.resize(practising_riders);
++        film::practice = &kept;
++        skatepark::Riders riders(skatepark::reference_park(), practising_riders, practice_seed);
++        for (int tick = 0; tick < practice_seconds * ticks_per_second; ++tick)
++            riders.step();
++        film::practice = nullptr;
++        const auto fallen = std::ranges::count_if(kept.tries, &film::Try::fell);
++        if (kept.tries.size() != tries_in_the_minute || fallen != falls_in_the_minute)
++            throw std::runtime_error("The film says " + std::to_string(falls_in_the_minute) + " falls in " +
++                                     std::to_string(tries_in_the_minute) + " tries, the riders now make " +
++                                     std::to_string(fallen) + " in " + std::to_string(kept.tries.size()));
++        return kept;
++    }();
++    return minute;
++}
++
++const film::Try &attempt(std::size_t number) {
++    return practice().tries.at(number);
++}
++
++States cut(const States &all, const std::vector<Stretch> &stretches) {
++    States shown;
++    for (const auto &stretch : stretches) {
++        const double way = stretch.to >= stretch.from ? 1 : -1;
++        const double length = std::abs(stretch.to - stretch.from);
++        for (double at = 0; at < length; at += stretch.speed / ticks_per_second) {
++            const auto tick = static_cast<std::size_t>((stretch.from + way * at) * ticks_per_second);
++            shown.push_back(all.at(std::min(tick, all.size() - 1)));
++        }
++    }
++    return shown;
++}
++
++Vec3 place(const skatepark::RiderState &state) {
++    return state.board.pose().position;
++}
++
++kinetra::EyeView follow(const film::Play &play, const Eye &eye) {
++    constexpr int reach = 40, stride = 8;
++    const auto &states = play.riders.front();
++    Vec3 sum{};
++    int count = 0;
++    for (int away = -reach; away <= reach; away += stride, ++count) {
++        const auto tick =
++            std::clamp<std::ptrdiff_t>(std::ptrdiff_t(play.tick) + away, 0, std::ssize(states) - 1);
++        sum = sum + place(states[static_cast<std::size_t>(tick)]);
++    }
++    const Vec3 rider = sum / static_cast<float>(count) + Vec3{0, 0, 0.75f};
++    return kinetra::looking_at({.place = eye.at, .field_of_view = eye.field_of_view},
++                               eye.look + (rider - eye.look) * eye.follow);
++}
++
++void show(Stage &stage, film::Play play, const Eye &eye) {
++    play.eye = [&] { return follow(play, eye); };
++    std::size_t longest = 0;
++    for (const auto &states : play.riders)
++        longest = std::max(longest, states.size());
++    stage.film();
++    film::crowd = crowd_on_stage;
++    stage.start(launcher::Variant::skatepark);
++    stage.step();
++    stage.press(kinetra::Key::v);
++    film::play = &play;
++    stage.wait(0.6);
++    stage.record(static_cast<int>(longest) / ticks_per_picture, [&](int) { play.held = false; });
++    film::play = nullptr;
++    film::crowd = skatepark::look::first_riders;
++}
++
++template <int number, const Eye &eye, const auto &stretches> void one_try(Stage &stage) {
++    const auto &tried = attempt(number);
++    show(stage,
++         {.riders = {cut(tried.states, {stretches.begin(), stretches.end()})}, .shirts = {tried.rider}}, eye);
++}
++
++void six_at_once(Stage &stage) {
++    film::Play play;
++    for (const auto number : {83u, 86u, 108u, 110u, 112u, 113u}) {
++        play.riders.push_back(cut(attempt(number).states, {{2.5, 5.2, 1}}));
++        play.shirts.push_back(attempt(number).rider);
++    }
++    show(stage, std::move(play), at_the_heap);
++}
++
++void whole_jump(Stage &stage) {
++    const auto &tried = attempt(21);
++    const auto &ridden = practice().ridden.at(tried.rider);
++    const States ride(ridden.begin() + std::ptrdiff_t(tried.begin), ridden.end());
++    show(stage, {.riders = {cut(ride, {{0.4, 7.4, 1}})}, .shirts = {tried.rider}}, beside_the_ledge);
++}
++
++Eye beside_the_fall(const film::Try &tried, int side) {
++    const auto last = tried.length - 1;
++    const Vec3 spot = place(tried.states.at(last));
++    const Vec3 before = place(tried.states.at(tried.length > 90 ? tried.length - 90 : 0));
++    const Vec2 apart{spot.x - before.x, spot.y - before.y};
++    const Vec2 way = apart / std::max(0.1f, kinetra::length(apart));
++    const float ahead = 1.4f, aside = 3.2f * static_cast<float>(side);
++    return {{spot.x + way.x * ahead - way.y * aside, spot.y + way.y * ahead + way.x * aside, spot.z + 0.9f},
++            {spot.x, spot.y, spot.z + 0.6f},
++            0.8f,
++            0.35f};
++}
++
++template <std::size_t at> void fall(Stage &stage) {
++    const auto &tried = attempt(static_cast<std::size_t>(falls[at].number));
++    const double end = double(tried.length) / ticks_per_second;
++    show(stage,
++         {.riders = {cut(tried.states, {{std::max(0.0, end - 0.75), end + 0.55, 1}})},
++          .shirts = {tried.rider}},
++         beside_the_fall(tried, falls[at].side));
++}
++
++void take_six(Stage &stage) {
++    constexpr double lead = 0.6;
++    const auto &tried = attempt(165);
++    const auto &ridden = practice().ridden.at(tried.rider);
++    const auto begin = ridden.begin() + std::ptrdiff_t(tried.begin);
++    States ride(begin - std::ptrdiff_t(lead * ticks_per_second), begin);
++    if (kinetra::length(place(ride.back()) - place(tried.states.front())) > 0.1f)
++        throw std::logic_error("The film's last fall does not follow from the ride before it");
++    ride.insert(ride.end(), tried.states.begin(), tried.states.end());
++    const double end = lead + double(tried.length) / ticks_per_second;
++    show(stage, {.riders = {cut(ride, {{0, end + 0.6, 1}})}, .shirts = {tried.rider}},
++         beside_the_fall(tried, -1));
++}
++
++constexpr std::array clean_jump{Stretch{1.9, 2.75, 1}, Stretch{2.75, 4.05, 0.5}, Stretch{4.05, 4.5, 1}};
++constexpr std::array rewound{Stretch{4.5, 1.9, 3.25}};
++constexpr std::array down_the_stairs{Stretch{0.4, 2.1, 1}};
++constexpr std::array third_try{Stretch{2.4, 4.0, 1}};
++constexpr std::array fourth_try{Stretch{2.45, 4.45, 1}};
++
++Scene film_scene(std::string_view name, void (*script)(Stage &), int width = 1920) {
++    return {name, SceneKind::clip, width, width * 9 / 16, script, Gallery::film};
++}
++
++template <std::size_t... at> void add_falls(std::vector<Scene> &scenes, std::index_sequence<at...>) {
++    static const std::array<std::string, sizeof...(at)> names{"film-fall-" +
++                                                              std::to_string(falls[at].number) + "-clip" ...};
++    static const std::array<std::string, sizeof...(at)> tiles{"film-tile-" +
++                                                              std::to_string(falls[at].number) + "-clip" ...};
++    (scenes.push_back(film_scene(names[at], fall<at>)), ...);
++    (scenes.push_back(film_scene(tiles[at], fall<at>, 480)), ...);
++}
++}
++
++std::vector<Scene> skater_takes() {
++    std::vector<Scene> scenes{
++        film_scene("film-take-one-clip", one_try<14, below_the_stairs, down_the_stairs>),
++        film_scene("film-take-two-clip", one_try<15, below_the_stairs, down_the_stairs>),
++        film_scene("film-take-three-clip", one_try<18, beside_the_ledge, third_try>),
++        film_scene("film-take-four-clip", one_try<20, beside_the_ledge, fourth_try>),
++        film_scene("film-take-five-clip", one_try<21, beside_the_ledge, clean_jump>),
++        film_scene("film-rewind-clip", one_try<21, beside_the_ledge, rewound>),
++        film_scene("film-six-at-once-clip", six_at_once),
++        film_scene("film-whole-jump-clip", whole_jump),
++        film_scene("film-take-six-clip", take_six)};
++    add_falls(scenes, std::make_index_sequence<falls.size()>{});
++    return scenes;
++}
++}
+diff --git a/tools/capture/src/scenes/scenes.cpp b/tools/capture/src/scenes/scenes.cpp
+index fcc9bae..db5c0b4 100644
+--- a/tools/capture/src/scenes/scenes.cpp
++++ b/tools/capture/src/scenes/scenes.cpp
+@@ -1,6 +1,7 @@
+ #include "capture/scenes/scenes.h"
+ 
+ #include "capture/scenes/busy_stretch.h"
++#include "capture/scenes/film_skater.h"
+ #include "capture/scenes/film_takes.h"
+ #include "capture/scenes/reversi.h"
+ #include "capture/scenes/shorts.h"
+@@ -729,6 +730,8 @@ const std::vector<Scene> &scenes() {
+         list.insert(list.end(), styles.begin(), styles.end());
+         const auto takes = film_takes();
+         list.insert(list.end(), takes.begin(), takes.end());
++        const auto skater = skater_takes();
++        list.insert(list.end(), skater.begin(), skater.end());
+         return list;
+     }();
+     return all;
