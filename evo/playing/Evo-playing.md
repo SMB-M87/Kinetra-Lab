@@ -36,7 +36,7 @@ You can skip the menu: `kinetra --variant evo` starts ONE LINE, and `kinetra --h
 
 The game gives the founder a name that depends on the seed; on seed 1 it is YARA. The camera follows her. The ring around her fills as she eats, and when it is full she has her first child, BO. From then on it is a family. When she dies, the camera passes to the oldest one alive, and so on down the family.
 
-That goes on until you take the camera yourself. After a click on a creature, also on the one you already follow, the camera stays where that creature dies. A click on a camp or the ground, a drag, or FOLLOW in the panel ends it too. To give food without that, right-click: it opens the same menu and the camera goes on following the family.
+You can click her to give her food, or zoom with the wheel: the camera still passes on when she dies. That ends when you take the camera yourself. Click another creature and the camera stays with that one, also after it has died. A click on a camp or the ground, a drag, a press on the map, G, WORLD, REGION or CAMP, FOLLOW in the panel and CINEMA end it too, and a new click on the same creature does not bring it back. To help elsewhere and keep following the family, right-click: it opens the same menu and leaves the camera alone.
 
 Nobody else walks into this world. If the family dies out, you have lost. From ONE LINE and RIVER you win with the first field, from MAZE and RIFT by reaching the river. [A card](Evo-playing-end) then tells how the run went.
 

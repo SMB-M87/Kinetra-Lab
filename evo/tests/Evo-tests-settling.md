@@ -55,7 +55,7 @@ The window shows a ladder: child, camp, fire, hut, field. The measuring tool rea
 
 A slow test, `kinetra_evo_arguments:one-founder-pace`, guards the balance itself on seeds 1 to 10. At minute four the family must have 8 to 20 grazers on at least 6 of them. Fire must burn within 240 seconds and a hut stand within 600 on at least 9. No line may die before the first night. If you change food, energy or the crafts, run this one.
 
-The rest is about whom you follow. The seed names the founder, the same on every platform, and drawing the name changes nothing in the world. When the followed creature dies, the camera takes the oldest living grazer. After a click, the lock button or a pan the camera is yours, and nothing takes it over.
+The rest is about whom you follow. The seed names the founder, the same on every platform, and drawing the name changes nothing in the world. When the followed creature dies, the camera takes the oldest living grazer. A click on the followed creature, food from the hand and the wheel leave that as it is. After a click anywhere else, the lock button, a pan or a jump the camera is yours, and nothing takes it over, not even a new click on the same creature.
 
 **How it ends** is tested in the logic, without a card ([run_end_tests.cpp](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/evo/tests/run_end_tests.cpp)). The ending must fall in the same tick with one tick a frame and with a hundred. A line is lost while hunters still live, and a field in the tick of the last death wins. The lineage must equal a separate count of births and deaths, and an application that is not asked to stop must keep the fingerprint of a world alone.
 
