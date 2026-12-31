@@ -636,7 +636,7 @@ MotionSettings new_default() {
     settings.numerics.route_ties_by_travel = true;
     return settings;
 }
-Simulation parked_in_each_others_place() {
+Simulation parked_in_each_others_place(std::size_t other = 1) {
     Simulation run(hall({west, middle, east}));
     run.configure_motion(new_default());
     run.set_workload(false);
@@ -645,9 +645,10 @@ Simulation parked_in_each_others_place() {
     ticks(run, 2000);
     REQUIRE_FALSE(run.fleet().movers[0].moving());
     const auto text = snapshot_of(run);
-    run = restored_state(with_place(with_place(text, 0, stored_place(text, 1)), 1, stored_place(text, 0)));
-    REQUIRE(run.fleet().movers[0].parking == middle);
-    REQUIRE(run.fleet().movers[1].parking == west);
+    run = restored_state(
+        with_place(with_place(text, 0, stored_place(text, other)), other, stored_place(text, 0)));
+    REQUIRE(run.fleet().movers[0].parking == detail::start_place(run.fleet().movers[other]));
+    REQUIRE(run.fleet().movers[other].parking == west);
     return run;
 }
 Blueprint walled(Blueprint floor, Vec2 center) {
@@ -690,6 +691,80 @@ TEST_CASE("a wall is refused on the place a mover parks at or started from while
     refused(walled(without_mover(run, 1), west), FloorConflict::mover_parks, "0");
     refused(walled(without_mover(run, 0), middle), FloorConflict::mover_there, "1");
     CHECK_FALSE(change_refusal(run, walled(without_mover(run, 0), west)));
+}
+
+TEST_CASE("a mover moved off its start place frees it for a wall, though another mover parks there") {
+    const auto run = parked_in_each_others_place();
+    auto wanted = run.blueprint();
+    wanted.movers[1].position += Vec2{600, 400};
+    const auto refusal = change_refusal(run, walled(wanted, west));
+    REQUIRE(refusal);
+    CHECK(*refusal == ChangeRefusal{FloorConflict::mover_parks, "0"});
+    wanted = walled(wanted, middle);
+    REQUIRE_FALSE(change_refusal(run, wanted));
+    const auto changed = changed_floor(run, wanted);
+    CHECK(test::faults_of_change(run, changed).empty());
+    CHECK(changed.fleet().movers[0].parking == west);
+    CHECK(changed.fleet().movers[1].parking == middle + Vec2{600, 400});
+    CHECK(changed.fleet().movers[2].parking == east);
+}
+
+TEST_CASE(
+    "a new mover of any size takes the start place of a deleted one, though another mover parks there") {
+    const auto run = parked_in_each_others_place();
+    for (const auto model : {Model::apm4220, Model::apm4330}) {
+        CAPTURE(int(model));
+        auto wanted = without_mover(run, 1);
+        wanted.movers.push_back({"new", model, middle - mover_spec(model).dimension / 2});
+        REQUIRE_FALSE(change_refusal(run, wanted));
+        const auto changed = changed_floor(run, wanted);
+        CHECK(test::faults_of_change(run, changed).empty());
+        REQUIRE(changed.fleet().movers.size() == 3);
+        CHECK(changed.fleet().movers[0].parking == west);
+        CHECK(changed.fleet().movers[1].parking == east);
+        CHECK(changed.fleet().movers[2].definition.id == "new");
+        CHECK(changed.fleet().movers[2].parking == middle);
+    }
+}
+
+TEST_CASE("a floor gets smaller by the start place of a deleted mover, though another mover parks there") {
+    const auto run = parked_in_each_others_place(2);
+    auto smaller = run.blueprint();
+    smaller.dimension.x -= 200;
+    CHECK(change_refusal(run, smaller) == ChangeRefusal{FloorConflict::mover_outside, "2"});
+    smaller.movers.pop_back();
+    CHECK_FALSE(change_refusal(run, smaller));
+    CHECK_FALSE(step_refusal(run, without_mover(run, 2), smaller));
+    const auto changed = changed_floor(run, smaller);
+    CHECK(test::faults_of_change(run, changed).empty());
+    CHECK(changed.fleet().movers[0].parking == west);
+    CHECK(changed.fleet().movers[1].parking == middle);
+}
+
+TEST_CASE("a mover on its way to a place that a wall takes turns to its new one and parks there") {
+    for (const bool shuttles : {false, true}) {
+        CAPTURE(shuttles);
+        auto run = parked_in_each_others_place();
+        REQUIRE((shuttles ? run.shuttle(0, middle) : run.move_to(0, middle)));
+        ticks(run, 20);
+        REQUIRE(run.fleet().movers[0].moving());
+        REQUIRE(run.fleet().movers[0].destination == middle);
+        auto changed = changed_floor(run, walled(without_mover(run, 1), middle));
+        CHECK(test::faults_of_change(run, changed).empty());
+        const auto &mover = changed.fleet().movers[0];
+        CHECK(mover.destination == west);
+        auto stored = restored(snapshot_of(changed));
+        int turns = 0;
+        for (int tick = 0; tick < 4000; ++tick) {
+            changed.tick();
+            stored.tick();
+            turns += kinetra::distance(mover.body.position, west) < 1 && !mover.moving();
+        }
+        CHECK(turns > 0);
+        CHECK(kinetra::distance(mover.body.position, west) < 1);
+        CHECK(changed.motion().collisions() == 0);
+        CHECK(snapshot_of(changed) == snapshot_of(stored));
+    }
 }
 
 TEST_CASE("a cell whose movers go from a running floor takes a wall as it does without parking by demand") {
