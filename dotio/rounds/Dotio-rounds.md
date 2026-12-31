@@ -39,9 +39,11 @@ The card shows:
 - **four figures**: how long you survived, your kills, the speed of your fastest shot, and the difficulty;
 - **your health in the last five seconds**, with the [killcam](Dotio-killcam) beside it, which plays those same seconds again;
 - **how this compares** with your record at this difficulty, or why the round does not count;
-- **the seed** of the maze.
+- **the seed** of the maze, in the SEED field beside the title, or under it where the card is too narrow.
 
-Four buttons stand in a row at the bottom. PLAY AGAIN starts a new round, LAUNCHER goes back to the start menu, and WATCH and REPLAYS open the [replay](Dotio-replay). On a narrow phone the text on the buttons stays whole and only the space around it shrinks. If something has to go to make room, it is a note, never a button.
+The buttons stand in a row at the bottom. PLAY AGAIN starts a new round, with the smaller NEW to its right for [another maze](#the-same-maze-or-another). LAUNCHER goes back to the start menu, and WATCH and REPLAYS open the [replay](Dotio-replay).
+
+On a narrow card, such as on an upright phone, the text on the buttons stays whole and the space around it shrinks. If they still do not fit, REPLAYS and WATCH get a row of their own above the others. When the window is also short, the buttons come first: the notes, or the health line with its killcam, make room for them.
 
 The settings and the debug menu do not open over the card. The card has its own ways out, and two layers of buttons on top of each other would only confuse. A press on their buttons in the toolbar does nothing, so it does not start a round either.
 
@@ -51,7 +53,7 @@ The settings and the debug menu do not open over the card. The card has its own 
 
 PLAY AGAIN gives you the *same* maze, from its start. You know the first corridors now, and that is the point: you can do better. If the round was your best, [its ghost](Dotio-ghost) plays beside you. If you did exactly the same you would even get exactly the same round, because [one seed gives one run](Dotio-ticks).
 
-For another maze press NEW, or empty the SEED field and press Enter: you get a random one. You can also type a seed, for instance one a friend sent you. It is a whole number from 0 to 4294967295; the card tells you when what you typed is not. While you type, the space bar types a space and does not start a round.
+For another maze press NEW, or empty the SEED field and press Enter: you get a random one. You can also type a seed in that field, for instance one a friend sent you, and press Enter. It is a whole number from 0 to 4294967295; when what you typed is not, a red line under the title says so. While you type, the space bar types a space and does not start a round.
 
 A new round begins fresh. The difficulty stays, but anything you changed in the debug menu is gone, and time runs at full speed.
 
@@ -78,6 +80,8 @@ The rule is in [record.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/
 ## What the game does meanwhile
 
 The rules and the screen each do their part. When your health is gone, the rules write down everything about the round in one `RoundEnd` ([round.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/round.h)): the cause, the side, the figures and the health of the last five seconds. The screen makes a card out of that ([end_screen.h](https://github.com/SMB-M87/Kinetra-Lab/blob/main/labs/dotio/include/dotio/presentation/end_screen.h)).
+
+The size of the window can change while the card is open, so `fit_end_screen()` fits it again in every frame: it chooses one row of buttons or two, and gives the SEED field its size as the [title control](https://github.com/SMB-M87/Kinetra/wiki/Engine-ui-end-screen#a-control-in-the-title-row) of Kinetra's end screen.
 
 What comes after a death can be set, with `AfterDeath`. When a person plays it is `wait`: the round stays over until someone starts the next. The default is `restart`: the next round begins in the same step, without a card. Experiments and programs that play Dotio use that, since nobody is there to press a button.
 
