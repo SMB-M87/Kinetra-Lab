@@ -451,16 +451,12 @@ void draw_selected_aisle(Runtime &runtime, const Simulation &simulation, int ori
 
 ReservationBands reservation_bands(const Simulation &simulation) {
     ReservationBands bands;
-    if (!plans_drive(simulation.motion_settings()))
-        return bands;
     const auto &planning = simulation.planning();
     const auto plans = planning.plans();
     const double now = simulation.shown_time(), fade_step = planning.times().horizon / fade_steps;
     for (int step = fade_steps - 1; step >= 0; --step) {
         const double begin = now + step * fade_step, end = begin + fade_step;
         for (std::size_t mover = 0; mover < plans.size(); ++mover) {
-            if (!plans[mover].moving)
-                continue;
             for (const auto &segment : plans[mover].claimed | std::views::reverse) {
                 const double from = std::max(begin, segment.start), to = std::min(end, segment.end);
                 if (segment.from != segment.to && from < to)
