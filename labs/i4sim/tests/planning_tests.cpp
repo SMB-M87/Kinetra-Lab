@@ -666,7 +666,8 @@ TEST_CASE("with path planning off a mover that yields in a corridor backs out ro
     CHECK(simulation.motion().collisions() == 0);
 }
 
-TEST_CASE("with path planning off 64 shifted head-on pairs in a corridor all part and reach their goals") {
+TEST_CASE("with path planning off 64 shifted head-on pairs in a corridor all part and reach their goals" *
+          doctest::test_suite("long")) {
     std::mt19937 rng(1808);
     const auto shift = [&rng] { return (float(rng() % 2001) / 1000 - 1) * 130; };
     int parted = 0;
@@ -1520,6 +1521,50 @@ TEST_CASE("two shuttles through one corridor go on turning on the wait-for graph
     CHECK(observed.planning.cycles().late == 0);
     CHECK(observed.planning.longest_standstill() <= 10);
     CHECK(simulation.motion().collisions() == 0);
+}
+
+TEST_CASE("with path planning off a shuttle comes back from its refuge round the corner, over 64 starts" *
+          doctest::test_suite("long")) {
+    std::mt19937 rng(1808);
+    std::size_t behind_a_corner = 0;
+    int turning = 0;
+    for (int start = 0; start < 64; ++start) {
+        CAPTURE(start);
+        auto blueprint = load_blueprint(test::showcase_blueprint("corridor-passing"));
+        for (auto &mover : blueprint.movers) {
+            mover.position.x += (float(rng() % 2001) / 1000 - 1) * 130;
+            rng();
+        }
+        Simulation simulation(blueprint);
+        simulation.set_workload(false);
+        simulation.configure_motion(test::with_planner_off());
+        REQUIRE(simulation.shuttle(0, {1900, 700}));
+        REQUIRE(simulation.shuttle(1, {300, 700}));
+        simulation.run();
+        Observed observed;
+        std::vector<std::size_t> turns(2);
+        for (int tick = 0; tick < 10000; ++tick) {
+            const auto before = simulation.fleet();
+            observed.tick(simulation);
+            for (const std::size_t i : {0U, 1U}) {
+                const auto &mover = simulation.fleet().movers[i];
+                turns[i] += mover.destination == before.movers[i].destination ? 0U : 1U;
+                if (before.yields_to_cycle(i) && !simulation.fleet().yields_to_cycle(i) && mover.moving() &&
+                    !simulation.floor_plan().grid().clear(mover.body.position, mover.destination,
+                                                          mover.body.half_extents,
+                                                          kinetra::RouteTies::travel)) {
+                    ++behind_a_corner;
+                    CHECK(mover.route.route().size() > 1);
+                }
+            }
+        }
+        const bool passes = turns[0] >= 2 && turns[1] >= 2 && observed.planning.longest_standstill() <= 10 &&
+                            simulation.motion().collisions() == 0;
+        CHECK(passes);
+        turning += passes ? 1 : 0;
+    }
+    CHECK(behind_a_corner > 64);
+    CHECK(turning == 64);
 }
 
 TEST_CASE("a remedy that finds nothing is tried again every 0.15 s, whatever the steps per second") {

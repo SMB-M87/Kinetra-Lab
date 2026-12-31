@@ -79,7 +79,10 @@ void Goals::redirect(std::size_t mover, std::vector<Vec2> route) {
 }
 std::vector<Vec2> Goals::onward_route(std::size_t mover) const {
     const auto &m = fleet.movers[mover];
-    auto route = plan_route(floor, fleet, motion, mover, m.destination);
+    auto steering = motion;
+    if (!floor.grid().clear(m.body.position, m.destination, m.body.half_extents, route_ties(motion.settings)))
+        steering.settings.path_planning = true;
+    auto route = plan_route(floor, fleet, steering, mover, m.destination);
     if (route.empty())
         route.assign(m.route.route().begin(), m.route.route().end());
     return route;
