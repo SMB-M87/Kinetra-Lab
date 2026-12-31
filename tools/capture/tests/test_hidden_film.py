@@ -16,11 +16,13 @@ sys.path.insert(0, str(HIDDEN.parent))
 from hidden import captions, timeline  # noqa: E402
 
 NUMBER_WORDS = {"twenty-nine": timeline.ROBOTS, "thirty-three": len(timeline.FALLS)}
-DRAWN_WITHOUT_A_TAKE = {"grid", "wall-close", "wall", "end-card", "black"}
+DRAWN_WITHOUT_A_TAKE = {"grid", "end-card", "black"}
 LONGEST_REST = 6.5
-ONE_MOVING_PICTURE = (("your-turn", "first-guess", "second-guess", "wrong-guess"), ("floor", "closed"))
+ONE_MOVING_PICTURE = (("your-turn", "first-guess", "second-guess", "wrong-guess"), ("chase", "aim"),
+                      ("floor", "closed"))
 SILENCE_BEFORE = {"not-on-the-list": 0.6, "not-at-you": 0.6, "where-you-will-be": 0.6, "sorry": 0.6, "i-wont": 0.6,
-                  "first-two": 0.6, "what-i-cut": 0.6}
+                  "what-i-cut": 0.6}
+CREDIT_READ_FOR = 1.5
 
 
 def scene_names(source: str) -> set[str]:
@@ -97,10 +99,7 @@ class HiddenFilm(unittest.TestCase):
                 self.assertLessEqual(picture, timeline.SHOTS[name].last_picture())
 
     def test_every_scene_the_film_films_exists_in_the_capture_tool(self) -> None:
-        wanted = {take.scene for name, take in timeline.TAKES.items() if name != timeline.FIRST_CUT}
-        self.assertEqual(wanted - filmed_scenes(), set())
-        shoot = (HIDDEN.parent / "shoot.sh").read_text(encoding="utf-8")
-        self.assertRegex(shoot, rf"(?m)^take {timeline.FIRST_CUT} ")
+        self.assertEqual({take.scene for take in timeline.TAKES.values()} - filmed_scenes(), set())
 
     def test_the_numbers_that_are_said_are_the_numbers_that_are_shown(self) -> None:
         said = " ".join(line.text.lower() for line in timeline.LINES)
@@ -112,10 +111,20 @@ class HiddenFilm(unittest.TestCase):
         floor = (CAPTURE / "tests/film_takes_tests.cpp").read_text(encoding="utf-8")
         self.assertIn(f"CHECK(movers.size() == {timeline.ROBOTS});", floor)
 
-    def test_the_wall_shows_434_different_pictures(self) -> None:
-        self.assertEqual(len(timeline.WALL), 434)
-        self.assertEqual(len({blob for _, blob in timeline.WALL}), 434)
-        self.assertTrue(all(re.fullmatch(r"[0-9a-f]{40}", blob) for _, blob in timeline.WALL))
+    def test_every_cut_of_an_act_falls_on_its_beat(self) -> None:
+        inside_one_picture = {name for names in ONE_MOVING_PICTURE for name in names[1:]} - {"aim"}
+        for act in timeline.ACTS:
+            first = timeline.START[act.shots()[0].name]
+            for shot in act.shots():
+                if shot.name in inside_one_picture:
+                    continue
+                with self.subTest(act=act.name, shot=shot.name):
+                    self.assertEqual((timeline.START[shot.name] - first) % act.beat, 0)
+            self.assertEqual(sum(shot.frames for shot in act.shots()) % act.beat, 0)
+
+    def test_the_credit_can_be_read(self) -> None:
+        shown = timeline.SHOTS["end-card"].frames - timeline.CREDIT_SHOWN
+        self.assertGreaterEqual(shown / timeline.RATE, CREDIT_READ_FOR)
 
     def test_the_captions_say_every_line_in_order(self) -> None:
         text = captions.captions()

@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from PIL import Image, ImageDraw, ImageEnhance
+from PIL import Image, ImageDraw
 
 from . import timeline
 from .footage import picture_of, places
 from .motion import eased
 from .opening import signature, title_ground, title_words
-from .paint import (BLACK_FACE, INK, MIDDLE, RED, WHITE, YELLOW, blank, card, cover, font, grade, hidden, pointer,
-                    rejected, shout, viewfinder, white_flash, write, zoom)
+from .paint import (BLACK_FACE, BOLD_FACE, INK, RED, YELLOW, blank, font, grade, hidden, pointer, rejected, shout,
+                    viewfinder, write, zoom)
 from .timeline import HEIGHT, LINES, RATE, SHOTS, START, WIDTH, Shot
 
 NEUTRAL = (1, 1, 1)
@@ -67,21 +67,16 @@ def board(shot: Shot, age: int) -> Image.Image:
     return image
 
 
-def chase(shot: Shot, age: int) -> Image.Image:
+def dotio(shot: Shot, age: int) -> Image.Image:
     image = as_seen(picture_of(shot, age))
     x, y = places("chase")[shot.begin + age]
-    shout(image, "YOU", age, (x, y + 78), 60)
-    return image
-
-
-def aim(shot: Shot, age: int) -> Image.Image:
-    image = as_seen(picture_of(shot, age))
-    x, y = places("chase")[shot.begin + age]
-    write(image, "YOU", (x, y + 112), font(BLACK_FACE, 60))
-    hidden(image, "THE AIM", age)
-    spoken = age - SPOKEN_AT["where-you-will-be"]
-    if spoken >= 0:
-        shout(image, "WHERE YOU'LL BE", spoken, (x - 72, y - 236), 68, YELLOW, "rm", pop=0.06)
+    seen = START[shot.name] + age - START["chase"]
+    shout(image, "YOU", seen, (x, y + 88), 60)
+    if shot.name == "aim":
+        hidden(image, "THE AIM", age)
+        spoken = age - SPOKEN_AT["where-you-will-be"]
+        if spoken >= 0:
+            shout(image, "WHERE YOU'LL BE", spoken, (x + 345, y + 4), 64, YELLOW, "lm", pop=0.06)
     return image
 
 
@@ -106,35 +101,12 @@ def closed(shot: Shot, age: int) -> Image.Image:
     return image
 
 
-def camp(picture: int) -> Image.Image:
-    shot = SHOTS["night"]
-    age = picture - shot.begin
-    image = as_seen(picture_of(shot, age)).point(BRIGHTER)
-    pointer(image, places("night")[picture])
-    return zoom(image, 1.0 + 0.05 * age / shot.frames, (0.5, 0.46))
-
-
 def night(shot: Shot, age: int) -> Image.Image:
-    image = camp(shot.begin + age)
+    image = as_seen(picture_of(shot, age)).point(BRIGHTER)
+    pointer(image, places("night")[shot.begin + age])
+    image = zoom(image, 1.0 + 0.05 * age / shot.frames, (0.5, 0.46))
     shout(image, "EVO", age, (96, HEIGHT - 150), 170, anchor="lm")
     return image
-
-
-def stop(_: Shot, age: int) -> Image.Image:
-    last = SHOTS["night"].last_picture()
-    image = zoom(camp(last), 1 + 0.035 * min(1, age / 6) + 0.0004 * age)
-    image = ImageEnhance.Brightness(ImageEnhance.Color(image).enhance(max(0.0, 1 - age / 5))).enhance(0.72)
-    draw, (x, y) = ImageDraw.Draw(image), MIDDLE
-    for left in (x - 74, x + 20):
-        draw.rectangle((left, y - 90, left + 54, y + 90), fill=WHITE)
-    return white_flash(image, 0.7) if age == 0 else image
-
-
-def earlier_version(shot: Shot, age: int) -> Image.Image:
-    by, centre = {"version-1": (1.0, (0.5, 0.5)), "version-2": (1.6, (0.5, 0.42))}[shot.name]
-    image = zoom(cover(picture_of(shot, age), (WIDTH, HEIGHT)), by, centre)
-    card(image, f"VERSION {shot.name[-1]}", age)
-    return white_flash(image, 0.4) if age == 0 else image
 
 
 def whole_jump(shot: Shot, age: int) -> Image.Image:
@@ -149,6 +121,8 @@ def end_card(shot: Shot, age: int) -> Image.Image:
     image = title_ground(1.02 + 0.05 * age / shot.frames)
     title_words(image, 1, YELLOW)
     signature(image, 1, "KINETRA LAB v0.3.0")
+    write(image, "Made by Kinetra and a Karen", (WIDTH / 2, HEIGHT - 52), font(BOLD_FACE, 32),
+          seen=min(1, max(0, age - timeline.CREDIT_SHOWN) / 8))
     return image
 
 
@@ -165,7 +139,6 @@ def black(_: Shot, __: int) -> Image.Image:
     return blank()
 
 
-DRAWN = {"your-turn": board, "first-guess": board, "second-guess": board, "wrong-guess": board, "chase": chase,
-         "aim": aim, "floor": floor, "closed": closed, "night": night, "stop": stop, "version-1": earlier_version,
-         "version-2": earlier_version, "whole-jump": whole_jump, "cards": as_filmed,
+DRAWN = {"your-turn": board, "first-guess": board, "second-guess": board, "wrong-guess": board, "chase": dotio,
+         "aim": dotio, "floor": floor, "closed": closed, "night": night, "whole-jump": whole_jump, "cards": as_filmed,
          **{lab: as_filmed for lab in timeline.LABS}, "end-card": end_card, "take-6": sixth_take, "black": black}

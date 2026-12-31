@@ -34,7 +34,7 @@ prepare_tree() {
 
 build_cameras() {
     [[ -d $tree/build-graphics ]] || (cd "$tree" && cmake --preset graphics)
-    cmake --build "$tree/build-graphics" --target kinetra_capture kinetra_evo --parallel 4
+    cmake --build "$tree/build-graphics" --target kinetra_capture --parallel 4
 }
 
 step() {
@@ -58,8 +58,7 @@ join() {
 prepare_tree
 build_cameras
 "$python" -m pip install --quiet --disable-pip-version-check Pillow==11.3.0
-step filming "$tree/build-graphics/kinetra_capture" "$tree/build-graphics/kinetra_evo"
-step gallery "$(git -C "$repository" remote get-url origin)"
+step filming "$tree/build-graphics/kinetra_capture"
 step voice "$models"
 step score
 rm -rf "$work/pictures"

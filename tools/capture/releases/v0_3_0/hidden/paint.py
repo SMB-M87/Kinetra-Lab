@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import math
-import random
 from functools import lru_cache
 
 import numpy as np
@@ -47,18 +45,11 @@ def rejected_tile(image: Image.Image, size: tuple[int, int]) -> Image.Image:
     return ImageEnhance.Contrast(small).enhance(1.12)
 
 
-def zoom(image: Image.Image, by: float, centre=(0.5, 0.5), moved=(0.0, 0.0)) -> Image.Image:
+def zoom(image: Image.Image, by: float, centre=(0.5, 0.5)) -> Image.Image:
     width, height = WIDTH / by, HEIGHT / by
-    left = min(max(centre[0] * WIDTH - width / 2 + moved[0], 0), WIDTH - width)
-    top = min(max(centre[1] * HEIGHT - height / 2 + moved[1], 0), HEIGHT - height)
+    left = min(max(centre[0] * WIDTH - width / 2, 0), WIDTH - width)
+    top = min(max(centre[1] * HEIGHT - height / 2, 0), HEIGHT - height)
     return image.resize(SIZE, Image.BICUBIC, box=(left, top, left + width, top + height))
-
-
-def cover(image: Image.Image, size: tuple[int, int]) -> Image.Image:
-    by = max(size[0] / image.width, size[1] / image.height)
-    grown = image.resize((max(size[0], round(image.width * by)), max(size[1], round(image.height * by))), Image.LANCZOS)
-    left, top = (grown.width - size[0]) // 2, (grown.height - size[1]) // 2
-    return grown.crop((left, top, left + size[0], top + size[1]))
 
 
 def white_flash(image: Image.Image, share: float) -> Image.Image:
@@ -107,14 +98,6 @@ def hidden(image: Image.Image, words: str, age: int) -> None:
     write(image, words, (62, 130), font(BLACK_FACE, 56), YELLOW, "lm", seen)
 
 
-def card(image: Image.Image, words: str, age: int) -> None:
-    draw, face = ImageDraw.Draw(image), font(BLACK_FACE, 96)
-    wide, high, edge = draw.textlength(words, font=face) + 80, 150, 64
-    left = edge - (1 - min(1, (age + 1) / 4)) ** 2 * 40
-    draw.rectangle((left, HEIGHT - edge - high, left + wide, HEIGHT - edge), fill=YELLOW)
-    draw.text((left + 40, HEIGHT - edge - high / 2), words, font=face, fill=INK, anchor="lm")
-
-
 def pointer(image: Image.Image, tip: tuple[float, float]) -> None:
     shape = ((0, 0), (0, 74), (17, 58), (29, 86), (43, 80), (31, 53), (54, 53))
     points = [(tip[0] + 0.62 * x, tip[1] + 0.62 * y) for x, y in shape]
@@ -132,22 +115,3 @@ def viewfinder(image: Image.Image, label: str, frame: int) -> None:
     if frame % 20 < 13:
         draw.ellipse((92, 92, 116, 116), fill=RED)
     write(image, label, (134, 104), font(BOLD_FACE, 34), anchor="lm", track=3)
-
-
-def shaken(age: int, strength: float, seed: int) -> tuple[float, float]:
-    if age < 0 or age > 9:
-        return 0.0, 0.0
-    chance = random.Random(seed * 7)
-    reach = strength * math.exp(-age / 2.6)
-    return chance.uniform(-1, 1) * reach, chance.uniform(-1, 1) * reach
-
-
-def torn(image: Image.Image, seed: int, bands: int, reach: int, colours: int) -> Image.Image:
-    rows, chance = np.asarray(image).copy(), random.Random(seed)
-    for _ in range(bands):
-        top = chance.randrange(HEIGHT - 60)
-        height = chance.randrange(8, 60)
-        rows[top:top + height] = np.roll(rows[top:top + height], chance.randrange(-reach, reach), 1)
-    rows[..., 0] = np.roll(rows[..., 0], colours, 1)
-    rows[..., 2] = np.roll(rows[..., 2], -colours, 1)
-    return Image.fromarray(rows)

@@ -214,7 +214,7 @@ new file mode 100644
 index 0000000..a46eff5
 --- /dev/null
 +++ b/tools/capture/src/scenes/film_skater.cpp
-@@ -0,0 +1,221 @@
+@@ -0,0 +1,210 @@
 +#include "capture/scenes/film_skater.h"
 +
 +#include "capture/stage.h"
@@ -232,7 +232,6 @@ index 0000000..a46eff5
 +
 +#include <algorithm>
 +#include <array>
-+#include <cmath>
 +#include <cstddef>
 +#include <iterator>
 +#include <stdexcept>
@@ -270,7 +269,6 @@ index 0000000..a46eff5
 +
 +constexpr Eye beside_the_ledge{{-7.4f, -12.6f, 1.7f}, {-5.0f, -14.3f, 0.95f}, 0.85f, 0.55f};
 +constexpr Eye below_the_ledge{{-7.4f, -12.6f, 1.7f}, {-5.0f, -14.3f, 0.7f}, 1.0f, 0.5f};
-+constexpr Eye below_the_stairs{{-3.2f, -21.6f, 0.9f}, {-5.7f, -19.2f, 0.7f}, 0.75f, 0.3f};
 +constexpr Eye at_the_heap{{-10.6f, -17.2f, 1.6f}, {-7.6f, -14.6f, 0.7f}, 0.85f, 0.3f};
 +
 +constexpr std::array falls{
@@ -307,10 +305,8 @@ index 0000000..a46eff5
 +States cut(const States &all, const std::vector<Stretch> &stretches) {
 +    States shown;
 +    for (const auto &stretch : stretches) {
-+        const double way = stretch.to >= stretch.from ? 1 : -1;
-+        const double length = std::abs(stretch.to - stretch.from);
-+        for (double at = 0; at < length; at += stretch.speed / ticks_per_second) {
-+            const auto tick = static_cast<std::size_t>((stretch.from + way * at) * ticks_per_second);
++        for (double at = 0; at < stretch.to - stretch.from; at += stretch.speed / ticks_per_second) {
++            const auto tick = static_cast<std::size_t>((stretch.from + at) * ticks_per_second);
 +            shown.push_back(all.at(std::min(tick, all.size() - 1)));
 +        }
 +    }
@@ -401,9 +397,6 @@ index 0000000..a46eff5
 +}
 +
 +constexpr std::array clean_jump{Stretch{1.9, 2.75, 1}, Stretch{2.75, 4.05, 0.5}, Stretch{4.05, 4.5, 1}};
-+constexpr std::array rewound{Stretch{4.5, 1.9, 3.25}};
-+constexpr std::array down_the_stairs{Stretch{0.4, 2.1, 1}};
-+constexpr std::array third_try{Stretch{2.4, 4.0, 1}};
 +constexpr std::array fourth_try{Stretch{2.45, 4.45, 1}};
 +constexpr std::array sixth_try{Stretch{2.2, 5.05, 1}};
 +
@@ -423,12 +416,8 @@ index 0000000..a46eff5
 +
 +std::vector<Scene> skater_takes() {
 +    std::vector<Scene> scenes{
-+        film_scene("film-take-one-clip", one_try<14, below_the_stairs, down_the_stairs>),
-+        film_scene("film-take-two-clip", one_try<15, below_the_stairs, down_the_stairs>),
-+        film_scene("film-take-three-clip", one_try<18, beside_the_ledge, third_try>),
 +        film_scene("film-take-four-clip", one_try<20, beside_the_ledge, fourth_try>),
 +        film_scene("film-take-five-clip", one_try<21, beside_the_ledge, clean_jump>),
-+        film_scene("film-rewind-clip", one_try<21, beside_the_ledge, rewound>),
 +        film_scene("film-six-at-once-clip", six_at_once),
 +        film_scene("film-whole-jump-clip", whole_jump),
 +        film_scene("film-take-six-clip", one_try<59, below_the_ledge, sixth_try>)};

@@ -7,9 +7,8 @@ import sys
 from pathlib import Path
 
 from .footage import WORK, folder
-from .timeline import FIRST_CUT, SHOTS, TAKES
+from .timeline import TAKES
 
-SHOOT = Path(__file__).resolve().parents[1] / "shoot.sh"
 RAW = WORK / "raw"
 
 
@@ -40,26 +39,10 @@ def film(capture: Path, takes: list[str]) -> None:
         keep(take)
 
 
-def film_first_cut(evo: Path) -> None:
-    shot = next(shot for shot in SHOTS.values() if FIRST_CUT in shot.takes)
-    run([SHOOT, evo, FIRST_CUT], RAW / f"{FIRST_CUT}.log", KINETRA_FILM_WORK=str(RAW))
-    half_done = RAW / f"{FIRST_CUT}-pictures"
-    shutil.rmtree(half_done, ignore_errors=True)
-    half_done.mkdir()
-    chosen = f"select=between(n\\,{shot.begin}\\,{shot.last_picture()})"
-    run(["ffmpeg", "-y", "-loglevel", "error", "-i", RAW / f"{FIRST_CUT}.mp4", "-vf", chosen, "-fps_mode",
-         "passthrough", "-start_number", str(shot.begin + 1), half_done / "frame-%04d.png"], RAW / f"{FIRST_CUT}-pictures.log")
-    count_pictures(FIRST_CUT, len(list(half_done.glob("*.png"))), shot.frames)
-    half_done.rename(folder(FIRST_CUT))
-
-
-def main(capture: str, evo: str) -> None:
+def main(capture: str) -> None:
     RAW.mkdir(parents=True, exist_ok=True)
     (WORK / "takes").mkdir(exist_ok=True)
     missing = [take for take in TAKES if not folder(take).exists()]
-    if FIRST_CUT in missing:
-        missing.remove(FIRST_CUT)
-        film_first_cut(Path(evo))
     if missing:
         film(Path(capture), missing)
 
