@@ -20,6 +20,7 @@
 #include "i4sim/testing/recorder.h"
 #include "i4sim/testing/room_floor.h"
 #include "i4sim/testing/showcase.h"
+#include "i4sim/testing/two_cell_lane.h"
 #include "i4sim/testing/walled_floor.h"
 #include "kinetra_lab/inspector_trace.h"
 #include "kinetra_lab/testing/test_support.h"
@@ -562,7 +563,7 @@ TEST_CASE("a coasting approach prevents an unsafe exit reservation") {
 
 TEST_CASE("the corridor fixture stalls head-on without corridor traffic") {
     Simulation reference(corridor_fixture());
-    start_corridor(reference, false, {1900, 700}, {300, 700}, i4sim::test::with_planner_off());
+    start_corridor(reference, false, {1900, 700}, {300, 700}, i4sim::test::with_original());
     for (int t = 0; t < 5000; ++t)
         reference.tick();
     CHECK_MESSAGE((reference.fleet().movers[0].moving() && reference.fleet().movers[1].moving()),
@@ -600,10 +601,13 @@ TEST_CASE("right of way unlocks the corridor fixture's head-on standstill") {
 TEST_CASE("the time a stall was detected stays when STEP changes, also after a restore") {
     for (const unsigned rate : {100u, 400u}) {
         CAPTURE(rate);
-        Simulation standstill(corridor_fixture());
-        start_corridor(standstill, false, {1900, 700}, {300, 700}, i4sim::test::with_planner_off());
-        for (int tick = 0; tick < 1500; ++tick)
+        auto standstill = i4sim::test::swapping_in_a_two_cell_lane(i4sim::test::with_planner_off());
+        std::size_t in_a_cycle = 0;
+        for (int tick = 0; tick < 1500; ++tick) {
             standstill.tick();
+            in_a_cycle += standstill.wait_graph().cycles().size();
+        }
+        REQUIRE(in_a_cycle > 1000);
         const auto stall = standstill.stalls().details(0);
         REQUIRE(stall);
         const auto detected = "AT " + kinetra::inspector_number(double(stall->detected_at) / 200) + " S";

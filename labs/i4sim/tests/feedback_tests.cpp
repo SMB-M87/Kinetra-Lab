@@ -113,7 +113,7 @@ TEST_CASE("a mover that fails and is repaired pulses once each, also while the r
 }
 
 TEST_CASE("a stalled mover that fails pulses as blocked, not as freed") {
-    auto simulation = head_on(test::with_planner_off());
+    auto simulation = head_on(test::with_original());
     for (int tick = 0; tick < 1500; ++tick)
         simulation.tick();
     REQUIRE(simulation.stalls().details(0));

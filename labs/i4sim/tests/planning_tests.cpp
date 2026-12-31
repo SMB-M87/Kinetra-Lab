@@ -14,6 +14,7 @@
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/named_motion.h"
 #include "i4sim/testing/showcase.h"
+#include "i4sim/testing/two_cell_lane.h"
 
 #include <doctest/doctest.h>
 #include <kinetra/simulation/box_route.h>
@@ -467,7 +468,7 @@ TEST_CASE("a cycle open for exactly the limit is not late, one tick more is, at 
 TEST_CASE("the causes add up to the waiting wherever the measurement starts, inside a waiting window too") {
     for (const int offset : {0, 1, 7, 10, 19}) {
         CAPTURE(offset);
-        auto simulation = corridor(test::with_planner_off());
+        auto simulation = test::swapping_in_a_two_cell_lane(test::with_planner_off());
         Observed observed;
         drive_until_head_on(simulation, observed);
         while (simulation.ticks() % 20 != 0 || observed.flow.waiting_by_displacement() < 0.35) {
@@ -478,8 +479,12 @@ TEST_CASE("the causes add up to the waiting wherever the measurement starts, ins
             observed.tick(simulation);
         const double before = observed.flow.waiting_by_displacement();
         observed.planning.start(simulation, observed.flow.windows());
-        for (int tick = 0; tick < 400; ++tick)
+        std::size_t in_a_cycle = 0;
+        for (int tick = 0; tick < 400; ++tick) {
             observed.tick(simulation);
+            in_a_cycle += simulation.wait_graph().cycles().size();
+        }
+        REQUIRE(in_a_cycle == 400);
         double causes = 0;
         for (std::size_t cause = 0; cause < wait_cause_count; ++cause)
             causes += observed.planning.waiting_seconds(WaitCause(cause));
@@ -489,7 +494,7 @@ TEST_CASE("the causes add up to the waiting wherever the measurement starts, ins
 }
 
 TEST_CASE("a measurement counts from its start: no standstill is longer than the time measured") {
-    auto simulation = corridor(test::with_planner_off());
+    auto simulation = test::swapping_in_a_two_cell_lane(test::with_planner_off());
     Observed observed;
     drive_until_head_on(simulation, observed);
     while (simulation.ticks() % 20 != 0 || observed.planning.cycles().longest_seconds < 3) {
@@ -501,8 +506,12 @@ TEST_CASE("a measurement counts from its start: no standstill is longer than the
     CHECK(observed.planning.longest_standstill() == 0);
     CHECK(observed.planning.cycles().found == 0);
     CHECK(observed.planning.empty_travel() == 0);
-    for (int tick = 0; tick < 200; ++tick)
+    std::size_t in_a_cycle = 0;
+    for (int tick = 0; tick < 200; ++tick) {
         observed.tick(simulation);
+        in_a_cycle += simulation.wait_graph().cycles().size();
+    }
+    REQUIRE(in_a_cycle == 200);
     CHECK(observed.planning.cycles().found == 1);
     CHECK(observed.planning.cycles().longest_seconds <= 1);
     CHECK(observed.planning.longest_standstill() >= 0.9);
@@ -511,7 +520,7 @@ TEST_CASE("a measurement counts from its start: no standstill is longer than the
 
 TEST_CASE(
     "a copied and a restored simulation give the same wait-for graph, and count their timers from zero") {
-    auto simulation = corridor(test::with_planner_off());
+    auto simulation = test::swapping_in_a_two_cell_lane(test::with_planner_off());
     Observed observed;
     drive_until_head_on(simulation, observed);
     while (simulation.fleet().timers.replans < 3) {
@@ -525,16 +534,18 @@ TEST_CASE(
     CHECK(restored.fingerprint() == simulation.fingerprint());
     CHECK(restored.fleet().timers.replans == 0);
     CHECK(holders_of_all(copied) == holders_of_all(simulation));
-    std::size_t waits = 0;
+    std::size_t waits = 0, in_a_cycle = 0;
     for (int tick = 0; tick < 200; ++tick) {
         simulation.tick();
         restored.tick();
         copied.tick();
         waits += simulation.wait_graph().waits().size();
+        in_a_cycle += simulation.wait_graph().cycles().size();
         REQUIRE(holders_of_all(restored) == holders_of_all(simulation));
         REQUIRE(holders_of_all(copied) == holders_of_all(simulation));
     }
     CHECK(waits > 0);
+    REQUIRE(in_a_cycle == 200);
 }
 
 TEST_CASE("planning metrics refuse every limit that is not positive and finite") {
