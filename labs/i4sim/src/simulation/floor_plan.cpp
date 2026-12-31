@@ -24,7 +24,7 @@ bool wide_enough_for_areas(const Blueprint &blueprint) {
 FloorPlan::FloorPlan(const Blueprint &blueprint)
     : grid_(blueprint.dimension, blueprint.cell_size), closed_grid_(blueprint.dimension, blueprint.cell_size),
       areas_told_apart_(wide_enough_for_areas(blueprint)),
-      zone_index_(std::max(blueprint.cell_size.x, blueprint.cell_size.y)),
+      zone_index_(std::max(blueprint.cell_size.x, blueprint.cell_size.y), kinetra::OversizedQuery::scanned),
       border_index_(std::max(blueprint.cell_size.x, blueprint.cell_size.y), kinetra::OversizedQuery::scanned),
       cell_size_(blueprint.cell_size), dimension_(blueprint.dimension),
       mover_max_extent_(blueprint.mover_max_extent), length_scale_(blueprint.length_scale) {
