@@ -251,8 +251,7 @@ void Planning::add_ways_out(FloorRoadmap &floor, Vec2 place) const {
 void Planning::build(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion) {
     grid_ = floor.grid();
     const int cells = grid_->width() * grid_->height();
-    const float room = reservation_.clearance + braking_distance(motion.speed, motion.acceleration_limit) +
-                       motion.scaled(same_point_mm);
+    const float room = reservation_.clearance + braking_ + motion.scaled(same_point_mm);
     std::vector<Vec2> bodies;
     for (const auto &mover : fleet.movers)
         if (std::ranges::find(bodies, mover.body.half_extents) == bodies.end())
@@ -564,8 +563,7 @@ bool Planning::plan(const Fleet &fleet, const PerTickSettings &motion, std::size
     stand(fleet, index, now);
     plan.tried = now;
     const auto others = obstacles(fleet, index, now);
-    const float margin = braking_distance(motion.speed, motion.acceleration_limit);
-    const PlanningShape wide{plan.shape.shape, margin}, tight{plan.shape.shape, 0};
+    const PlanningShape wide{plan.shape.shape, braking_}, tight{plan.shape.shape, 0};
     plan.awaited.reset();
     plan.free_at = forever;
     const auto tight_at_start = [&](const ReservationTable &table) {
@@ -590,7 +588,7 @@ bool Planning::plan(const Fleet &fleet, const PerTickSettings &motion, std::size
     }
     const auto drive = [&](const ReservationTable &table, bool tight_start, bool tight_goal) {
         const auto way = trip(plan.half_extents, plan.position, plan.destination);
-        node_margins_.assign(way.roadmap->node_count(), margin);
+        node_margins_.assign(way.roadmap->node_count(), braking_);
         if (tight_start)
             node_margins_[way.start] = 0;
         if (tight_goal)
@@ -651,7 +649,6 @@ void Planning::invalidate(const Fleet &fleet, std::size_t index, double now) {
 
 void Planning::watch(const Fleet &fleet, const PerTickSettings &motion, double now) {
     const double behind = motion.settings.speed * times_.interval;
-    const double braking = braking_distance(motion.speed, motion.acceleration_limit);
     for (std::size_t index = 0; index < plans_.size(); ++index) {
         const auto &mover = fleet.movers[index];
         auto &plan = plans_[index];
@@ -687,7 +684,7 @@ void Planning::watch(const Fleet &fleet, const PerTickSettings &motion, double n
         }
         const Vec2 goal = planned_goal(fleet, motion, index);
         const double off = distance(mover.body.position, planned_position(plan, now));
-        const bool stopped_elsewhere = !plan.planned && off > braking &&
+        const bool stopped_elsewhere = !plan.planned && off > braking_ &&
                                        length(mover.body.velocity) < motion.stop_speed &&
                                        now - plan.tried >= times_.interval;
         if (!plan.moving || goal != plan.destination) {
@@ -720,6 +717,7 @@ void Planning::start(const FloorPlan &floor, const Fleet &fleet, const PerTickSe
     waits_parked_ = motion.settings.planning.demand_parking;
     reservation_.clearance = motion.scaled(clearance_mm);
     reservation_.geometry.touching_distance = motion.scaled(kinetra::GeometrySettings{}.touching_distance);
+    braking_ = std::min(braking_distance(motion.speed, motion.acceleration_limit), length(floor.dimension()));
     build(floor, fleet, motion);
     times_ = planning_times(floor.cell_size(), motion.settings.speed);
     plans_.assign(fleet.movers.size(), {});
