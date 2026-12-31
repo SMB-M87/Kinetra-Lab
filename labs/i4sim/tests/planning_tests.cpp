@@ -470,8 +470,10 @@ TEST_CASE("the causes add up to the waiting wherever the measurement starts, ins
         auto simulation = corridor(test::with_planner_off());
         Observed observed;
         drive_until_head_on(simulation, observed);
-        while (simulation.ticks() % 20 != 0 || observed.flow.waiting_by_displacement() < 0.35)
+        while (simulation.ticks() % 20 != 0 || observed.flow.waiting_by_displacement() < 0.35) {
+            REQUIRE(simulation.ticks() < 6000);
             observed.tick(simulation);
+        }
         for (int tick = 0; tick < offset; ++tick)
             observed.tick(simulation);
         const double before = observed.flow.waiting_by_displacement();
@@ -490,8 +492,10 @@ TEST_CASE("a measurement counts from its start: no standstill is longer than the
     auto simulation = corridor(test::with_planner_off());
     Observed observed;
     drive_until_head_on(simulation, observed);
-    while (simulation.ticks() % 20 != 0 || observed.planning.cycles().longest_seconds < 3)
+    while (simulation.ticks() % 20 != 0 || observed.planning.cycles().longest_seconds < 3) {
+        REQUIRE(simulation.ticks() < 6000);
         observed.tick(simulation);
+    }
     REQUIRE(observed.planning.longest_standstill() > 2);
     observed.planning.start(simulation, observed.flow.windows());
     CHECK(observed.planning.longest_standstill() == 0);
@@ -510,8 +514,10 @@ TEST_CASE(
     auto simulation = corridor(test::with_planner_off());
     Observed observed;
     drive_until_head_on(simulation, observed);
-    while (simulation.fleet().timers.replans < 3)
+    while (simulation.fleet().timers.replans < 3) {
+        REQUIRE(simulation.ticks() < 6000);
         simulation.tick();
+    }
     std::stringstream stored;
     simulation.store(stored);
     auto restored = Simulation::restored(stored);
