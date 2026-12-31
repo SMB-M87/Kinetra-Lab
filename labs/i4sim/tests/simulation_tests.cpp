@@ -6221,7 +6221,7 @@ TEST_CASE("a mover reaches a goal far from the origin at every step, in the same
         CHECK(seconds == doctest::Approx(arrival.front()).epsilon(0.01));
 }
 
-TEST_CASE("Original closes the gap to its wanted speed in 0.005 seconds at every step") {
+TEST_CASE("Original closes the gap to its wanted speed in 0.005 seconds at 200 and 1600 steps per second") {
     for (const unsigned rate : {200u, 1600u}) {
         CAPTURE(rate);
         auto b = fixture();
