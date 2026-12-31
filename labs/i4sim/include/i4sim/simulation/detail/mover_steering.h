@@ -24,6 +24,10 @@ struct OriginalSteering {};
 struct ExperimentalRvoSteering {};
 struct ReciprocalSteering {};
 kinetra::AvoidanceSettings reciprocal_avoidance(const PerTickSettings &motion);
+std::optional<Vec2> resting_place(const FloorPlan &floor, const PerTickSettings &motion,
+                                  const kinetra::Body &body, Vec2 target);
+Vec2 trip_end(const FloorPlan &floor, const PerTickSettings &motion, const kinetra::Body &body,
+              Vec2 destination);
 bool cooperates(const Fleet &fleet, const kinetra::Body &body, std::size_t id);
 
 using ProfileSteering =

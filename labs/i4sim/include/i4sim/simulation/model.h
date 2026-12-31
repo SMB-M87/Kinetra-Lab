@@ -5,6 +5,7 @@
 #include <kinetra/simulation/route_follower.h>
 #include <kinetra/simulation/steering.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -133,6 +134,11 @@ struct Mover {
     Coordination coordination;
     bool contacting{};
     bool moving() const { return lifecycle == MoverLifecycle::moving; }
+    float away_from(Vec2 place) const {
+        const float apart = kinetra::distance(body.position, place);
+        return lifecycle == MoverLifecycle::idle ? std::min(apart, kinetra::distance(destination, place))
+                                                 : apart;
+    }
 };
 enum class MoverStatus { held, corridor_retreat, passing_detour, unreachable, allocated, available };
 MoverStatus mover_status(const Mover &mover);

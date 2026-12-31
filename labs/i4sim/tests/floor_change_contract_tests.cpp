@@ -1,6 +1,9 @@
 #include "i4sim/blueprint/floor_edit.h"
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/control/blueprint_session.h"
+#include "i4sim/simulation/detail/goals.h"
+#include "i4sim/simulation/detail/mover_steering.h"
+#include "i4sim/simulation/detail/simulation_constants.h"
 #include "i4sim/simulation/floor_change.h"
 #include "i4sim/simulation/run_report.h"
 #include "i4sim/simulation/simulation.h"
@@ -12,6 +15,7 @@
 #include <kinetra/simulation/math.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -57,11 +61,29 @@ Blueprint open_hall(int columns, int rows) {
 MoverDefinition small_mover(std::string id, Vec2 center) {
     return {std::move(id), Model::apm4220, center - mover_spec(Model::apm4220).dimension / 2};
 }
-Simulation quiet_run(const Blueprint &floor) {
+Simulation quiet_run(const Blueprint &floor, const MotionSettings &motion = {}) {
     Simulation run(floor, 11);
+    run.configure_motion(motion);
     run.set_workload(false);
     run.run();
     return run;
+}
+std::vector<std::pair<std::string, MotionSettings>> guarantee_off_and_on() {
+    MotionSettings guaranteed;
+    guaranteed.profile = SteeringProfile::reciprocal;
+    guaranteed.geometry.guaranteed_avoidance = true;
+    auto planned = guaranteed;
+    planned.heatmap = false;
+    planned.parking_traffic = planned.make_way = planned.departure_check = true;
+    planned.numerics.route_ties_by_travel = true;
+    planned.planning = {.wait_for_graph = true,
+                        .detour_clearance = true,
+                        .assignment = WorkAssignment::together,
+                        .reservations = true,
+                        .demand_parking = true};
+    return {{"without the guarantee", {}},
+            {"with the guarantee", guaranteed},
+            {"the new default of default.json", planned}};
 }
 Blueprint wall_at(Blueprint floor, int column, int row) {
     const Vec2 corner{floor.cell_size.x * float(column), floor.cell_size.y * float(row)};
@@ -94,17 +116,449 @@ TEST_CASE("a wall on any cell of an aisle that is still to be closed is refused"
 }
 
 TEST_CASE("a mover on its way to a spot beside a new wall still ends its trip") {
+    for (const auto &[name, motion] : guarantee_off_and_on()) {
+        CAPTURE(name);
+        auto floor = open_hall(12, 6);
+        floor.movers = {small_mover("mover", {100, 100})};
+        auto run = quiet_run(floor, motion);
+        REQUIRE(run.move_to(0, {1590, 700}));
+        tick(run, 100);
+        REQUIRE(run.fleet().movers[0].moving());
+        auto changed = changed_floor(run, wall_at(floor, 8, 3));
+        CHECK(changed.fleet().movers[0].lifecycle != MoverLifecycle::unreachable);
+        tick(changed, 4000);
+        CHECK(changed.fleet().movers[0].lifecycle == MoverLifecycle::idle);
+        CHECK(changed.motion().border_contact_ticks() == 0);
+    }
+}
+
+TEST_CASE("a spot against a wall becomes the nearest one that the guarantee allows") {
+    const auto floor = [] {
+        auto hall = wall_at(open_hall(48, 6), 40, 3);
+        hall.movers = {small_mover("mover", {7700, 700})};
+        return hall;
+    }();
+    const auto stands_after = [&floor](const MotionSettings &motion, Vec2 spot) {
+        auto run = quiet_run(floor, motion);
+        REQUIRE(run.move_to(0, spot));
+        tick(run, 600);
+        const auto &mover = run.fleet().movers[0];
+        CHECK(mover.lifecycle == MoverLifecycle::idle);
+        CHECK(mover.body.position == mover.destination);
+        CHECK(run.motion().border_contact_ticks() == 0);
+        return mover.body.position;
+    };
+    const float half = mover_spec(Model::apm4220).dimension.x / 2, clearance = 2, rounding = 0.2f;
+    const Vec2 beside{8000 - half, 700}, corner{7700, 1200 - half};
+    for (const auto &[name, motion] : guarantee_off_and_on()) {
+        CAPTURE(name);
+        const Vec2 at_wall = stands_after(motion, beside), at_edge = stands_after(motion, corner);
+        CHECK(at_wall.y == beside.y);
+        CHECK(at_edge.x == corner.x);
+        const float gaps[]{beside.x - at_wall.x, corner.y - at_edge.y};
+        for (const float gap : gaps)
+            if (guaranteed_avoidance(motion)) {
+                CHECK(gap >= clearance);
+                CHECK(gap <= clearance + rounding);
+            } else {
+                CHECK(gap == 0);
+            }
+    }
+}
+
+TEST_CASE("a spot where the guarantee leaves the mover no room beside the walls is refused") {
     auto floor = open_hall(12, 6);
-    floor.movers = {small_mover("mover", {100, 100})};
-    auto run = quiet_run(floor);
-    REQUIRE(run.move_to(0, {1590, 700}));
-    tick(run, 100);
-    REQUIRE(run.fleet().movers[0].moving());
-    auto changed = changed_floor(run, wall_at(floor, 8, 3));
-    CHECK(changed.fleet().movers[0].lifecycle != MoverLifecycle::unreachable);
-    tick(changed, 4000);
-    CHECK(changed.fleet().movers[0].lifecycle == MoverLifecycle::idle);
-    CHECK(changed.motion().border_contact_ticks() == 0);
+    floor.cell_size = {115, 115};
+    floor.movers = {small_mover("mover", {172.5f, 172.5f})};
+    for (int row = 0; row < 5; ++row)
+        floor = wall_at(wall_at(std::move(floor), 5, row), 7, row);
+    for (const auto &[name, motion] : guarantee_off_and_on()) {
+        CAPTURE(name);
+        auto run = quiet_run(floor, motion);
+        const auto result = run.move_to(0, {747.5f, 172.5f});
+        if (guaranteed_avoidance(motion))
+            CHECK(result.rejection == GoalRejection::no_room);
+        else
+            CHECK(result);
+    }
+}
+
+TEST_CASE(
+    "an order is made and its mover is home again when its stop touches a wall and it parks 1 mm from one") {
+    auto floor = open_hall(12, 6);
+    const Vec2 stop = Vec2{1, 1} * floor.mover_max_extent;
+    floor = wall_at(wall_at(std::move(floor), 8, 3), 3, 0);
+    floor.movers = {{"mover", Model::apm4330, {444, 20}}};
+    floor.producers = {{"kuka", Model::kuka, {1500, 1100}, {1600 - stop.x, 700 - stop.y / 2}, false},
+                       {"staubli", Model::staubli, {1100, 1100}, {1022, 822}, false},
+                       {"viper", Model::viper, {700, 1100}, {622, 822}, false},
+                       {"manuel", Model::manuel, {300, 1100}, {222, 822}, false}};
+    for (const auto &[name, motion] : guarantee_off_and_on()) {
+        CAPTURE(name);
+        auto run = quiet_run(floor, motion);
+        run.add_product(ProductKind::trimmer);
+        tick(run, 9000);
+        CHECK(run.production().completed_products().size() == 1);
+        CHECK(run.fleet().movers[0].lifecycle == MoverLifecycle::idle);
+        CHECK(run.motion().border_contact_ticks() == 0);
+    }
+}
+
+namespace {
+std::vector<std::pair<std::string, MotionSettings>> guarantee_on() {
+    auto settings = guarantee_off_and_on();
+    settings.erase(settings.begin());
+    return settings;
+}
+Blueprint stop_and_parking_from_walls(float gap) {
+    auto floor = open_hall(12, 6);
+    const float extent = floor.mover_max_extent;
+    floor = wall_at(wall_at(std::move(floor), 8, 3), 3, 0);
+    floor.movers = {{"mover", Model::apm4330, {600 - mover_spec(Model::apm4330).dimension.x - gap, 20}}};
+    floor.producers = {{"kuka", Model::kuka, {1500, 1100}, {1600 - extent - gap, 700 - extent / 2}, false},
+                       {"staubli", Model::staubli, {1100, 1100}, {1022, 822}, false},
+                       {"viper", Model::viper, {700, 1100}, {622, 822}, false},
+                       {"manuel", Model::manuel, {300, 1100}, {222, 822}, false}};
+    return floor;
+}
+}
+
+TEST_CASE(
+    "a mover sent to any side of a wall or into any corner ends there with the gap, and stays when sent "
+    "again") {
+    auto floor = wall_at(open_hall(7, 5), 3, 2);
+    floor.movers = {small_mover("mover", {500, 300})};
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2, size = floor.dimension;
+    const Vec2 low{600, 400}, high{800, 600}, middle{700, 500};
+    const std::vector<Vec2> spots{{low.x - half.x, middle.y},
+                                  {high.x + half.x, middle.y},
+                                  {middle.x, low.y - half.y},
+                                  {middle.x, high.y + half.y},
+                                  half,
+                                  {size.x - half.x, half.y},
+                                  {half.x, size.y - half.y},
+                                  size - half};
+    for (const auto &[name, motion] : guarantee_on())
+        for (const Vec2 spot : spots) {
+            CAPTURE(name);
+            CAPTURE(spot.x);
+            CAPTURE(spot.y);
+            auto run = quiet_run(floor, motion);
+            REQUIRE(run.move_to(0, spot));
+            tick(run, 900);
+            const auto &mover = run.fleet().movers[0];
+            CHECK_FALSE(mover.moving());
+            const Vec2 stands = mover.body.position;
+            const bool corner = spot.x != middle.x && spot.y != middle.y;
+            const Vec2 off{std::abs(stands.x - spot.x), std::abs(stands.y - spot.y)};
+            for (const auto &[moved, against] :
+                 {std::pair{off.x, corner || spot.y == middle.y}, {off.y, corner || spot.x == middle.x}}) {
+                CHECK(moved >= (against ? 2.f : 0.f));
+                CHECK(moved <= (against ? 2.2f : 0.f));
+            }
+            REQUIRE(run.move_to(0, spot));
+            tick(run, 200);
+            CHECK_FALSE(mover.moving());
+            CHECK(kinetra::distance(mover.body.position, stands) < 0.05f);
+            CHECK(run.motion().border_contact_ticks() == 0);
+        }
+}
+
+TEST_CASE("a trip to a spot at any distance from a wall ends, also 80 m from the floor's origin") {
+    auto floor = open_hall(400, 3);
+    floor.movers = {small_mover("mover", {79700, 300})};
+    const float flush = floor.dimension.x - mover_spec(Model::apm4220).dimension.x / 2;
+    for (const auto &[name, motion] : guarantee_on())
+        for (const float gap : {0.f, 1.f, 1.95f, 2.f, 2.1f, 2.5f, 3.f, 4.f, 6.f}) {
+            CAPTURE(name);
+            CAPTURE(gap);
+            auto run = quiet_run(floor, motion);
+            REQUIRE(run.move_to(0, {flush - gap, 300}));
+            tick(run, 400);
+            CHECK_FALSE(run.fleet().movers[0].moving());
+            CHECK(flush - run.fleet().movers[0].body.position.x >= std::max(gap, 2.f));
+        }
+}
+
+TEST_CASE(
+    "a mover on its way to a spot against a wall ends its trip when the guarantee goes on or off meanwhile") {
+    auto floor = open_hall(12, 6);
+    floor.movers = {small_mover("mover", {1500, 700})};
+    const Vec2 spot{floor.dimension.x - mover_spec(Model::apm4220).dimension.x / 2, 700};
+    const auto settings = guarantee_off_and_on();
+    for (const auto &[name, motion] : guarantee_on())
+        for (const bool goes_on : {true, false}) {
+            CAPTURE(name);
+            CAPTURE(goes_on);
+            auto run = quiet_run(floor, goes_on ? settings.front().second : motion);
+            REQUIRE(run.move_to(0, spot));
+            tick(run, 100);
+            REQUIRE(run.fleet().movers[0].moving());
+            run.configure_motion(goes_on ? motion : settings.front().second);
+            tick(run, 1000);
+            CHECK_FALSE(run.fleet().movers[0].moving());
+            CHECK(run.motion().border_contact_ticks() == 0);
+        }
+}
+
+TEST_CASE("a mover sent back and forth between two walls keeps turning with the guarantee on") {
+    auto floor = open_hall(5, 3);
+    floor.movers = {small_mover("mover", {500, 300})};
+    const float half = mover_spec(Model::apm4220).dimension.x / 2;
+    for (const auto &[name, motion] : guarantee_on()) {
+        CAPTURE(name);
+        auto run = quiet_run(floor, motion);
+        REQUIRE(run.move_to(0, {half, 300}));
+        tick(run, 500);
+        REQUIRE(run.shuttle(0, {floor.dimension.x - half, 300}));
+        int turns = 0;
+        Vec2 heading = run.fleet().movers[0].destination;
+        for (int i = 0; i < 6000; ++i) {
+            run.tick();
+            turns += run.fleet().movers[0].destination != heading;
+            heading = run.fleet().movers[0].destination;
+        }
+        CHECK(turns >= 3);
+        CHECK(run.shuttle().contains(0));
+    }
+}
+
+TEST_CASE("a mover that parks 1 mm from a wall makes way each time another needs its place") {
+    auto floor = open_hall(7, 3);
+    floor.zones = {{"north", {0, 0}, {1400, 200}},
+                   {"southwest", {0, 400}, {600, 200}},
+                   {"southeast", {800, 400}, {600, 200}}};
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    floor.movers = {small_mover("through", {300, 300}), small_mover("parked", {700, 201 + half.y})};
+    for (auto [name, motion] : guarantee_off_and_on()) {
+        CAPTURE(name);
+        motion.profile = SteeringProfile::reciprocal;
+        motion.make_way = true;
+        auto run = quiet_run(floor, motion);
+        for (const Vec2 to : {Vec2{1100, 300}, Vec2{300, 300}}) {
+            CAPTURE(to.x);
+            REQUIRE(run.move_to(0, to));
+            tick(run, 2500);
+            CHECK(arrived(run, 0, to));
+            CHECK_FALSE(run.fleet().movers[1].moving());
+        }
+        CHECK(run.motion().collisions() == 0);
+    }
+}
+
+namespace {
+Blueprint passage_past_a_parked_mover(float gap) {
+    auto floor = open_hall(7, 3);
+    floor.zones = {{"north", {0, 0}, {1400, 200}},
+                   {"southwest", {0, 400}, {600, 200}},
+                   {"southeast", {800, 400}, {600, 200}}};
+    const float half = mover_spec(Model::apm4220).dimension.y / 2;
+    floor.movers = {small_mover("through", {300, 300}), small_mover("parked", {700, 200 + gap + half})};
+    return floor;
+}
+}
+
+TEST_CASE("a mover that parks 1 mm from a wall comes home from making way in as many trips as 5 mm from it") {
+    const auto trips = [](const MotionSettings &motion, float gap) {
+        auto run = quiet_run(passage_past_a_parked_mover(gap), motion);
+        const auto &parked = run.fleet().movers[1];
+        int started = 0;
+        for (const Vec2 to : {Vec2{1100, 300}, Vec2{300, 300}}) {
+            REQUIRE(run.move_to(0, to));
+            for (int i = 0; i < 2500; ++i) {
+                const bool drove = parked.moving();
+                run.tick();
+                started += parked.moving() && !drove;
+            }
+            CHECK(arrived(run, 0, to));
+            CHECK(parked.goal_source == GoalKind::automatic);
+        }
+        CHECK(run.fleet().timers.stranded == 0);
+        return started;
+    };
+    for (auto [name, motion] : guarantee_on())
+        for (const bool parking_traffic : {false, true}) {
+            CAPTURE(name);
+            CAPTURE(parking_traffic);
+            motion.make_way = true;
+            motion.parking_traffic = parking_traffic;
+            const int beside_the_wall = trips(motion, 1);
+            CHECK(beside_the_wall >= 4);
+            CHECK(beside_the_wall == trips(motion, 5));
+        }
+}
+
+TEST_CASE("a mover parked beside a wall still makes way when the guarantee goes off or the wall goes away") {
+    const auto floor = passage_past_a_parked_mover(1);
+    for (const auto &[name, settings] : guarantee_on())
+        for (const bool wall_goes : {false, true}) {
+            CAPTURE(name);
+            CAPTURE(wall_goes);
+            auto motion = settings;
+            motion.make_way = true;
+            auto run = quiet_run(floor, motion);
+            REQUIRE(run.move_to(0, {1100, 300}));
+            tick(run, 2500);
+            REQUIRE(arrived(run, 0, {1100, 300}));
+            REQUIRE(run.fleet().movers[1].body.position != run.fleet().movers[1].parking);
+            if (wall_goes) {
+                auto open = floor;
+                open.zones[0] = {"northwest", {0, 0}, {600, 200}};
+                open.zones.push_back({"northeast", {800, 0}, {600, 200}});
+                run = changed_floor(run, open);
+            } else {
+                motion.geometry.guaranteed_avoidance = motion.planning.reservations = false;
+                run.configure_motion(motion);
+            }
+            REQUIRE(run.move_to(0, {300, 300}));
+            tick(run, 2500);
+            CHECK(arrived(run, 0, {300, 300}));
+            CHECK(run.motion().collisions() == 0);
+        }
+}
+
+TEST_CASE("a mover sent by hand to its own parking place 1 mm from a wall parks there and makes way") {
+    const auto floor = passage_past_a_parked_mover(1);
+    for (const auto &[name, settings] : guarantee_on())
+        for (const float up : {0.f, 30.f}) {
+            CAPTURE(name);
+            CAPTURE(up);
+            auto motion = settings;
+            motion.make_way = true;
+            auto run = quiet_run(floor, motion);
+            REQUIRE(run.move_to(1, run.fleet().movers[1].parking - Vec2{0, up}));
+            tick(run, 200);
+            REQUIRE(run.fleet().movers[1].lifecycle == MoverLifecycle::idle);
+            CHECK(run.fleet().movers[1].destination == run.fleet().movers[1].parking);
+            REQUIRE(run.move_to(0, {1100, 300}));
+            tick(run, 2500);
+            CHECK(arrived(run, 0, {1100, 300}));
+        }
+}
+
+TEST_CASE(
+    "a mover sent back by hand to where it rested in the corner of its parking place parks there again") {
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    for (const int columns : {7, 400})
+        for (const bool right : {false, true})
+            for (const bool bottom : {false, true})
+                for (const float gap : {0.f, 1.f, 1.9f}) {
+                    CAPTURE(columns);
+                    CAPTURE(right);
+                    CAPTURE(bottom);
+                    CAPTURE(gap);
+                    auto floor = open_hall(columns, 5);
+                    const Vec2 near = half + Vec2{gap, gap}, far = floor.dimension - near;
+                    const Vec2 place{right ? far.x : near.x, bottom ? far.y : near.y};
+                    const Vec2 inward{right ? -1.f : 1.f, bottom ? -1.f : 1.f};
+                    floor.movers = {small_mover("mover", place)};
+                    auto run = quiet_run(floor, guarantee_on().front().second);
+                    const auto &mover = run.fleet().movers[0];
+                    const auto send = [&](Vec2 to) {
+                        REQUIRE(run.move_to(0, to));
+                        tick(run, 600);
+                        REQUIRE(mover.lifecycle == MoverLifecycle::idle);
+                    };
+                    const Vec2 parking = mover.parking;
+                    send(parking + inward * 300);
+                    CHECK(mover.destination != parking);
+                    send(parking);
+                    CHECK(mover.destination == parking);
+                    const Vec2 rests = mover.body.position;
+                    REQUIRE(rests != parking);
+                    send(parking + inward * 300);
+                    send(rests);
+                    CHECK(mover.destination == parking);
+                    CHECK(mover.body.position == rests);
+                    send(rests + Vec2{inward.x, 0});
+                    CHECK(mover.destination != parking);
+                }
+}
+
+TEST_CASE("a mover that rests beside a wall makes way the same after its run is stored and restored") {
+    for (const auto &[name, settings] : guarantee_on()) {
+        CAPTURE(name);
+        auto motion = settings;
+        motion.make_way = true;
+        auto run = quiet_run(passage_past_a_parked_mover(1), motion);
+        REQUIRE(run.move_to(0, {1100, 300}));
+        tick(run, 2500);
+        REQUIRE(run.fleet().movers[1].body.position != run.fleet().movers[1].parking);
+        auto again = restored(snapshot_of(run));
+        for (Simulation *each : {&run, &again}) {
+            REQUIRE(each->move_to(0, {300, 300}));
+            tick(*each, 2500);
+            CHECK(arrived(*each, 0, {300, 300}));
+            CHECK_FALSE(each->fleet().movers[1].moving());
+        }
+        CHECK(snapshot_of(run) == snapshot_of(again));
+    }
+}
+
+TEST_CASE("a mover that shuttles from its parking place 1 mm from a wall keeps turning, then parks there") {
+    auto floor = open_hall(7, 3);
+    const Vec2 place{mover_spec(Model::apm4220).dimension.x / 2 + 1, 300};
+    floor.movers = {small_mover("mover", place)};
+    for (const auto &[name, motion] : guarantee_on()) {
+        CAPTURE(name);
+        auto run = quiet_run(floor, motion);
+        const auto &mover = run.fleet().movers[0];
+        const Vec2 parking = mover.parking;
+        REQUIRE(run.shuttle(0, {1100, 300}));
+        int homeward = 0;
+        Vec2 heading = mover.destination;
+        for (int i = 0; i < 6000; ++i) {
+            run.tick();
+            homeward += mover.destination != heading && mover.destination == parking;
+            heading = mover.destination;
+        }
+        CHECK(homeward >= 2);
+        CHECK(run.shuttle().contains(0));
+        REQUIRE(run.move_to(0, parking));
+        tick(run, 1500);
+        CHECK_FALSE(run.shuttle().contains(0));
+        CHECK(mover.lifecycle == MoverLifecycle::idle);
+        CHECK(mover.destination == parking);
+        CHECK(mover.goal_source == GoalKind::automatic);
+    }
+}
+
+TEST_CASE("a mover that rests in a corner far from the floor's origin is at its parking place for the order "
+          "of places") {
+    auto floor = open_hall(48, 6);
+    const Vec2 corner = floor.dimension - mover_spec(Model::apm4220).dimension / 2;
+    floor.movers = {small_mover("mover", corner)};
+    const auto run = quiet_run(floor, guarantee_on().back().second);
+    const auto motion = detail::per_tick_settings(run.motion_settings());
+    auto fleet = run.fleet();
+    auto &mover = fleet.movers[0];
+    mover.body.position = detail::trip_end(run.floor_plan(), motion, mover.body, mover.parking);
+    REQUIRE(kinetra::distance(mover.body.position, mover.parking) > detail::waypoint_reach_mm);
+    detail::Traffic traffic(run.floor_plan());
+    detail::PredictivePassing passing;
+    detail::EventLog log;
+    const detail::Goals goals{run.floor_plan(), fleet, traffic, passing, log, motion, 0};
+    CHECK(goals.approach(mover, mover.parking) == Vec2{});
+}
+
+TEST_CASE("with reservations every trip that ends beside a wall counts as an arrival") {
+    const auto planned = guarantee_on().back().second;
+    const auto arrivals = [&planned](float gap) {
+        auto run = quiet_run(stop_and_parking_from_walls(gap), planned);
+        run.add_product(ProductKind::trimmer);
+        tick(run, 9000);
+        REQUIRE(run.production().completed_products().size() == 1);
+        return run.planning().counts().arrivals;
+    };
+    CHECK(arrivals(1) == arrivals(5));
+
+    auto floor = open_hall(5, 3);
+    floor.movers = {small_mover("mover", {500, 300})};
+    auto run = quiet_run(floor, planned);
+    REQUIRE(run.move_to(0, mover_spec(Model::apm4220).dimension / 2));
+    tick(run, 600);
+    REQUIRE_FALSE(run.fleet().movers[0].moving());
+    CHECK(run.planning().counts().arrivals == 1);
 }
 
 TEST_CASE(

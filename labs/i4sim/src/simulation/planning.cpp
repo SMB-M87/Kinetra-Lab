@@ -658,7 +658,7 @@ void Planning::watch(const Fleet &fleet, const PerTickSettings &motion, double n
         const bool moving = mover.moving() && !mover.operator_held;
         if (!moving) {
             pending_[index] = PlanCause::none;
-            if (plan.moving && plan.promised && mover.body.position == plan.destination) {
+            if (plan.moving && plan.promised && mover.away_from(plan.destination) == 0) {
                 ++counts_.arrivals;
                 counts_.planned_seconds += *plan.promised - plan.given;
                 counts_.driven_seconds += now - plan.given;
