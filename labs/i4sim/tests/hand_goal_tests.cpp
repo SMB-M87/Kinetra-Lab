@@ -6,6 +6,7 @@
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/event_counts.h"
+#include "i4sim/testing/new_default.h"
 #include "i4sim/testing/showcase.h"
 
 #include <doctest/doctest.h>
@@ -27,25 +28,11 @@
 #include <vector>
 
 using namespace i4sim;
+using i4sim::test::new_default;
 using kinetra::Vec2;
 
 namespace {
 constexpr float cell = 200;
-
-MotionSettings new_default() {
-    MotionSettings motion;
-    motion.profile = SteeringProfile::reciprocal;
-    motion.heatmap = false;
-    motion.parking_traffic = motion.make_way = motion.departure_check = true;
-    motion.numerics.route_ties_by_travel = true;
-    motion.geometry.guaranteed_avoidance = true;
-    motion.planning = {.wait_for_graph = true,
-                       .detour_clearance = true,
-                       .assignment = WorkAssignment::together,
-                       .reservations = true,
-                       .demand_parking = true};
-    return motion;
-}
 
 Blueprint open_floor(Vec2 dimension, Model model, std::initializer_list<Vec2> centers) {
     Blueprint floor;
@@ -143,18 +130,6 @@ Simulation on_the_way_to_its_refuge() {
     tick(simulation, 0.2);
     REQUIRE(simulation.fleet().left_goal(0) == Vec2{1300, 300});
     return simulation;
-}
-
-void send_two_idle_movers(Simulation &simulation, std::mt19937 &random) {
-    const Vec2 floor = simulation.blueprint().dimension;
-    int sent = 0;
-    for (int tried = 0; tried < 50 && sent < 2; ++tried) {
-        const std::size_t mover = random() % simulation.fleet().movers.size();
-        if (simulation.fleet().movers[mover].product)
-            continue;
-        const auto x = float(random() % unsigned(floor.x)), y = float(random() % unsigned(floor.y));
-        sent += bool(simulation.move_to(mover, {x, y}));
-    }
 }
 
 class BehindIdleMovers {
@@ -637,37 +612,29 @@ TEST_CASE("a state has the heading for left goals only while a mover is away fro
     }
 }
 
-TEST_CASE("a player who sends idle movers around a factory loses few products and leaves no mover shut in" *
+TEST_CASE("a factory without goals by hand has no long standstill and no contact" *
           doctest::test_suite("long")) {
     const auto floor = load_blueprint(test::blueprint_directory() / "1680x960+.json");
-    std::uint64_t made = 0, made_alone = 0;
-    for (std::uint32_t seed = 1; seed <= 4; ++seed)
-        for (const bool by_hand : {true, false}) {
-            CAPTURE(seed);
-            CAPTURE(by_hand);
-            Simulation simulation(floor, seed);
-            simulation.configure_motion(new_default());
-            simulation.run();
-            std::mt19937 random(seed);
-            FlowMetrics flow;
-            PlanningMetrics planning;
-            planning.start(simulation, flow.windows());
-            BehindIdleMovers behind(simulation);
-            while (simulation.time() < 300) {
-                if (by_hand && simulation.ticks() % 6000 == 3000)
-                    send_two_idle_movers(simulation, random);
-                simulation.tick();
-                flow.observe(simulation);
-                planning.observe(simulation, flow.windows());
-                behind.observe(simulation);
-            }
-            CHECK(simulation.motion().collisions() == 0);
-            CHECK(simulation.motion().contact_ticks() == 0);
-            CHECK(behind.longest() < 30);
-            CHECK(planning.longest_standstill() < (by_hand ? 60 : 10));
-            (by_hand ? made : made_alone) += simulation.production().completed();
+    for (std::uint32_t seed = 1; seed <= 4; ++seed) {
+        CAPTURE(seed);
+        Simulation simulation(floor, seed);
+        simulation.configure_motion(new_default());
+        simulation.run();
+        FlowMetrics flow;
+        PlanningMetrics planning;
+        planning.start(simulation, flow.windows());
+        BehindIdleMovers behind(simulation);
+        while (simulation.time() < 300) {
+            simulation.tick();
+            flow.observe(simulation);
+            planning.observe(simulation, flow.windows());
+            behind.observe(simulation);
         }
-    CHECK(double(made) >= 0.95 * double(made_alone));
+        CHECK(simulation.motion().collisions() == 0);
+        CHECK(simulation.motion().contact_ticks() == 0);
+        CHECK(behind.longest() < 30);
+        CHECK(planning.longest_standstill() < 10);
+    }
 }
 
 TEST_CASE("movers sent around narrow floors make room a bounded number of times, without contact" *
