@@ -52,18 +52,21 @@ struct Outcome {
     std::vector<std::vector<Vec2>> centers;
 };
 
-Outcome run(const PressureScenario &scenario, SteeringProfile profile, const FloorTransform &transform,
-            const NumericsSettings &numerics = {}) {
-    const auto original = load_blueprint(i4sim::test::fixture_blueprint(scenario.fixture));
-    REQUIRE(original.movers.size() == scenario.goals.size());
-    Simulation simulation(i4sim::test::transformed(original, transform));
-    simulation.set_workload(false);
+MotionSettings pressure_run(SteeringProfile profile, const NumericsSettings &numerics = {}) {
     MotionSettings motion;
     motion.profile = profile;
     motion.predictive_passing = true;
     motion.heatmap = false;
     motion.steps_per_second = steps_per_second;
     motion.numerics = numerics;
+    return motion;
+}
+
+Outcome run(const PressureScenario &scenario, const MotionSettings &motion, const FloorTransform &transform) {
+    const auto original = load_blueprint(i4sim::test::fixture_blueprint(scenario.fixture));
+    REQUIRE(original.movers.size() == scenario.goals.size());
+    Simulation simulation(i4sim::test::transformed(original, transform));
+    simulation.set_workload(false);
     simulation.configure_motion(motion);
     const auto movers = original.movers.size();
     std::vector<std::size_t> original_of(movers);
@@ -101,6 +104,10 @@ Outcome run(const PressureScenario &scenario, SteeringProfile profile, const Flo
     result.arrived = std::size_t(std::count_if(fleet.begin(), fleet.end(), i4sim::test::at_goal));
     result.stuck = flow.stuck_movers();
     return result;
+}
+
+Outcome run(const PressureScenario &scenario, SteeringProfile profile, const FloorTransform &transform) {
+    return run(scenario, pressure_run(profile), transform);
 }
 
 std::string describe(const Outcome &outcome) {
@@ -142,11 +149,10 @@ std::string describe(const Divergence &divergence) {
     return text.str();
 }
 
-void check_relation(std::string_view name, const PressureScenario &scenario, SteeringProfile profile,
-                    const FloorTransform &transform, std::optional<float> trajectory_mm = std::nullopt,
-                    const NumericsSettings &numerics = {}) {
-    const auto base = run(scenario, profile, FloorTransform{}, numerics);
-    const auto other = run(scenario, profile, transform, numerics);
+void check_relation(std::string_view name, const PressureScenario &scenario, const MotionSettings &motion,
+                    const FloorTransform &transform, std::optional<float> trajectory_mm = std::nullopt) {
+    const auto base = run(scenario, motion, FloorTransform{});
+    const auto other = run(scenario, motion, transform);
     const auto dimension = load_blueprint(i4sim::test::fixture_blueprint(scenario.fixture)).dimension;
     const auto parted = divergence(base, other, dimension, transform);
     std::ostringstream report;
@@ -170,6 +176,12 @@ void check_relation(std::string_view name, const PressureScenario &scenario, Ste
                   "The closest approach differs");
     if (trajectory_mm)
         CHECK_MESSAGE(parted.farthest <= *trajectory_mm, "A mover leaves its transformed path");
+}
+
+void check_relation(std::string_view name, const PressureScenario &scenario, SteeringProfile profile,
+                    const FloorTransform &transform, std::optional<float> trajectory_mm = std::nullopt,
+                    const NumericsSettings &numerics = {}) {
+    check_relation(name, scenario, pressure_run(profile, numerics), transform, trajectory_mm);
 }
 
 void check_each(std::string_view name, std::initializer_list<PressureScenario> chosen,
@@ -902,10 +914,7 @@ struct YieldingRun {
     std::uint64_t contacts{};
 };
 
-YieldingRun run_on_the_graph(const Blueprint &floor, std::span<const std::optional<Vec2>> goals, int quarters,
-                             const NumericsSettings &numerics = ties_by_travel) {
-    Simulation simulation(i4sim::test::transformed(floor, turned(quarters)));
-    simulation.set_workload(false);
+MotionSettings on_the_graph(const NumericsSettings &numerics = ties_by_travel) {
     MotionSettings motion;
     motion.profile = SteeringProfile::reciprocal;
     motion.heatmap = false;
@@ -913,6 +922,13 @@ YieldingRun run_on_the_graph(const Blueprint &floor, std::span<const std::option
     motion.geometry.guaranteed_avoidance = true;
     motion.planning.wait_for_graph = true;
     motion.numerics = numerics;
+    return motion;
+}
+
+YieldingRun run_on_the_graph(const Blueprint &floor, std::span<const std::optional<Vec2>> goals, int quarters,
+                             const MotionSettings &motion = on_the_graph()) {
+    Simulation simulation(i4sim::test::transformed(floor, turned(quarters)));
+    simulation.set_workload(false);
     simulation.configure_motion(motion);
     for (std::size_t i = 0; i < goals.size(); ++i)
         if (goals[i])
@@ -947,14 +963,15 @@ float farthest_apart(const YieldingRun &base, const YieldingRun &other, const Bl
     return farthest;
 }
 
-YieldingRun check_yields_turn(const Blueprint &floor, std::span<const std::optional<Vec2>> goals) {
+YieldingRun check_yields_turn(const Blueprint &floor, std::span<const std::optional<Vec2>> goals,
+                              const MotionSettings &motion = on_the_graph()) {
     CAPTURE(floor.name);
-    const auto base = run_on_the_graph(floor, goals, 0);
+    const auto base = run_on_the_graph(floor, goals, 0, motion);
     CHECK(base.contacts == 0);
     CHECK(base.arrived == goals.size());
     for (const int quarters : {1, 2, 3}) {
         CAPTURE(quarters);
-        const auto other = run_on_the_graph(floor, goals, quarters);
+        const auto other = run_on_the_graph(floor, goals, quarters, motion);
         CHECK(other.contacts == 0);
         CHECK(other.arrived == base.arrived);
         for (std::size_t i = 0; i < goals.size(); ++i) {
@@ -1333,6 +1350,100 @@ TEST_CASE("movers that park by demand, scaled by a power of two, run bit for bit
     motion.planning.wait_for_graph = motion.planning.detour_clearance = motion.planning.demand_parking = true;
     check_scaling("1680x960+ with parking by demand",
                   load_blueprint(i4sim::test::blueprint_directory() / "1680x960+.json"), motion, {}, 40);
+}
+
+namespace {
+MotionSettings every_planning_switch() {
+    MotionSettings motion;
+    motion.profile = SteeringProfile::reciprocal;
+    motion.heatmap = false;
+    motion.steps_per_second = steps_per_second;
+    motion.parking_traffic = motion.make_way = motion.departure_check = true;
+    motion.geometry.guaranteed_avoidance = true;
+    motion.planning = {.wait_for_graph = true,
+                       .detour_clearance = true,
+                       .assignment = WorkAssignment::together,
+                       .reservations = true,
+                       .demand_parking = true};
+    motion.numerics = ties_by_travel;
+    return motion;
+}
+}
+
+TEST_CASE("with ties by travel movers that drive by plans pass each other on the turned side") {
+    for (const int quarters : {1, 2, 3})
+        for (const auto &scenario : {three_oncoming_scenario(), simultaneous_scenario()})
+            check_relation("turned, driving by plans", scenario, every_planning_switch(), turned(quarters),
+                           divergence_mm);
+}
+
+TEST_CASE("with ties by travel lane scenarios of movers that drive by plans end alike on a turned floor") {
+    for (const int quarters : {1, 2, 3})
+        for (const auto &scenario : {lane_intrusion_scenario(), lane_stop_scenario()})
+            check_relation("turned, driving by plans", scenario, every_planning_switch(), turned(quarters));
+}
+
+TEST_CASE("with ties by travel a mover that drives by its plan passes a pillar on the turned side") {
+    const auto base =
+        check_yields_turn(lane_into_a_room(), Goals{Vec2{2300, 500}, std::nullopt}, every_planning_switch());
+    CHECK(base.made_way[1] > 0);
+}
+
+namespace {
+float farthest_from_other_factory(const std::string &name, const FloorTransform &transform, int ticks,
+                                  std::uint32_t seed = 3) {
+    const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / (name + ".json"));
+    Simulation base(blueprint, seed), other(i4sim::test::transformed(blueprint, transform), seed);
+    for (auto *simulation : {&base, &other}) {
+        simulation->configure_motion(every_planning_switch());
+        simulation->run();
+    }
+    const auto &movers = base.fleet().movers;
+    float farthest = 0;
+    for (int tick = 0; tick < ticks; ++tick) {
+        base.tick();
+        other.tick();
+        for (std::size_t i = 0; i < movers.size(); ++i) {
+            const std::size_t same = transform.order.empty() ? i : transform.order[i];
+            const auto place =
+                i4sim::test::transformed_point(movers[same].body.position, blueprint.dimension, transform);
+            farthest = std::max(farthest, kinetra::distance(other.fleet().movers[i].body.position, place));
+        }
+    }
+    CHECK(base.production().products().size() > 1);
+    return farthest;
+}
+}
+
+TEST_CASE("with ties by travel a factory that drives by plans turns with its floor") {
+    for (const int quarters : {1, 2, 3}) {
+        CAPTURE(quarters);
+        CHECK(farthest_from_other_factory("1680x960+", turned(quarters), 3000) < divergence_mm);
+    }
+}
+
+TEST_CASE("with ties by travel a factory that drives by plans keeps its paths in any order of movers") {
+    const auto movers = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json").movers.size();
+    CHECK(farthest_from_other_factory("3840x2400", reversed(movers), 6000) < divergence_mm);
+}
+
+TEST_CASE("with ties by travel the ways out of close starting places are the same in any order of movers") {
+    const auto movers = load_blueprint(i4sim::test::blueprint_directory() / "4320x2400.json").movers.size();
+    CHECK(farthest_from_other_factory("4320x2400", reversed(movers), 1000) < divergence_mm);
+}
+
+TEST_CASE("with ties by travel the ways out of close starting places turn with their floor") {
+    CHECK(farthest_from_other_factory("4320x2400", turned(2), 300) < divergence_mm);
+}
+
+TEST_CASE("with ties by travel a factory keeps its plans in any order of movers that carry no product") {
+    const auto movers = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json").movers.size();
+    CHECK(farthest_from_other_factory("3840x2400", reversed(movers), 8700, 7) < divergence_mm);
+}
+
+TEST_CASE("in reverse order movers without products that drive by plans take turns in the same order") {
+    check_relation("reverse order, driving by plans", lane_intrusion_scenario(), every_planning_switch(),
+                   reversed(lane_intrusion_scenario().goals.size()), divergence_mm);
 }
 
 TEST_CASE("work assigned together picks the same movers in any order of the list and on a turned floor") {
