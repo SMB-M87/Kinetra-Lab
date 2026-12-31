@@ -152,7 +152,6 @@ kinetra_i4sim:what gives movers other targets rests while they drive by plans, a
 kinetra_i4sim:work assigned together is assigned again until its mover departs, and never after
 kinetra_i4sim:work assigned together survives a stopped producer, a held mover and a change of the switch
 kinetra_i4sim:work that comes after a floor change is assigned as on a floor that was never changed
-kinetra_i4sim_bench_adapter:a move that skips SAFETY STOP is an overlap at the tick its movers first touch
 kinetra_i4sim_bench_adapter:planning without following it leaves a run with every other planning switch on alone
 kinetra_i4sim_bench_adapter:the causes add up to the waiting when a warm-up ends inside a waiting window
 kinetra_i4sim_bench_adapter:the measurements before and after a warm-up add up to those of the whole run
