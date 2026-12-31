@@ -29,7 +29,7 @@ Only a variant in an [experiment](I4sim-tests-experiments#what-an-experiment-fil
 
 Path planning, the [wait-for graph](I4sim-planning#who-waits-for-whom) and [guaranteed avoidance](I4sim-safety#guaranteed-avoidance) have to be on. Without one of them the file is refused, and `configure_motion` throws. `planOnly` cannot go with it. `demandParking` lets movers [share their parking places](I4sim-parking-demand). A file without it runs too, but then a mover can be [shut out for long](#known-limits).
 
-The older rules that would stop or push a mover on its reserved way rest meanwhile, route recovery, junction and corridor traffic, predictive passing, right of way, and the timer that plans a route again. Make way and parking traffic go on.
+The older rules that would stop or push a mover on its reserved way rest meanwhile, route recovery, junction and corridor traffic, predictive passing, right of way, and the timer that plans a route again. Parking traffic goes on, and so does make way, which then also asks [an idle mover at a goal you gave](I4sim-stalls#a-mover-at-a-goal-you-gave).
 
 ## What happens in a tick
 
@@ -108,19 +108,20 @@ On the largest floor the factory has to run at 75 % of the speed it has with pla
 - **No two plans meet,** in place and time, except with the fault switched on.
 - **A mover drives another route than its plan's for one tick at most.**
 - **Plans depend on speed, acceleration and step length.** Change one of these, or a switch, and all plans are made anew in the next tick, as on a changed floor.
-- **A snapshot holds the plans,** under [version 9, or 10 with shared parking places](I4sim-changing#snapshots), so a restored run goes on exactly as the first.
+- **A snapshot holds the plans,** under [a version of its own](I4sim-changing#snapshots), so a restored run goes on exactly as the first.
 - **Dividing the work skips a taken station.** With `assignment: "together"`, a mover is not sent to a station where another one still stands.
 
 ## Known limits
 
 - **Without `demandParking`** a mover on its way home can find its parking place shut in by parked neighbors, and waits until one leaves. In one of the 150 runs that took 90.8 seconds. Such a run is [not supported](I4sim-planning#the-switches).
 - The place a mover waits at is checked for a new plan only. A plan that is kept or given back can end where others shut the mover in, and so can a new one when a neighbor gets its goal later.
+- **Goals given by hand** can still cause a long standstill, mostly when one overlaps a busy station. On `1680x960+`, with two such goals every 30 seconds, a mover stood still for more than a minute in 7 of 120 runs of 300 seconds.
 - A mover with a product between two parked neighbors can have room to turn out where the planner has no road.
 - At other speeds, on 26 December, there was no contact or conflict either. But at 40 and 100 mm/s a ring lasted longer than a second in 3 of 100 half-hour runs, 5.7 at most, and at 800 mm/s movers queue at the stations of `test-environment`.
 
 ## Tests
 
-`reservation_tests.cpp` checks that movers follow their plans, that claims never overlap, also with closed aisles and breakdowns, and that a stored run goes on the same. `plan_only_tests.cpp` checks the plans themselves. `reservations.json` and `reservations-heat.json` give the table above ([the files](I4sim-tests-experiments#the-files)).
+`reservation_tests.cpp` checks that movers follow their plans, that claims never overlap, also with closed aisles and breakdowns, and that a stored run goes on the same. `plan_only_tests.cpp` checks the plans themselves. `hand_goal_tests.cpp` checks who makes room at a goal given by hand and that it comes back; `hand_goal_measure_tests.cpp` limits the long standstills over 40 seeds. `reservations.json` and `reservations-heat.json` give the table above ([the files](I4sim-tests-experiments#the-files)).
 
 ```sh
 ctest --preset dev -R '^kinetra_(i4sim:|bench_reservations)'

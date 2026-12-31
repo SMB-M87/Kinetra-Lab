@@ -20,7 +20,7 @@ A rule such as "a mover without progress for 120 ticks is stuck" is right only f
 | `replan_seconds`, `obstruction_seconds` | 0.5 s | When a route is planned again or refined around parked movers |
 | `right_of_way_seconds` | 2.4 s | The longest right of way |
 | `stranded_seconds` | 1.2 s | When a mover that stepped aside goes back to work |
-| `departure_wait_seconds`, `make_way_timeout_seconds` | 6 s | The longest wait to depart; the longest trip that clears nothing |
+| `departure_wait_seconds`, `make_way_timeout_seconds` | 6 s | The longest wait to depart; the longest trip that clears nothing; the longest a mover tries to get back to [a goal given by hand](I4sim-stalls#a-mover-at-a-goal-you-gave) |
 | `passing_timeout_seconds`, `passing_resume_seconds` | 1.2 s, 0.1 s | When a passing plan gives up; how long a lane has to be free |
 | `heatmap_period_seconds` | 0.05 s | How often the heatmap is refreshed |
 | `processing_seconds` | 5 s | One step of a recipe |

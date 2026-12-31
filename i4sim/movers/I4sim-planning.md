@@ -43,7 +43,7 @@ All but `planOnly` are `PlanningSettings` in [model.h](https://github.com/SMB-M8
 
 ## Who waits for whom
 
-A mover counts as waiting when it has a goal and stands still. `Simulation::wait_graph()` then draws an arrow from it to everyone who holds it up: the nearest mover on the next stretch of its route, a neighbor that its steering brakes for, the one that has the junction or corridor, or its partner in a passing.
+A mover counts as waiting when it has a goal and stands still more than 10 mm from it. With planned routes it also counts closer by, if a mover sent by hand is in its way. `Simulation::wait_graph()` then draws an arrow from it to everyone who holds it up: the nearest mover on the next stretch of its route, a neighbor that its steering brakes for, the one that has the junction or corridor, or its partner in a passing.
 
 Follow the arrows and you know what a wait is really about. They run in a ring, or they end at a mover that is being served, is on its way, or is parked. Kinetra's [`WaitForGraph`](https://github.com/SMB-M87/Kinetra/wiki/Engine-simulation-fleet#who-waits-for-whom) finds the rings. Asking for the graph changes nothing in the run, so every experiment uses it to [count the causes of waiting](I4sim-tests-metrics#what-a-wait-is-behind), with the switches off too.
 
