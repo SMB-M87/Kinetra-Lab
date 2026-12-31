@@ -1,5 +1,6 @@
 #include "i4sim/simulation/detail/make_way.h"
 #include "i4sim/simulation/detail/geometry.h"
+#include "i4sim/simulation/detail/parking.h"
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 
@@ -89,6 +90,18 @@ bool can_make_way(const Goals &goals, const Mover &m) {
            (at_parking(m, goals.motion.scaled(same_point_mm)) || staged(goals, m) || at_hand_goal(goals, m));
 }
 
+bool must_park_on(const Goals &goals, const Mover &m, const Mover &standing) {
+    return !goals.motion.settings.planning.demand_parking && m.goal_source == GoalKind::automatic &&
+           heads_for_parking(m, goals.motion) &&
+           swept_box_overlaps(m.destination, m.destination, m.body.half_extents + goals.motion.clearance(),
+                              standing.body);
+}
+
+bool can_make_way_for(const Goals &goals, const Mover &standing, const Mover &m) {
+    return can_make_way(goals, standing) &&
+           !(at_hand_goal(goals, standing) && must_park_on(goals, m, standing));
+}
+
 Vec2 place_to_return_to(const Fleet &fleet, std::size_t index) {
     return fleet.left_goal(index).value_or(fleet.movers[index].parking);
 }
@@ -102,7 +115,7 @@ std::optional<std::size_t> parked_blocker(const Goals &goals, std::size_t index)
     float nearest = reach;
     for (std::size_t other = 0; other < fleet.movers.size(); ++other) {
         const auto &candidate = fleet.movers[other];
-        if (other == index || !can_make_way(goals, candidate))
+        if (other == index || !can_make_way_for(goals, candidate, m))
             continue;
         const float separation = distance(m.body.position, candidate.body.position);
         if (separation < nearest &&
@@ -392,7 +405,8 @@ class FactoryMakeWayWorld : public MakeWayWorld {
 
     std::optional<MakeWayBlocker> blocker(std::size_t beneficiary) const override {
         const auto index = in_odd_round(waits_, beneficiary) && waits_[beneficiary]->sealed &&
-                                   can_make_way(goals_, goals_.fleet.movers[waits_[beneficiary]->holder])
+                                   can_make_way_for(goals_, goals_.fleet.movers[waits_[beneficiary]->holder],
+                                                    goals_.fleet.movers[beneficiary])
                                ? std::optional{waits_[beneficiary]->holder}
                                : parked_blocker(goals_, beneficiary);
         if (!index)
