@@ -312,7 +312,9 @@ GoalResult Simulation::send_manual(std::size_t index, Vec2 target) {
         return {GoalRejection::unreachable};
     if (floor_.closed_cell(grid.cell(*goal)))
         return {GoalRejection::aisle_closed};
-    goals().set(m, *goal);
+    const Vec2 home = trip_end(floor_, step_, m.body, m.parking);
+    const bool parks = home != m.parking && distance(*goal, home) <= step_.same_point(*goal, home);
+    goals().set(m, parks ? m.parking : *goal);
     m.goal_source = GoalKind::manual;
     return {};
 }

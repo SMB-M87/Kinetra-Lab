@@ -417,6 +417,25 @@ TEST_CASE("a mover parked beside a wall still makes way when the guarantee goes 
         }
 }
 
+TEST_CASE("a mover sent by hand to its own parking place 1 mm from a wall parks there and makes way") {
+    const auto floor = passage_past_a_parked_mover(1);
+    for (const auto &[name, settings] : guarantee_on())
+        for (const float up : {0.f, 30.f}) {
+            CAPTURE(name);
+            CAPTURE(up);
+            auto motion = settings;
+            motion.make_way = true;
+            auto run = quiet_run(floor, motion);
+            REQUIRE(run.move_to(1, run.fleet().movers[1].parking - Vec2{0, up}));
+            tick(run, 200);
+            REQUIRE(run.fleet().movers[1].lifecycle == MoverLifecycle::idle);
+            CHECK(run.fleet().movers[1].destination == run.fleet().movers[1].parking);
+            REQUIRE(run.move_to(0, {1100, 300}));
+            tick(run, 2500);
+            CHECK(arrived(run, 0, {1100, 300}));
+        }
+}
+
 TEST_CASE("a mover that rests in a corner far from the floor's origin is at its parking place for the order "
           "of places") {
     auto floor = open_hall(48, 6);
