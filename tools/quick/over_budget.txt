@@ -513,5 +513,7 @@ kinetra_skatepark_watch:While the thumb steers, another finger between GIF and t
 kinetra_skatepark_watch:While the thumb steers, taps on GIF ask for none under the open settings, and later for one each
 
 # tools
+kinetra_capture:the film's Reversi player leaves the line its opponent expected, for a better move (#644)
+kinetra_capture:the film's hand opens over a creature by the fire in a crowded camp, withdraws, and has changed nothing (#644)
 kinetra_capture_video_tools
 kinetra_verify_impact
