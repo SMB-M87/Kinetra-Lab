@@ -46,7 +46,7 @@ loudness() {
 }
 
 join() {
-    local gain limit=0.76
+    local gain limit=0.74
     gain=$(awk -v now="$(loudness)" 'BEGIN { print -14 - now }')
     ffmpeg -y -loglevel error -framerate 30 -i "$work/pictures/%05d.jpg" -i "$mix" \
         -af "volume=${gain}dB,aresample=192000,alimiter=limit=$limit:level=false:attack=2:release=60,aresample=48000" \
