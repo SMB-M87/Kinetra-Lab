@@ -56,15 +56,18 @@ The switch reaches further than the search for a route:
 | Choice between equals | With the switch on |
 | --- | --- |
 | A route on the grid, and whether a line on it is clear | Kinetra's [ties by travel](https://github.com/SMB-M87/Kinetra/wiki/Engine-navigation-grids#routes-of-equal-cost) |
+| A [planned route](I4sim-planning-routes), of ways that arrive at the same moment | Kinetra's [same rule, in time](https://github.com/SMB-M87/Kinetra/wiki/Engine-simulation-reservations#finding-the-earliest-arrival) |
 | The heatmap, when a mover's corner lies on the edge of a cell | It weighs on the cell on the side of the mover's own body |
 | Where to back out of a corridor | The refuge on the right of the way back |
 | Where to wait for a goal | The place on the mover's own side of the goal; of two equally far, the one on the right |
 
-Code that searches or checks a route on the floor's grid passes `route_ties(settings)`, so that one rule holds for finding, checking and following it.
+Code that searches or checks a route on the floor's grid passes `route_ties(settings)`, so that one rule holds for finding, checking and following it. `Planning` passes it for the route a mover will drive, not when it only asks whether there is one.
 
-Some choices still go by number: which parking places are enclosed, which cells belong to a closed aisle, the finer route around parked movers, and the refuge of a mover that [makes way](I4sim-stalls#make-way) when two are equally near.
+Some choices still go by number: which parking places are enclosed, which cells belong to a closed aisle, the finer route around parked movers, and the refuge of a mover that [makes way](I4sim-stalls#make-way) when two are equally near. With [shared parking places](I4sim-parking-demand), the place in the list also decides in which tick a mover looks whether its parking place is shut in.
 
 With the switch on, head-on pairs follow the turned path exactly, and the scenarios with a third mover end the same after a quarter turn. One finding is left: a mover that intrudes on a lane, under improved steering, after a half or three quarter turns. That steering reacts to a difference in rounding, and the paths end up 463 millimeters apart.
+
+Movers that drive by planned routes turn along too, but not forever. Turned by a quarter or a half, the pressure scenarios and the factory `1680x960+` stay within a millimeter of the turned path. On `3840x2400` and `4320x2400` a half turn ends up meters away within 14,200 ticks: somewhere a mover arrives a moment earlier or later, which is no tie, and from there the runs part. In another order of movers `3840x2400` stays the same that long, while `4320x2400` can part because of the look at the parking places.
 
 ## A larger factory
 

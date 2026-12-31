@@ -46,7 +46,7 @@ flowchart TD
 
 *Takeaway:* a mover may take the way of a less important one, which is then planned again in the same tick.
 
-Movers with a product go first, the oldest product before the others. The planner looks for the earliest arrival over a map of the floor's cells, with extra roads around a mover at a station and straight out of a parking place.
+Movers with a product go first, the oldest product before the others. Those without one follow in the order of their ids, so their place in the list does not count. The planner looks for the earliest arrival over a map of the floor's cells, with extra roads around a mover at a station and straight out of a parking place. Which of two equally early ways it takes is up to the [rule for ties](I4sim-tests-metamorphic#ties-by-the-direction-of-travel).
 
 ## How long a mover claims its way
 
