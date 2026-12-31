@@ -9,7 +9,7 @@ namespace capture {
 namespace {
 using kinetra::Vec2;
 
-constexpr Vec2 outside{1240, 1140}, leaves_to{700, 1160}, rests_at{1240, 360};
+constexpr Vec2 outside{1240, 1140}, leaves_to{700, 1160}, rests_at{1840, 330};
 
 float share_of(int picture, int from, int to) {
     return kinetra::smoothstep(static_cast<float>(picture - from) / static_cast<float>(to - from));
