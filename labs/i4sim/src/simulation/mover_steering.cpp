@@ -163,6 +163,7 @@ MoverSteering::Steered MoverSteering::steer(std::size_t index, Mover &m, const S
 bool MoverSteering::steer_as(const OriginalSteering &, Call &call) {
     auto &m = call.m;
     const auto &around = call.read.around;
+    call.settings.response_time = call.read.motion.linear_response_time();
     m.forces = priority_steer(call.agent, call.read.target, around.neighbors, around.edges, call.settings,
                               call.read.arrival);
     if (call.aids) {
@@ -346,6 +347,7 @@ bool MoverSteering::steer_as(const ReciprocalSteering &, Call &call) {
     const Body &start = read.start;
     auto settings = steer_settings(motion, read.arrival, call.settings.arrival_radius);
     settings.relaxation = kinetra::Relaxation::linear;
+    settings.response_time = motion.linear_response_time();
     const AvoidanceSettings avoidance = reciprocal_avoidance(motion);
     const bool guaranteed = avoidance.guarantee == AvoidanceGuarantee::hard;
     if (call.aids) {

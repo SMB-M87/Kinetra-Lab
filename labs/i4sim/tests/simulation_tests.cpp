@@ -6280,6 +6280,223 @@ TEST_CASE("a mover crosses the floor in about the same simulated time at twice t
     CHECK(fine_time == doctest::Approx(coarse_time).epsilon(0.05));
 }
 
+TEST_CASE("a linear relaxation lasts its response time, and at least one step") {
+    for (const unsigned rate : {200U, 400U, 3200U}) {
+        CAPTURE(rate);
+        MotionSettings motion;
+        motion.steps_per_second = rate;
+        const auto step = per_tick_settings(motion);
+        CHECK(step.linear_response_time() == step.response_time);
+    }
+    for (const unsigned rate : {25U, 50U, 100U, 150U}) {
+        CAPTURE(rate);
+        MotionSettings motion;
+        motion.steps_per_second = rate;
+        const auto step = per_tick_settings(motion);
+        CHECK(step.response_time < 1.0f);
+        CHECK(step.linear_response_time() == 1.0f);
+    }
+}
+
+namespace {
+MotionSettings profile_defaults(SteeringProfile profile) {
+    MotionSettings motion;
+    motion.profile = profile;
+    return motion;
+}
+
+MotionSettings guaranteed_reciprocal() {
+    auto motion = profile_defaults(SteeringProfile::reciprocal);
+    motion.geometry.guaranteed_avoidance = true;
+    return motion;
+}
+
+MotionSettings guaranteed_and_planned() {
+    auto motion = guaranteed_reciprocal();
+    motion.heatmap = false;
+    motion.parking_traffic = motion.make_way = motion.departure_check = true;
+    motion.numerics.route_ties_by_travel = true;
+    motion.planning.wait_for_graph = motion.planning.detour_clearance = true;
+    motion.planning.assignment = WorkAssignment::together;
+    motion.planning.reservations = motion.planning.demand_parking = true;
+    return motion;
+}
+
+double lone_trip_seconds(MotionSettings motion, unsigned steps_per_second) {
+    constexpr double given_up = 40;
+    constexpr Vec2 goal{1500, 900};
+    auto floor = fixture();
+    floor.producers.clear();
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    motion.steps_per_second = steps_per_second;
+    simulation.configure_motion(motion);
+    REQUIRE(simulation.move_to(0, goal));
+    simulation.run();
+    while (simulation.fleet().movers[0].moving() && simulation.time() < given_up)
+        simulation.tick();
+    CHECK_FALSE(simulation.fleet().movers[0].moving());
+    CHECK(simulation.fleet().movers[0].body.position == goal);
+    CHECK(simulation.fleet().movers[0].body.velocity == Vec2{});
+    return simulation.time();
+}
+
+std::uint64_t products_of_a_factory(MotionSettings motion, unsigned steps_per_second) {
+    constexpr unsigned seconds = 120;
+    Simulation simulation(load_blueprint(default_blueprint_directory() / "1680x960+.json"), 1);
+    motion.steps_per_second = steps_per_second;
+    simulation.configure_motion(motion);
+    simulation.run();
+    for (unsigned tick = 0; tick < seconds * steps_per_second; ++tick)
+        simulation.tick();
+    CHECK(simulation.motion().collisions() == 0);
+    return simulation.production().completed();
+}
+
+void check_factory_at_coarse_steps(const MotionSettings &motion) {
+    for (const unsigned rate : {25U, 50U, 100U}) {
+        CAPTURE(rate);
+        const auto improved = products_of_a_factory(profile_defaults(SteeringProfile::improved), rate);
+        const auto products = products_of_a_factory(motion, rate);
+        CAPTURE(improved);
+        CHECK(products > 0);
+        CHECK(2 * products >= improved);
+    }
+}
+}
+
+TEST_CASE("a lone mover comes to rest in the middle of a cell at coarse steps, as soon as under Improved") {
+    const std::pair<std::string, MotionSettings> motions[] = {
+        {"reciprocal", profile_defaults(SteeringProfile::reciprocal)},
+        {"original", profile_defaults(SteeringProfile::original)},
+        {"reciprocal with the guarantee", guaranteed_reciprocal()},
+        {"reciprocal with the guarantee and planning", guaranteed_and_planned()}};
+    for (const unsigned rate : {25U, 50U, 100U}) {
+        CAPTURE(rate);
+        const double improved = lone_trip_seconds(profile_defaults(SteeringProfile::improved), rate);
+        for (const auto &[name, motion] : motions) {
+            CAPTURE(name);
+            CHECK(lone_trip_seconds(motion, rate) == doctest::Approx(improved).epsilon(0.05));
+        }
+    }
+}
+
+TEST_CASE("a factory makes products at 25, 50 and 100 steps per second under Reciprocal") {
+    check_factory_at_coarse_steps(profile_defaults(SteeringProfile::reciprocal));
+}
+
+TEST_CASE("a factory makes products at 25, 50 and 100 steps per second under Original") {
+    check_factory_at_coarse_steps(profile_defaults(SteeringProfile::original));
+}
+
+TEST_CASE("a factory makes products at 25, 50 and 100 steps per second under the guarantee with planning") {
+    check_factory_at_coarse_steps(guaranteed_and_planned());
+}
+
+TEST_CASE("at a coarse step a mover takes the speed it wants in its first step") {
+    for (const auto profile : {SteeringProfile::reciprocal, SteeringProfile::original}) {
+        for (const unsigned rate : {25U, 50U, 100U, 120U, 150U}) {
+            CAPTURE(std::string(profile_name(profile)));
+            CAPTURE(rate);
+            auto floor = fixture();
+            floor.producers.clear();
+            Simulation simulation(floor);
+            simulation.set_workload(false);
+            auto motion = profile_defaults(profile);
+            motion.steps_per_second = rate;
+            motion.acceleration_limit *= 100;
+            simulation.configure_motion(motion);
+            REQUIRE(simulation.move_to(0, {1900, 750}));
+            simulation.run();
+            simulation.tick();
+            const float speed = kinetra::length(simulation.fleet().movers[0].body.velocity);
+            CHECK(speed == doctest::Approx(speed_per_step(motion)).epsilon(0.001));
+        }
+    }
+}
+
+TEST_CASE("a mover under way when STEP goes down comes to rest on its goal, as soon as under Improved") {
+    constexpr Vec2 goal{1900, 750};
+    const auto arrival = [&](MotionSettings motion, unsigned coarse) {
+        auto floor = fixture();
+        floor.producers.clear();
+        Simulation simulation(floor);
+        simulation.set_workload(false);
+        simulation.configure_motion(motion);
+        REQUIRE(simulation.move_to(0, goal));
+        simulation.run();
+        const auto &mover = simulation.fleet().movers[0];
+        while (simulation.time() < 1)
+            simulation.tick();
+        REQUIRE(kinetra::length(mover.body.velocity) > 1);
+        motion.steps_per_second = coarse;
+        simulation.configure_motion(motion);
+        while (mover.moving() && simulation.time() < 20)
+            simulation.tick();
+        CHECK_FALSE(mover.moving());
+        CHECK(mover.body.position == goal);
+        CHECK(mover.body.velocity == Vec2{});
+        return simulation.time();
+    };
+    for (const unsigned coarse : {25U, 50U, 100U}) {
+        CAPTURE(coarse);
+        const double improved = arrival(profile_defaults(SteeringProfile::improved), coarse);
+        for (const auto &motion : {profile_defaults(SteeringProfile::reciprocal),
+                                   profile_defaults(SteeringProfile::original), guaranteed_reciprocal()}) {
+            CAPTURE(std::string(profile_name(motion.profile)));
+            CAPTURE(motion.geometry.guaranteed_avoidance);
+            CHECK(arrival(motion, coarse) == doctest::Approx(improved).epsilon(0.05));
+        }
+    }
+}
+
+TEST_CASE(
+    "a lone mover ends its trip at a coarse step at every SPEED from a quarter to four times the default") {
+    for (const auto profile : {SteeringProfile::reciprocal, SteeringProfile::original}) {
+        for (const unsigned rate : {25U, 50U, 100U}) {
+            for (const double share : {0.25, 0.5, 2.0, 4.0}) {
+                CAPTURE(std::string(profile_name(profile)));
+                CAPTURE(rate);
+                CAPTURE(share);
+                auto motion = profile_defaults(profile);
+                motion.speed *= share;
+                lone_trip_seconds(motion, rate);
+            }
+        }
+    }
+}
+
+TEST_CASE("recording every mover's forces and aids changes no run at a coarse step") {
+    const auto environment = load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
+    for (const auto profile : {SteeringProfile::reciprocal, SteeringProfile::original}) {
+        for (const unsigned rate : {25U, 100U}) {
+            CAPTURE(std::string(profile_name(profile)));
+            CAPTURE(rate);
+            Simulation plain(environment, 42), watched(environment, 42);
+            for (auto *simulation : {&plain, &watched}) {
+                auto motion = profile_defaults(profile);
+                motion.steps_per_second = rate;
+                simulation->configure_motion(motion);
+                simulation->run();
+            }
+            watched.diagnose_forces(true);
+            watched.record_aids(kinetra::AidedBodies::all);
+            bool same = true;
+            for (unsigned tick = 0; tick < 90 * rate; ++tick) {
+                plain.tick();
+                watched.tick();
+                for (std::size_t i = 0; i < plain.fleet().movers.size(); ++i) {
+                    const auto &a = plain.fleet().movers[i].body, &b = watched.fleet().movers[i].body;
+                    same = same && a.position == b.position && a.velocity == b.velocity;
+                }
+            }
+            CHECK(same);
+            CHECK(plain.production().completed() > 0);
+            CHECK(plain.production().completed() == watched.production().completed());
+        }
+    }
+}
+
 TEST_CASE("a change of step while running keeps each mover's speed and adds up the time") {
     auto b = fixture();
     b.producers.clear();
