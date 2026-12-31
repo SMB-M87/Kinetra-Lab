@@ -3195,6 +3195,224 @@ TEST_CASE("NEW with the hidden debug menu open starts a fresh maze, not the seed
     CHECK(session->seed() != 1234);
 }
 
+namespace {
+kinetra::ui::Rect end_card(const dotio::Session &session, const kinetra::Camera2D &camera) {
+    const auto none = SyntheticInput{}.next_frame();
+    kinetra::ui::FrameState state;
+    const auto theme = kinetra::ui::default_theme();
+    const kinetra::ui::Frame frame(none, theme, kinetra::DebugMenu::scale(camera.viewport), state, nullptr);
+    REQUIRE(session.end_screen());
+    return kinetra::ui::end_screen_layout(frame, {{0, 0}, camera.viewport}, *session.end_screen()).card;
+}
+
+enum class CardPart { seed_field, empty, fresh };
+enum class CardAnswer { nothing, same_maze, fresh_maze, takes_seed };
+
+struct CardClick {
+    CardAnswer answer{};
+    std::size_t sounds{};
+};
+
+CardClick click_on_card(kinetra::Vec2 viewport, CardPart part, bool over_menu) {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    camera.viewport = viewport;
+    SyntheticInput input;
+    session->advance(end_frame, input.press(Key::shift).tap(Key::control).next_frame(), camera);
+    input.release(Key::shift);
+    to_open_card(*session, input, camera);
+    kinetra::DebugMenu menu;
+    menu.screen_origin = kinetra::SettingsOverlay::debug_menu_origin;
+    const auto panel = menu.panel_rect(viewport, session->debug_rows().size());
+    const auto entry = seed_entry(*session, camera);
+    const auto target = part == CardPart::fresh        ? entry.fresh
+                        : part == CardPart::seed_field ? entry.field
+                                                       : end_card(*session, camera);
+    const float x = target.left() + 4;
+    const kinetra::Vec2 at{x, over_menu ? target.top() + 1 : target.bottom() - 2};
+    REQUIRE(target.contains(at));
+    REQUIRE(panel.contains(at) == over_menu);
+    const std::size_t earlier = session->sounds().size();
+    session->advance(end_frame, input.move_to(at).click().next_frame(), camera);
+    const std::size_t sounds = session->sounds().size() - earlier;
+    if (!session->end_screen())
+        return {session->seed() == 42 ? CardAnswer::same_maze : CardAnswer::fresh_maze, sounds};
+    session->advance(end_frame, input.type("7").next_frame(), camera);
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    REQUIRE_FALSE(session->end_screen());
+    return {session->seed() == 42 ? CardAnswer::nothing : CardAnswer::takes_seed, sounds};
+}
+
+void check_card_answers_alike(kinetra::Vec2 upright, kinetra::Vec2 wide) {
+    struct Case {
+        CardPart part;
+        kinetra::Vec2 viewport;
+        bool over_menu;
+        CardAnswer answer;
+    };
+    for (const Case &expected : {Case{CardPart::seed_field, upright, true, CardAnswer::takes_seed},
+                                 Case{CardPart::seed_field, wide, false, CardAnswer::takes_seed},
+                                 Case{CardPart::empty, wide, true, CardAnswer::same_maze},
+                                 Case{CardPart::empty, wide, false, CardAnswer::same_maze},
+                                 Case{CardPart::fresh, upright, false, CardAnswer::fresh_maze},
+                                 Case{CardPart::fresh, wide, false, CardAnswer::fresh_maze}}) {
+        CAPTURE(static_cast<int>(expected.part));
+        CAPTURE(expected.viewport.x);
+        CAPTURE(expected.over_menu);
+        const auto click = click_on_card(expected.viewport, expected.part, expected.over_menu);
+        CHECK(click.answer == expected.answer);
+        CHECK(click.sounds == 0);
+    }
+}
+}
+
+TEST_CASE(
+    "the seed's field and an empty part of Dotio's end card answer a click alike, with the same sound, over "
+    "the hidden debug menu and beside it, and NEW beside it (#1911, #1918)") {
+    check_card_answers_alike({320, 568}, {800, 480});
+}
+
+TEST_CASE("Dotio's end card answers a click alike over the hidden debug menu and beside it in larger windows "
+          "(#1911, #1918)") {
+    check_card_answers_alike({390, 844}, {900, 500});
+}
+
+TEST_CASE(
+    "a number half typed in the debug menu under Dotio's end card leaves the keys to the card (#1911)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    camera.viewport = {800, 480};
+    SyntheticInput input;
+    session->advance(end_frame, input.press(Key::shift).tap(Key::control).next_frame(), camera);
+    input.release(Key::shift);
+    idle(*session, input, camera, 1);
+    const auto row = kinetra_lab::debug_row_point(camera.viewport, session->debug_rows(), "UPS");
+    const kinetra::Vec2 at{120, row.y};
+    input.move_to(at);
+    const auto ups = session->application().ups;
+    session->advance(end_frame, input.type("9").next_frame(), camera);
+    to_open_card(*session, input, camera);
+    REQUIRE(end_card(*session, camera).contains(at));
+    session->advance(end_frame, input.tap(Key::enter).next_frame(), camera);
+    CHECK_FALSE(session->end_screen());
+    CHECK(session->seed() == 42);
+    CHECK(session->application().ups == ups);
+}
+
+TEST_CASE("a tap on Dotio's end card works while the mouse rests on the debug menu beside the card (#1911)") {
+    auto session = dotio::create_session(42, dotio::default_difficulty);
+    auto camera = end_camera();
+    SyntheticInput input;
+    session->advance(end_frame, input.press(Key::shift).tap(Key::control).next_frame(), camera);
+    input.release(Key::shift);
+    to_open_card(*session, input, camera);
+    input.move_to(kinetra_lab::debug_row_point(camera.viewport, session->debug_rows(), "UPS"));
+    idle(*session, input, camera, 2);
+    REQUIRE(session->end_screen());
+    const auto card = end_card(*session, camera);
+    session->advance(end_frame, input.touch_tap(1, card.corner + kinetra::Vec2{4, 4}).next_frame(), camera);
+    idle(*session, input, camera, 2);
+    CHECK_FALSE(session->end_screen());
+}
+
+namespace {
+struct CardOverMenu {
+    explicit CardOverMenu(kinetra::Vec2 viewport, int settled = 40) {
+        camera.viewport = viewport;
+        session->advance(end_frame, input.press(Key::shift).tap(Key::control).next_frame(), camera);
+        input.release(Key::shift);
+        idle(*session, input, camera, 5);
+        die(*session);
+        REQUIRE(frames_until_end_screen(*session, input, camera) <= 120);
+        idle(*session, input, camera, settled);
+        REQUIRE(session->application().debug);
+        card = end_card(*session, camera);
+        kinetra::DebugMenu menu;
+        menu.screen_origin = kinetra::SettingsOverlay::debug_menu_origin;
+        panel = menu.panel_rect(viewport, session->debug_rows().size());
+    }
+    std::size_t click(kinetra::Vec2 at) {
+        const std::size_t earlier = session->sounds().size();
+        session->advance(end_frame, input.move_to(at).click().next_frame(), camera);
+        return session->sounds().size() - earlier;
+    }
+
+    std::unique_ptr<dotio::Session> session{dotio::create_session(42, dotio::default_difficulty)};
+    kinetra::Camera2D camera{end_camera()};
+    SyntheticInput input;
+    kinetra::ui::Rect card, panel;
+};
+}
+
+TEST_CASE("the far corners of the end card's part over the hidden debug menu play Dotio's maze again, in "
+          "two upright windows and a large one (#1911)") {
+    for (const kinetra::Vec2 viewport : {kinetra::Vec2{320, 480}, {390, 844}, {1280, 800}})
+        for (const bool last : {false, true}) {
+            CAPTURE(viewport.x);
+            CAPTURE(last);
+            CardOverMenu shown(viewport);
+            const kinetra::Vec2 first_corner{std::max(shown.card.left(), shown.panel.left()) + 2,
+                                             std::max(shown.card.top(), shown.panel.top()) + 2};
+            const kinetra::Vec2 last_corner{std::min(shown.card.right(), shown.panel.right()) - 2,
+                                            std::min(shown.card.bottom(), shown.panel.bottom()) - 2};
+            const kinetra::Vec2 at = last ? last_corner : first_corner;
+            REQUIRE(shown.card.contains(at));
+            REQUIRE(shown.panel.contains(at));
+            CHECK(shown.click(at) == 0);
+            CHECK_FALSE(shown.session->end_screen());
+            CHECK(shown.session->seed() == 42);
+        }
+}
+
+TEST_CASE("the debug menu keeps a click right beside Dotio's end card, and the card takes one right inside "
+          "its edge (#1886, #1911)") {
+    for (const kinetra::Vec2 viewport : {kinetra::Vec2{800, 480}, {1280, 800}}) {
+        CAPTURE(viewport.x);
+        CardOverMenu shown(viewport);
+        const float y = (shown.card.top() + std::min(shown.card.bottom(), shown.panel.bottom())) / 2;
+        const kinetra::Vec2 outside{shown.card.left() - 2, y}, inside{shown.card.left() + 2, y};
+        REQUIRE(shown.panel.contains(outside));
+        REQUIRE(shown.panel.contains(inside));
+        CHECK_MESSAGE(shown.click(outside) == 1, "the menu's own click sound");
+        idle(*shown.session, shown.input, shown.camera, 2);
+        REQUIRE(shown.session->end_screen());
+        CHECK(shown.click(inside) == 0);
+        CHECK_FALSE(shown.session->end_screen());
+        CHECK(shown.session->seed() == 42);
+    }
+}
+
+TEST_CASE("an empty part of Dotio's end card over the hidden debug menu waits for the end screen's lock "
+          "(#1911)") {
+    CardOverMenu shown({800, 480}, 20);
+    const kinetra::Vec2 at = shown.card.corner + kinetra::Vec2{4, 4};
+    REQUIRE(shown.panel.contains(at));
+    shown.click(at);
+    idle(*shown.session, shown.input, shown.camera, 40);
+    REQUIRE_MESSAGE(shown.session->end_screen(), "a click from before the lock's end is lost");
+    shown.click(at);
+    CHECK_FALSE(shown.session->end_screen());
+}
+
+TEST_CASE("the debug menu takes the keys and the click again where Dotio's end card lay, in the next run "
+          "(#1911)") {
+    CardOverMenu shown({800, 480});
+    auto &application = shown.session->application();
+    const auto row = kinetra_lab::debug_row_point(shown.camera.viewport, shown.session->debug_rows(), "UPS");
+    const kinetra::Vec2 at{shown.card.left() + 40, row.y};
+    REQUIRE(shown.card.contains(at));
+    REQUIRE(shown.panel.contains(at));
+    REQUIRE(application.ups != 90);
+    shown.click(at);
+    REQUIRE_FALSE(shown.session->end_screen());
+    idle(*shown.session, shown.input, shown.camera, 2);
+    for (const std::string_view digit : {"9", "0"})
+        shown.session->advance(end_frame, shown.input.type(digit).next_frame(), shown.camera);
+    shown.session->advance(end_frame, shown.input.tap(Key::enter).next_frame(), shown.camera);
+    CHECK(application.ups == 90);
+    CHECK_MESSAGE(shown.click(at) == 1, "the menu's own click sound");
+}
+
 TEST_CASE(
     "a number half typed in the debug menu when Dotio's round ends keeps Enter from the end screen until "
     "the pointer leaves its row (#1886)") {

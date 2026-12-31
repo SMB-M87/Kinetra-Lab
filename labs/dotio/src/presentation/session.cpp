@@ -154,7 +154,7 @@ class DotioSession final : public Session {
     std::uint64_t round_resets_{};
     ui::TextFieldState seed_field_;
     bool seed_refused_{};
-    ui::Rect seed_control_, new_button_;
+    ui::Rect end_card_;
     dotio::Killcam killcam_;
     kinetra::Camera2D killcam_live_;
     dotio::ReplayRecorder replay_recorder_;
@@ -401,12 +401,13 @@ class DotioSession final : public Session {
         }
         return shown;
     }
+    bool end_card_has(const kinetra::Input &pointer) const {
+        return end_screen_ && end_card_.contains(kinetra::ui_actions(pointer).point.position);
+    }
     kinetra::Input end_screen_input(const kinetra::Input &pointer, bool modal, bool captured) const {
         if (modal)
             return idle_input(pointer);
-        const bool menu_has_pointer =
-            captured && !seed_control_.contains(pointer.mouse) && !new_button_.contains(pointer.mouse);
-        const kinetra::Input taken = menu_has_pointer ? keys_only(pointer) : pointer;
+        const kinetra::Input taken = captured ? keys_only(pointer) : pointer;
         return menu_.keys_captured() ? kinetra::without_keys(taken) : taken;
     }
     void take(EndChoice choice) {
@@ -433,7 +434,7 @@ class DotioSession final : public Session {
         application_.run_factor = 1;
         slowdown_ = end_slowdown(accessibility_->calm);
         end_screen_.reset();
-        seed_control_ = new_button_ = {};
+        end_card_ = {};
         killcam_.clear();
         feedback_.clear();
         drop_ghost();
@@ -470,8 +471,7 @@ class DotioSession final : public Session {
         const auto rects = dotio::seed_entry_layout(frame, area, *end_screen_);
         const bool field_shown =
             rects && rects->field.size.y > 0 && end_state_.opacity(frame.theme().motion) >= 1;
-        seed_control_ = field_shown ? rects->control : ui::Rect{};
-        new_button_ = rects ? rects->fresh : ui::Rect{};
+        end_card_ = ui::end_screen_layout(frame, area, *end_screen_).card;
         const auto actions = kinetra::ui_actions(frame.input());
         const kinetra::Vec2 pointer = actions.point.position;
         const bool typing = field_shown && seed_field_.focused;
@@ -616,8 +616,12 @@ class DotioSession final : public Session {
             guide_.take_next_view_key(input);
         const auto entries =
             logged(kinetra::entries_while_visible(menu_, [this] { return application_.debug_entries(); }));
-        const bool captured =
+        const bool on_menu =
             settings_.update_debug(gif_.left_for_game(settings_, panels), camera.viewport, menu_, entries);
+        const bool on_end_card = end_card_has(pointer);
+        if (on_end_card)
+            menu_.discard_typing();
+        const bool captured = on_menu && !on_end_card;
         const auto *before = application_.selected_enemy();
         const auto generation = before ? before->generation() : 0;
         kinetra::InspectorInput examination;
