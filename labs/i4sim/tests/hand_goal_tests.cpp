@@ -251,6 +251,36 @@ TEST_CASE("a mover sent to the goal of an idle one gets it, and neither makes ro
     CHECK(simulation.motion().contact_ticks() == 0);
 }
 
+TEST_CASE("a mover shut in behind a goal given by hand gets home, and the two do not make room for ever") {
+    struct Lane {
+        int columns, parking, first_wall;
+    };
+    for (const auto &[columns, parking, first_wall] : {Lane{5, 2, 0}, Lane{8, 5, 3}}) {
+        CAPTURE(columns);
+        const float corner = (float(columns) - 0.5f) * cell;
+        auto floor = open_floor({float(columns) * cell, 2 * cell}, Model::apm4220,
+                                {{100, 100}, {(float(parking) + 0.5f) * cell, 100}});
+        floor.zones = {
+            {"wall", {float(first_wall) * cell, cell}, {float(columns - 1 - first_wall) * cell, cell}}};
+        const std::vector<std::optional<Vec2>> goals{Vec2{corner, 100}};
+        auto simulation = by_hand(floor, goals);
+        const auto &movers = simulation.fleet().movers;
+        while (!all_stand_on(simulation, goals)) {
+            REQUIRE(simulation.time() < 10);
+            simulation.tick();
+        }
+        tick(simulation, 30);
+        const auto made_room = trips(simulation);
+        CHECK(made_room == 2);
+        CHECK(at_rest(movers[1]));
+        CHECK(movers[1].body.position == movers[1].parking);
+        CHECK(at_rest(movers[0]));
+        tick(simulation, 60);
+        CHECK(trips(simulation) == made_room);
+        CHECK(simulation.motion().contact_ticks() == 0);
+    }
+}
+
 TEST_CASE(
     "a mover that makes room at its hand goal has that goal again after a store, a change or a switch") {
     const Vec2 goal{1300, 300};

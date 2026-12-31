@@ -1009,6 +1009,8 @@ void MakeWay::release_stranded(Goals &goals) {
         }
         if (const auto left = goals.fleet.left_goal(i)) {
             return_to_hand_goal(goals, i, *left, *ended_[i]);
+            if (m.goal_source == GoalKind::automatic && i < waits_.size())
+                waits_[i].reset();
             continue;
         }
         if (m.moving()) {
