@@ -672,6 +672,26 @@ TEST_CASE("an i4sim snapshot refuses a blueprint or motion line that does not fi
     }
 }
 
+TEST_CASE(
+    "an i4sim snapshot numbers Original 0 and Reciprocal 1 and refuses the numbers of removed profiles") {
+    using i4sim::SteeringProfile;
+    const auto numbered = [](const std::string &number) {
+        auto text = pinned_snapshot();
+        const std::string line = "\nmotion ";
+        const auto at = text.find(line);
+        REQUIRE(at != std::string::npos);
+        const auto from = at + line.size();
+        text.replace(from, text.find(' ', from) - from, number);
+        return text;
+    };
+    CHECK(restored(numbered("0")).motion_settings().profile == SteeringProfile::original);
+    CHECK(restored(numbered("1")).motion_settings().profile == SteeringProfile::reciprocal);
+    for (const std::string number : {"2", "3", "4"}) {
+        CAPTURE(number);
+        CHECK_THROWS_AS(restored(numbered(number)), std::runtime_error);
+    }
+}
+
 TEST_CASE("each motion switch keeps its own place in an i4sim snapshot") {
     using Switch = bool &(*)(i4sim::MotionSettings &);
     const std::vector<std::pair<std::size_t, Switch>> switches{

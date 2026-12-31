@@ -18,6 +18,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -1460,6 +1461,68 @@ TEST_CASE("the number rows show their value and step it while the blueprint runs
     CHECK(controller.simulation().updates_per_second() == 200);
     CHECK(controller.simulation().running());
     CHECK(controller.message().empty());
+}
+
+namespace {
+const auto h_crossing = i4sim::test::showcase_blueprint("h-crossing");
+
+int legs_completed(i4sim::Simulation run, int wanted, double seconds) {
+    const double end = run.time() + seconds;
+    int legs = 0;
+    bool under_way = true;
+    while (legs < wanted && run.time() < end) {
+        run.tick();
+        const bool idle = std::ranges::all_of(run.fleet().movers, [](const i4sim::Mover &mover) {
+            return mover.lifecycle == i4sim::MoverLifecycle::idle;
+        });
+        legs += under_way && idle;
+        under_way = !idle;
+    }
+    CHECK(run.motion().collisions() == 0);
+    return legs;
+}
+}
+
+TEST_CASE("one press of a motion number leaves the h-crossing scene swapping its corners" *
+          doctest::test_suite("long")) {
+    for (const std::string label : {"SPEED", "FORCE", "HORIZON", "STEP"})
+        for (const bool up : {true, false}) {
+            CAPTURE(label);
+            CAPTURE(up);
+            FactoryController controller(42, true, 200);
+            REQUIRE(controller.load(h_crossing));
+            REQUIRE(controller.simulation().ticks() == 0);
+            open_section(controller, "MOTION");
+            const auto numbers = [&] {
+                const auto &motion = controller.simulation().motion_settings();
+                return std::tuple(motion.speed, motion.acceleration_limit, motion.horizon,
+                                  motion.steps_per_second);
+            };
+            const auto before = numbers();
+            step(controller, label, up);
+            REQUIRE(numbers() != before);
+            CHECK_MESSAGE(legs_completed(controller.simulation(), 2, 40) == 2, "The movers locked");
+        }
+}
+
+TEST_CASE("a finer STEP while the h-crossing scene runs leaves its movers swapping" *
+          doctest::test_suite("long")) {
+    for (std::uint64_t at = 100; at <= 700; at += 100) {
+        CAPTURE(at);
+        FactoryController controller(42, true, 200);
+        REQUIRE(controller.load(h_crossing));
+        open_section(controller, "MOTION");
+        auto run = controller.simulation();
+        run.run();
+        while (run.ticks() < at)
+            run.tick();
+        auto motion = run.motion_settings();
+        step(controller, "STEP");
+        motion.steps_per_second = controller.simulation().motion_settings().steps_per_second;
+        REQUIRE(motion.steps_per_second == 400);
+        run.configure_motion(motion);
+        CHECK_MESSAGE(legs_completed(run, 2, 40) == 2, "The movers locked");
+    }
 }
 
 TEST_CASE("reset parameters restores the default speed, force, horizon and step") {

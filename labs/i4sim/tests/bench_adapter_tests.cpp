@@ -288,6 +288,23 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
         "variants.a.geometry.guaranteeMutation needs guaranteedAvoidance");
 }
 
+TEST_CASE("an experiment's variant with a removed profile or safetyStop is refused by name") {
+    const auto refused = [](const std::string &settings) {
+        try {
+            (void)adapter({"test-environment"}, {{"a", settings}});
+        } catch (const std::exception &error) {
+            return std::string(error.what());
+        }
+        return std::string();
+    };
+    CHECK(refused(R"({"profile": "improved"})").find("Unknown profile: improved") != std::string::npos);
+    CHECK(refused(R"({"profile": "experimentalRvo"})").find("Unknown profile: experimentalRvo") !=
+          std::string::npos);
+    CHECK(refused(R"({"safetyStop": false})").find("Unknown property in variants.a: safetystop") !=
+          std::string::npos);
+    CHECK(refused(R"({"profile": "original"})").empty());
+}
+
 TEST_CASE("a variant's geometry object turns #245's switches on apart from its motion settings") {
     const auto bench =
         adapter({"test-environment"},

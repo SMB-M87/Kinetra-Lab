@@ -2857,6 +2857,38 @@ TEST_CASE("a motion tick is a pipeline of six systems and a mover's move one of 
     CHECK(step.collisions() == bench.collisions());
 }
 
+TEST_CASE("Original keeps SAFETY STOP when the guarantee, which it ignores, is switched on") {
+    const auto head_on = [](bool asks_guarantee) {
+        auto b = fixture();
+        b.producers.clear();
+        b.movers = {{"west", Model::apm4220, {600, 700}}, {"east", Model::apm4220, {1600, 700}}};
+        Simulation s(b);
+        s.set_workload(false);
+        auto motion = s.motion_settings();
+        motion.profile = SteeringProfile::original;
+        motion.geometry.guaranteed_avoidance = asks_guarantee;
+        motion.speed = 6 * 200;
+        motion.acceleration_limit = 6 * 200 * 200;
+        motion.horizon = 4.0 / 200;
+        s.configure_motion(motion);
+        REQUIRE(s.move_to(0, {1800, 700}));
+        REQUIRE(s.move_to(1, {400, 700}));
+        s.run();
+        return s;
+    };
+    auto asked = head_on(true), plain = head_on(false);
+    CHECK(safety_stop_on(asked.motion_settings()));
+    for (int tick = 0; tick < 3000; ++tick) {
+        asked.tick();
+        plain.tick();
+        for (std::size_t mover = 0; mover < 2; ++mover)
+            REQUIRE(asked.fleet().movers[mover].body.position == plain.fleet().movers[mover].body.position);
+    }
+    CHECK(asked.motion().safety_stops() > 0);
+    CHECK(asked.motion().safety_stops() == plain.motion().safety_stops());
+    CHECK(asked.motion().collisions() == 0);
+}
+
 TEST_CASE("without its step, SAFETY STOP cuts nothing and two movers touch that it keeps apart") {
     auto b = fixture();
     b.producers.clear();
@@ -3765,6 +3797,37 @@ TEST_CASE("the h-crossing scene swaps its corners in mirrored pairs and leaves n
     CHECK(s.motion().collisions() == 0);
 }
 
+TEST_CASE("the h-crossing scene goes on swapping from starts shifted by a rounding difference" *
+          doctest::test_suite("long")) {
+    const auto file = i4sim::test::showcase_blueprint("h-crossing");
+    const auto scenario = load_scenario(file);
+    REQUIRE(scenario);
+    for (std::uint32_t seed = 1; seed <= 6; ++seed) {
+        CAPTURE(seed);
+        auto blueprint = load_blueprint(file);
+        std::mt19937 random(seed);
+        for (auto &mover : blueprint.movers)
+            for (float *place : {&mover.position.x, &mover.position.y})
+                *place += 0.02f * (float(random() % 2001) / 1000 - 1);
+        Simulation s(blueprint);
+        apply_scenario(*scenario, s);
+        s.run();
+        constexpr int wanted_legs = 6;
+        int legs = 0;
+        bool under_way = true;
+        while (legs < wanted_legs && s.time() < 90) {
+            s.tick();
+            const bool idle = std::ranges::all_of(
+                s.fleet().movers, [](const Mover &m) { return m.lifecycle == MoverLifecycle::idle; });
+            legs += under_way && idle;
+            under_way = !idle;
+        }
+        CHECK_MESSAGE(legs == wanted_legs, "The movers locked");
+        CHECK(s.motion().collisions() == 0);
+        CHECK(s.motion().safety_stops() == 0);
+    }
+}
+
 TEST_CASE("a restarting scene is due once its movers have stood still for the pause") {
     const auto file = i4sim::test::showcase_blueprint("corridor-recovery");
     const auto scenario = load_scenario(file);
@@ -4660,6 +4723,36 @@ TEST_CASE("a scenario that names a removed profile or safetyStop is refused by n
     CHECK(refused(R"({"safetyStop": true})").find("Unknown property in scenario.motion: safetystop") !=
           std::string::npos);
     CHECK(refused(R"({"profile": "reciprocal"})").empty());
+}
+
+TEST_CASE("a scenario refuses a removed profile in any case and safetyStop with any value") {
+    const std::filesystem::path scene = "removed-names-in-any-case.json";
+    const auto refused = [&](const std::string &motion) {
+        std::ofstream(scene) << R"({"dimension": {"x": 960, "y": 960}, "movers": [], "producers": [],)"
+                             << R"("scenario": {"motion": )" << motion << "}}";
+        std::string message;
+        try {
+            (void)load_scenario(scene);
+        } catch (const std::runtime_error &error) {
+            message = error.what();
+        }
+        std::filesystem::remove(scene);
+        return message;
+    };
+    for (const std::string profile : {"Improved", "IMPROVED", "EXPERIMENTALRVO", "Experimental_RVO"}) {
+        CAPTURE(profile);
+        CHECK(refused(R"({"profile": ")" + profile + R"("})").find(profile) != std::string::npos);
+    }
+    for (const std::string motion :
+         {R"({"safetyStop": false})", R"({"SAFETYSTOP": true})", R"({"safetystop": null})",
+          R"({"profile": "original", "safetyStop": false})"}) {
+        CAPTURE(motion);
+        CHECK(refused(motion).find("safetystop") != std::string::npos);
+    }
+    for (const std::string profile : {"Original", "ORIGINAL", "Reciprocal", "RECIPROCAL"}) {
+        CAPTURE(profile);
+        CHECK(refused(R"({"profile": ")" + profile + R"("})").empty());
+    }
 }
 
 TEST_CASE("changing motion settings while running equals pausing around the change") {
