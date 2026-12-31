@@ -124,7 +124,7 @@ TEST_CASE("the film's enemy shoots nearly nine radii ahead of the player, in the
     float farthest = -std::numeric_limits<float>::infinity(), turned_back = 0, lead = 0, missed_by = 0;
     int ahead = 0, shown_from = -1, lands_in = -1;
     bool hunted = false;
-    std::vector<int> hits;
+    std::vector<int> hits, fired;
     for (int picture = 0; picture < Chase::pictures; ++picture) {
         if (picture == Chase::slowed_in)
             chase.can_be_hit();
@@ -136,6 +136,7 @@ TEST_CASE("the film's enemy shoots nearly nine radii ahead of the player, in the
             for (const auto &aim : chase.aims())
                 if (aim.shot_at > seen) {
                     shots.push_back({aim.arrow, aim.at, true, false});
+                    fired.push_back(picture);
                     ahead += kinetra::distance(aim.at, here) > radius;
                 }
             seen = double(application.ticks_total());
@@ -174,6 +175,7 @@ TEST_CASE("the film's enemy shoots nearly nine radii ahead of the player, in the
     CHECK(world.reset_count() == 0);
     CHECK(hits == std::vector{Chase::arrives_in});
     CHECK(shots.size() == 7);
+    CHECK(fired == std::vector{0, 4, 4, 13, 24, 28, 127});
     CHECK(ahead == 7);
     CHECK(met == 4);
 }

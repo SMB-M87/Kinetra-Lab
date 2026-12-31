@@ -226,6 +226,11 @@ class HiddenFilm(unittest.TestCase):
         line = next(line for line in timeline.LINES if line.key == "oops")
         self.assertGreaterEqual(timeline.when("hand", timeline.HAND_TURNS_TO_IT), timeline.spoken(line)[1])
 
+    def test_every_shot_that_is_seen_is_heard(self) -> None:
+        checked = (CAPTURE / "tests/film_takes_tests.cpp").read_text(encoding="utf-8")
+        fired = map(int, re.search(r"fired == std::vector\{([\d, ]+)\}", checked)[1].split(","))
+        self.assertEqual(sorted(set(fired)), list(timeline.SHOTS_FIRED))
+
     def test_the_hand_is_yours_as_it_gives_the_food_and_the_picture_is_held(self) -> None:
         line = next(line for line in timeline.LINES if line.key == "yours")
         begin, end = timeline.spoken(line)
