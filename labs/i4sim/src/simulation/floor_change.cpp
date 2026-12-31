@@ -139,9 +139,8 @@ Refusal mover_in(const Simulation &run, const CarriedUnits &movers, Aabb taken) 
         for (std::size_t i = 0; i < run.fleet().movers.size(); ++i) {
             const auto &mover = run.fleet().movers[i];
             const bool there = conflict == FloorConflict::mover_there;
-            const Vec2 place = there ? mover.body.position : mover.parking;
-            if (stays_put(movers, i) && (taken.overlaps(box_at(mover, place)) ||
-                                         (!there && taken.overlaps(box_at(mover, start_place(mover))))))
+            const Vec2 place = there ? mover.body.position : start_place(mover);
+            if (stays_put(movers, i) && taken.overlaps(box_at(mover, place)))
                 return ChangeRefusal{conflict, mover.definition.id};
         }
     return std::nullopt;

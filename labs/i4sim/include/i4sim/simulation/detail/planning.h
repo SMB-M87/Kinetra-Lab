@@ -123,6 +123,7 @@ class Planning {
     kinetra::ReservationSettings reservation_;
     kinetra::ReservationTable table_;
     PlanningTimes times_;
+    float braking_{};
     std::vector<std::uint8_t> ignored_;
     std::vector<MoverPlan> plans_;
     std::vector<PlanCause> pending_;
