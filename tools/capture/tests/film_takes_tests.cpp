@@ -124,7 +124,10 @@ TEST_CASE("the film's enemy shoots nearly nine radii ahead of the player, in the
     float farthest = -std::numeric_limits<float>::infinity(), turned_back = 0, lead = 0, missed_by = 0;
     int ahead = 0, shown_from = -1, lands_in = -1;
     bool hunted = false;
+    std::vector<int> hits;
     for (int picture = 0; picture < Chase::pictures; ++picture) {
+        if (picture == Chase::slowed_in)
+            chase.can_be_hit();
         for (int step = 0; step < Stage::film_steps_per_frame; ++step) {
             chase.step(Chase::speed(picture));
             const Vec2 here = place();
@@ -136,6 +139,9 @@ TEST_CASE("the film's enemy shoots nearly nine radii ahead of the player, in the
                     ahead += kinetra::distance(aim.at, here) > radius;
                 }
             seen = double(application.ticks_total());
+            for (const auto &moment : world.moments())
+                if (moment.kind == dotio::MomentKind::player_hit)
+                    hits.push_back(picture);
             std::size_t slot = 0;
             for (const auto &arrow : world.get_arrows()) {
                 for (auto &shot : shots)
@@ -166,8 +172,9 @@ TEST_CASE("the film's enemy shoots nearly nine radii ahead of the player, in the
     CHECK(turned_back == 0);
     CHECK_FALSE(hunted);
     CHECK(world.reset_count() == 0);
-    CHECK(shots.size() == 5);
-    CHECK(ahead == 5);
+    CHECK(hits == std::vector{Chase::arrives_in});
+    CHECK(shots.size() == 7);
+    CHECK(ahead == 7);
     CHECK(met == 4);
 }
 

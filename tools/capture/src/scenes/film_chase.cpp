@@ -6,6 +6,7 @@
 #include "dotio/picking.h"
 #include "dotio/presentation/presentation.h"
 
+#include <kinetra/runtime/effects.h>
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/scene.h>
 #include <kinetra/simulation/math.h>
@@ -52,7 +53,7 @@ Vec2 place_of_arrow(dotio::Simulation &world, std::size_t slot) {
 }
 }
 
-Chase::Chase(double lead) : application_(chase_seed, dotio::Difficulty::hard) {
+Chase::Chase(double lead) : application_(chase_seed, dotio::Difficulty::hard), feedback_(chase_seed) {
     application_.debug = true;
     application_.invulnerable = true;
     camera_.viewport = {1920, 1080};
@@ -62,11 +63,9 @@ Chase::Chase(double lead) : application_(chase_seed, dotio::Difficulty::hard) {
 }
 
 double Chase::speed(int picture) {
-    const auto share = [picture](int from, int to) {
-        return kinetra::smoothstep(static_cast<float>(picture - from) / static_cast<float>(to - from));
-    };
-    const float slowed = kinetra::lerp(1.f, static_cast<float>(slowest), share(shot_in, slowed_in));
-    return kinetra::lerp(slowed, static_cast<float>(afterwards), share(arrives_in, speeds_up_in));
+    const float slowed =
+        kinetra::smoothstep(static_cast<float>(picture - shot_in) / static_cast<float>(slowed_in - shot_in));
+    return kinetra::lerp(1.f, static_cast<float>(slowest), slowed);
 }
 
 WorldStaging Chase::seen_in(int picture) {
@@ -86,6 +85,7 @@ void Chase::step(double speed) {
     for (const auto &arrow : world.get_arrows())
         flying.push_back(arrow.is_active);
     application_.advance(Stage::step_seconds * speed, commands, camera_);
+    feedback_.advance(Stage::step_seconds, world, {});
     follow_arrows(flying);
 }
 
@@ -141,6 +141,9 @@ Vec2 Chase::draw(kinetra::Runtime &runtime, const WorldStaging &staging) {
     const auto &player = application_.simulation().get_player().body;
     const kinetra::SceneCamera eye{runtime.camera, staging.view};
     draw_watched(runtime, eye);
+    auto hurt = dotio::feedback_color::hurt;
+    hurt.a = kinetra::feedback_playful.flash_opacity;
+    kinetra::draw_flash(runtime, feedback_.flash(), hurt, {{0, 0}, runtime.camera.viewport});
     runtime.end();
     return eye.screen(kinetra::at_height(dotio::to_world(player.position), 0)).value();
 }

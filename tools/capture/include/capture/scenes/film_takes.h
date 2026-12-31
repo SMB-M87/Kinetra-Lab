@@ -1,7 +1,9 @@
 #pragma once
 #include "capture/scenes/scenes.h"
+#include "capture/stage.h"
 
 #include "dotio/application.h"
+#include "dotio/presentation/feedback.h"
 #include "evo/application.h"
 #include "evo/presentation/session.h"
 #include "i4sim/controller.h"
@@ -71,10 +73,11 @@ class Chase {
         double shot_at, arrives;
         std::size_t arrow;
     };
-    static constexpr double lead_seconds = 167.3;
+    static constexpr int sooner = 5;
+    static constexpr double lead_seconds = 167.3 - static_cast<double>(sooner) / Stage::film_fps;
     static constexpr double watched_shot = 10086;
-    static constexpr int pictures = 182, shot_in = 23, slowed_in = 33, arrives_in = 137, speeds_up_in = 163;
-    static constexpr double slowest = 0.16, afterwards = 0.4;
+    static constexpr int pictures = 154, shot_in = 28, slowed_in = 38, arrives_in = 142;
+    static constexpr double slowest = 0.16;
     static constexpr kinetra::SceneView pack_view{kinetra::ViewMode::perspective, kinetra::radians(30), 0,
                                                   kinetra::radians(45)};
     static constexpr WorldStaging round_the_player{pack_view, {-5.5f, 2}, 23};
@@ -84,6 +87,7 @@ class Chase {
     static double speed(int picture);
     static WorldStaging seen_in(int picture);
     void step(double speed = 1);
+    void can_be_hit() { application_.invulnerable = false; }
     kinetra::Vec2 draw(kinetra::Runtime &runtime, const WorldStaging &staging);
 
     dotio::Application &application() { return application_; }
@@ -97,6 +101,7 @@ class Chase {
     void draw_watched(kinetra::Runtime &runtime, const kinetra::SceneCamera &eye);
 
     dotio::Application application_;
+    dotio::Feedback feedback_;
     kinetra::Camera2D camera_;
     std::vector<Aim> aims_;
     std::size_t corner_{};

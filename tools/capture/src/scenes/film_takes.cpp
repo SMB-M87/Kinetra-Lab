@@ -71,6 +71,8 @@ void chase(Stage &stage) {
     Chase chase;
     std::vector<Vec2> player, ring;
     stage.record_drawn(Chase::pictures, [&](int frame) {
+        if (frame == Chase::slowed_in)
+            chase.can_be_hit();
         for (int step = 0; step < Stage::film_steps_per_frame; ++step)
             chase.step(Chase::speed(frame));
         player.push_back(chase.draw(stage.runtime(), Chase::seen_in(frame)));
