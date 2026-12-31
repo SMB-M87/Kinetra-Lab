@@ -1390,9 +1390,10 @@ TEST_CASE("with ties by travel a mover that drives by its plan passes a pillar o
 }
 
 namespace {
-float farthest_from_other_factory(const std::string &name, const FloorTransform &transform, int ticks) {
+float farthest_from_other_factory(const std::string &name, const FloorTransform &transform, int ticks,
+                                  std::uint32_t seed = 3) {
     const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / (name + ".json"));
-    Simulation base(blueprint, 3), other(i4sim::test::transformed(blueprint, transform), 3);
+    Simulation base(blueprint, seed), other(i4sim::test::transformed(blueprint, transform), seed);
     for (auto *simulation : {&base, &other}) {
         simulation->configure_motion(every_planning_switch());
         simulation->run();
@@ -1424,6 +1425,16 @@ TEST_CASE("with ties by travel a factory that drives by plans turns with its flo
 TEST_CASE("with ties by travel a factory that drives by plans keeps its paths in any order of movers") {
     const auto movers = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json").movers.size();
     CHECK(farthest_from_other_factory("3840x2400", reversed(movers), 6000) < divergence_mm);
+}
+
+TEST_CASE("with ties by travel the ways out of close starting places are the same in any order of movers") {
+    const auto movers = load_blueprint(i4sim::test::blueprint_directory() / "4320x2400.json").movers.size();
+    CHECK(farthest_from_other_factory("4320x2400", reversed(movers), 1000) < divergence_mm);
+}
+
+TEST_CASE("with ties by travel a factory keeps its plans in any order of movers that carry no product") {
+    const auto movers = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json").movers.size();
+    CHECK(farthest_from_other_factory("3840x2400", reversed(movers), 8700, 7) < divergence_mm);
 }
 
 TEST_CASE(
