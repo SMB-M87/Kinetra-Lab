@@ -211,10 +211,10 @@ index 0000000..f80e605
 +}
 diff --git a/tools/capture/src/scenes/film_skater.cpp b/tools/capture/src/scenes/film_skater.cpp
 new file mode 100644
-index 0000000..af9e7e6
+index 0000000..4338c59
 --- /dev/null
 +++ b/tools/capture/src/scenes/film_skater.cpp
-@@ -0,0 +1,230 @@
+@@ -0,0 +1,221 @@
 +#include "capture/scenes/film_skater.h"
 +
 +#include "capture/stage.h"
@@ -269,6 +269,7 @@ index 0000000..af9e7e6
 +};
 +
 +constexpr Eye beside_the_ledge{{-7.4f, -12.6f, 1.7f}, {-5.0f, -14.3f, 0.95f}, 0.85f, 0.55f};
++constexpr Eye below_the_ledge{{-7.4f, -12.6f, 1.7f}, {-5.0f, -14.3f, 0.5f}, 0.95f, 0.5f};
 +constexpr Eye below_the_stairs{{-3.2f, -21.6f, 0.9f}, {-5.7f, -19.2f, 0.7f}, 0.75f, 0.3f};
 +constexpr Eye at_the_heap{{-10.6f, -17.2f, 1.6f}, {-7.6f, -14.6f, 0.7f}, 0.85f, 0.3f};
 +
@@ -361,8 +362,11 @@ index 0000000..af9e7e6
 +void six_at_once(Stage &stage) {
 +    film::Play play;
 +    for (const auto number : {83u, 86u, 108u, 110u, 112u, 113u}) {
-+        play.riders.push_back(cut(attempt(number).states, {{2.5, 5.2, 1}}));
-+        play.shirts.push_back(attempt(number).rider);
++        const auto &tried = attempt(number);
++        States still_lying(tried.states.begin(),
++                           tried.states.begin() + std::ptrdiff_t(tried.length) + ticks_per_second);
++        play.riders.push_back(cut(still_lying, {{2.5, 5.2, 1}}));
++        play.shirts.push_back(tried.rider);
 +    }
 +    show(stage, std::move(play), at_the_heap);
 +}
@@ -396,25 +400,12 @@ index 0000000..af9e7e6
 +         beside_the_fall(tried, falls[at].side));
 +}
 +
-+void take_six(Stage &stage) {
-+    constexpr double lead = 0.6;
-+    const auto &tried = attempt(165);
-+    const auto &ridden = practice().ridden.at(tried.rider);
-+    const auto begin = ridden.begin() + std::ptrdiff_t(tried.begin);
-+    States ride(begin - std::ptrdiff_t(lead * ticks_per_second), begin);
-+    if (kinetra::length(place(ride.back()) - place(tried.states.front())) > 0.1f)
-+        throw std::logic_error("The film's last fall does not follow from the ride before it");
-+    ride.insert(ride.end(), tried.states.begin(), tried.states.end());
-+    const double end = lead + double(tried.length) / ticks_per_second;
-+    show(stage, {.riders = {cut(ride, {{0, end + 0.6, 1}})}, .shirts = {tried.rider}},
-+         beside_the_fall(tried, -1));
-+}
-+
 +constexpr std::array clean_jump{Stretch{1.9, 2.75, 1}, Stretch{2.75, 4.05, 0.5}, Stretch{4.05, 4.5, 1}};
 +constexpr std::array rewound{Stretch{4.5, 1.9, 3.25}};
 +constexpr std::array down_the_stairs{Stretch{0.4, 2.1, 1}};
 +constexpr std::array third_try{Stretch{2.4, 4.0, 1}};
 +constexpr std::array fourth_try{Stretch{2.45, 4.45, 1}};
++constexpr std::array sixth_try{Stretch{2.2, 5.05, 1}};
 +
 +Scene film_scene(std::string_view name, void (*script)(Stage &), int width = 1920) {
 +    return {name, SceneKind::clip, width, width * 9 / 16, script, Gallery::film};
@@ -440,7 +431,7 @@ index 0000000..af9e7e6
 +        film_scene("film-rewind-clip", one_try<21, beside_the_ledge, rewound>),
 +        film_scene("film-six-at-once-clip", six_at_once),
 +        film_scene("film-whole-jump-clip", whole_jump),
-+        film_scene("film-take-six-clip", take_six)};
++        film_scene("film-take-six-clip", one_try<59, below_the_ledge, sixth_try>)};
 +    add_falls(scenes, std::make_index_sequence<falls.size()>{});
 +    return scenes;
 +}
