@@ -79,10 +79,11 @@ PIECES = (
     Piece(HAND, -5, (
         Part(at("hand"), HEART | {"pad", "sparse"}),
         Part(when("hand", timeline.HOME_SEEN), THIN | {"heart", "bass", "motif"}),
-        Part(when("hand", timeline.HOME_SEEN + 4 * HAND.beat), THIN | {"bass", "motif", "wide"}),
+        Part(when("hand", timeline.HOME_SEEN + 3 * HAND.beat), THIN | {"bass", "motif", "wide"}),
         Part(when("hand", timeline.HAND_TAKES), HEART | {"held"}),
         Part(when("hand", timeline.HAND_PUTS_DOWN), THIN | {"bass", "quick"}),
         Part(flood_stop()[1], HEART | {"held", "sparse"}),
+        Part(when("hand", timeline.FOOD_GIVEN), THIN | {"heart", "bass", "motif", "wide", "home"}),
     ), flood_stop()),
     Piece(END, 0, (
         Part(at("other-jump"), THIN | {"bass", "motif"}),

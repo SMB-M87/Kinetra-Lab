@@ -13,10 +13,12 @@ from .timeline import FALLS, SECONDS, SHOTS, SHOTS_FIRED, at, ends, spoken, when
 FRAME = 1 / timeline.RATE
 CHORDS = ((57, 60, 64, 71), (57, 60, 65, 72), (55, 60, 64, 72), (55, 59, 62, 71))
 ROOTS = (45, 41, 48, 43)
+HOME = 2
 LAST_CHORD = (57, 64, 69, 76)
 MOTIF = (0, 2, 1, 2, 0, 2, 1, 3)
 OCTAVE = 12
 JOINED, RINGS_ON = 0.25, 0.3
+PIECES_OF_FOOD, FOOD_PITCH, WARM_CHORD = 12, 380, (67, 71, 74, 79)
 SPARSE, HELD, SECOND_HEARTBEAT = (2, 1, 0, 3), 76, 0.36
 LINE = {line.key: line for line in timeline.LINES}
 
@@ -25,14 +27,18 @@ def higher(notes: tuple[int, ...], by: int) -> tuple[int, ...]:
     return tuple(note + by for note in notes)
 
 
+def chord_place(layers: frozenset[str], bar: int) -> int:
+    return HOME if "home" in layers else bar % len(CHORDS)
+
+
 def play_chord(music: Bus, chord: rhythm.Chord, lift: int) -> None:
     lands = chord.part.lands and chord.place == 0
+    own = CHORDS[chord_place(chord.part.layers, chord.place)]
     if "pad" in chord.part.layers:
-        notes = LAST_CHORD if lands else CHORDS[chord.place % len(CHORDS)]
+        notes = LAST_CHORD if lands else own
         music.play(pad(higher(notes, lift), chord.seconds + JOINED, JOINED, JOINED), chord.at, 0.75)
     if "wide" in chord.part.layers:
-        notes = CHORDS[chord.place % len(CHORDS)]
-        music.play(pad(higher(notes, lift + OCTAVE), chord.seconds + JOINED, JOINED, JOINED), chord.at, 1.1)
+        music.play(pad(higher(own, lift + OCTAVE), chord.seconds + JOINED, JOINED, JOINED), chord.at, 1.1)
     if "held" in chord.part.layers:
         music.play(pad((HELD + lift,), chord.seconds + JOINED, JOINED, JOINED), chord.at, 1.6)
     if lands:
@@ -50,8 +56,9 @@ def play_drums(music: Bus, beat: rhythm.Beat, long: float) -> None:
 
 
 def play_beat(music: Bus, beat: rhythm.Beat, long: float, lift: int) -> None:
-    layers, bar = beat.part.layers, beat.place // rhythm.BAR
-    root, chord = ROOTS[bar % len(ROOTS)] + lift, higher(CHORDS[bar % len(CHORDS)], lift + OCTAVE)
+    layers = beat.part.layers
+    place = chord_place(layers, beat.place // rhythm.BAR)
+    root, chord = ROOTS[place] + lift, higher(CHORDS[place], lift + OCTAVE)
     if "drums" in layers:
         play_drums(music, beat, long)
     elif "heart" in layers:
@@ -161,12 +168,19 @@ def i4sim(music: Bus, effects: Bus) -> None:
     music.play(bell(91), spoken(LINE["sorry"])[1] + 0.1, 0.16)
 
 
-def evo(_: Bus, effects: Bus) -> None:
+def food_falls(music: Bus, effects: Bus, begin: float) -> None:
+    for place in range(PIECES_OF_FOOD):
+        effects.play(tick(FOOD_PITCH + place % 4 * 60, 0.05, 90), begin + place * 0.045, 0.16, (place % 5 - 2) * 0.2)
+    for place, note in enumerate(WARM_CHORD):
+        music.play(pluck(note, 1.6, 0.35), begin + place * 0.09, 0.34, (-1) ** place * 0.25)
+
+
+def evo(music: Bus, effects: Bus) -> None:
     out, flood, end = (when("hand", picture) for picture in
                        (timeline.HOME_SEEN, timeline.FLOOD_CHOSEN, timeline.SHOTS["hand"].frames))
     effects.play(fire(out + 0.3 - at("hand")), at("hand"), 0.2)
     effects.play(fire(flood - out), out, 0.6, -0.3)
-    for picture, pitch in ((timeline.HAND_OPENS, 1500), (timeline.HAND_OPENS_AGAIN, 1500)):
+    for picture, pitch in ((timeline.HAND_OPENS, 1500), (timeline.HAND_OPENS_AGAIN, 1500), (timeline.HAND_OPENS_KINDLY, 1200)):
         effects.play(tick(pitch, 0.06, 70), when("hand", picture), 0.35, -0.2)
     effects.play(lifted(), when("hand", timeline.HAND_TAKES), 0.5, -0.3)
     effects.play(disc(), when("hand", timeline.HAND_PUTS_DOWN), 0.8, 0.6)
@@ -174,6 +188,8 @@ def evo(_: Bus, effects: Bus) -> None:
     effects.play(tick(900, 0.08, 60), flood, 0.4, -0.2)
     effects.play(hiss(), flood, 0.55, -0.3)
     effects.play(water(end - flood, when("hand", timeline.WATER_FULL) - flood), flood, 0.8, -0.2)
+    food_falls(music, effects, when("hand", timeline.FOOD_GIVEN))
+    music.play(bell(WARM_CHORD[-1]), when("hand", timeline.FIRST_BITE), 0.3, -0.2)
 
 
 def other_jump(_: Bus, effects: Bus) -> None:
