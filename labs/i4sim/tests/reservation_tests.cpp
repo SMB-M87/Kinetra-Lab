@@ -44,6 +44,21 @@ MotionSettings driving() {
     return settings;
 }
 
+MotionSettings new_default() {
+    MotionSettings settings;
+    settings.profile = SteeringProfile::reciprocal;
+    settings.heatmap = false;
+    settings.parking_traffic = settings.make_way = settings.departure_check = true;
+    settings.numerics.route_ties_by_travel = true;
+    settings.geometry.guaranteed_avoidance = true;
+    settings.planning = {.wait_for_graph = true,
+                         .detour_clearance = true,
+                         .assignment = WorkAssignment::together,
+                         .reservations = true,
+                         .demand_parking = true};
+    return settings;
+}
+
 Simulation on_floor(std::string_view floor, const MotionSettings &settings = driving(),
                     std::uint32_t seed = 1) {
     const auto file = floor == "test-environment"
@@ -943,6 +958,55 @@ TEST_CASE("a mover whose goal changes every tick still drives by its plans to wh
         REQUIRE(simulation.planning().check(simulation.fleet()).conflicts == 0);
     }
     CHECK(simulation.motion().collisions() == 0);
+}
+
+TEST_CASE("movers whose braking never ends stay in place under plans, and drive once they can brake") {
+    for (const double force : {double(std::numeric_limits<float>::min()) * 200 * 200, 1e-40}) {
+        CAPTURE(force);
+        auto simulation = meeting_in_a_hall();
+        const auto &movers = simulation.fleet().movers;
+        auto settings = new_default();
+        settings.acceleration_limit = force;
+        REQUIRE_NOTHROW(simulation.configure_motion(settings));
+        const std::vector<Vec2> places{movers[0].body.position, movers[1].body.position};
+        for (int tick = 0; tick < 400; ++tick) {
+            REQUIRE_NOTHROW(simulation.tick());
+            for (std::size_t i = 0; i < places.size(); ++i) {
+                REQUIRE(movers[i].moving());
+                REQUIRE(movers[i].body.position == places[i]);
+            }
+            REQUIRE(simulation.planning().check(simulation.fleet()).conflicts == 0);
+        }
+        auto back = restored(snapshot_of(simulation));
+        for (int tick = 0; tick < 200; ++tick) {
+            simulation.tick();
+            REQUIRE_NOTHROW(back.tick());
+        }
+        CHECK(snapshot_of(back) == snapshot_of(simulation));
+
+        simulation.configure_motion(new_default());
+        for (int tick = 0; tick < 4000 && (movers[0].moving() || movers[1].moving()); ++tick)
+            simulation.tick();
+        CHECK(kinetra::distance(movers[0].body.position, places[1]) < 1);
+        CHECK(kinetra::distance(movers[1].body.position, places[0]) < 1);
+        CHECK(simulation.motion().collisions() == 0);
+    }
+}
+
+TEST_CASE("a mover alone whose braking never ends still lets its stall be observed while it has a plan") {
+    auto floor = meeting_in_a_hall().blueprint();
+    floor.movers.pop_back();
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    auto settings = new_default();
+    settings.acceleration_limit = double(std::numeric_limits<float>::min()) * 200 * 200;
+    simulation.configure_motion(settings);
+    REQUIRE(simulation.move_to(0, {2500, 700}));
+    simulation.run();
+    for (int tick = 0; tick < 200; ++tick)
+        REQUIRE_NOTHROW(simulation.tick());
+    CHECK(simulation.planning().plans()[0].planned);
+    CHECK(simulation.stalls().details(0));
 }
 
 TEST_CASE("a snapshot with any word of a plan replaced is refused or runs on") {
