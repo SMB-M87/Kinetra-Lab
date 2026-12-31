@@ -120,9 +120,11 @@ WorldStaging Land::on_the_way_in(const WorldStaging &from, float share, float ho
 void Land::draw(kinetra::Runtime &runtime, const WorldStaging &staging) {
     auto seen = camera(staging);
     const Vec2 shown = runtime.camera.viewport;
+    memory_->accessibility->calm = true;
     runtime.begin();
     runtime.draw_into({shown * (1 - panels_out_of_sight) / 2, shown * panels_out_of_sight}, seen,
                       [&] { session_->render(runtime); });
     runtime.end();
+    memory_->accessibility->calm = false;
 }
 }
