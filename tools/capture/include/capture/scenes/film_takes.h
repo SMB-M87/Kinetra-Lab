@@ -36,10 +36,11 @@ class Guess {
     };
     static constexpr std::size_t moves_before = 7;
     static constexpr Staging with_room_for_letters{{4, 4}, 9.2f};
-    static constexpr int unfolds_at = 48, player_moves_at = 108;
-    static constexpr double slowed = 0.45;
+    static constexpr int unfolds_at = 43, player_moves_at = 97, turned_by = 133;
+    static constexpr double turning = 0.3, thinking = 0.8;
 
     explicit Guess(std::size_t moves = moves_before);
+    static double speed(int picture);
     void step(double speed = 1);
     void play_on();
     void unfold();

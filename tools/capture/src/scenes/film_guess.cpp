@@ -63,6 +63,12 @@ void Guess::play_on() {
         table_.place(sensible_move(table_.match()).square);
 }
 
+double Guess::speed(int picture) {
+    if (picture <= player_moves_at)
+        return 1;
+    return picture <= turned_by ? turning : thinking;
+}
+
 void Guess::step(double speed) {
     const double elapsed = Stage::step_seconds * speed;
     effects_.advance(elapsed, table_, reversi::theme().motion);

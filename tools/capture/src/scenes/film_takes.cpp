@@ -61,7 +61,7 @@ void wrong_guess(Stage &stage) {
         if (frame == Guess::player_moves_at)
             guess.leave_the_line();
         for (int step = 0; step < Stage::film_steps_per_frame; ++step)
-            guess.step(frame > Guess::player_moves_at ? Guess::slowed : 1);
+            guess.step(Guess::speed(frame));
         guess.draw(stage.runtime(), Guess::with_room_for_letters);
     });
 }
