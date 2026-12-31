@@ -257,8 +257,8 @@ try: Zoom in on a narrow aisle and count its cells.
 
 ```card id=i4sim.layer.reservations
 title: Reservations
-what: The floor each moving mover has reserved, in its own color: fainter further ahead, outlined where it ends.
-why: Movers that plan ahead hold a place for a time, so no two take it at once; without that the layer is empty.
+what: The floor each moving mover has reserved: a band that fades with time and ends in an outline.
+why: Movers that plan ahead hold a place for a time; without planning the layer is empty.
 try: Find two bands that cross and watch which mover passes first.
 ```
 

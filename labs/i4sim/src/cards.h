@@ -721,10 +721,8 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
         kinetra::ui::ExplainCard{
             "i4sim.layer.reservations",
             "Reservations",
-            "The floor each moving mover has reserved, in its own color: fainter further ahead, outlined "
-            "where it ends.",
-            "Movers that plan ahead hold a place for a time, so no two take it at once; without that the "
-            "layer is empty.",
+            "The floor each moving mover has reserved: a band that fades with time and ends in an outline.",
+            "Movers that plan ahead hold a place for a time; without planning the layer is empty.",
             "Find two bands that cross and watch which mover passes first.",
             "labs/i4sim/docs/cards.md#layers",
         },
