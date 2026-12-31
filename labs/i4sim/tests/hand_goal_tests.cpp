@@ -199,6 +199,42 @@ std::string replaced(std::string text, std::string_view from, std::string_view t
     REQUIRE(at != std::string::npos);
     return text.replace(at, from.size(), to);
 }
+
+Simulation two_movers_making_room() {
+    constexpr float apart = 2800;
+    auto floor = open_floor({apart + 2600, 400}, Model::apm4220,
+                            {{900, 100}, {100, 300}, {apart + 900, 100}, {apart + 100, 300}});
+    for (const float from : {0.f, apart})
+        for (const float x :
+             {0.f, 200.f, 400.f, 600.f, 1000.f, 1200.f, 1400.f, 1800.f, 2000.f, 2200.f, 2400.f})
+            floor.zones.push_back({"wall " + std::to_string(int(from + x)), {from + x, 0}, {cell, cell}});
+    floor.zones.push_back({"between", {2600, 0}, {cell, 2 * cell}});
+    const std::vector<std::optional<Vec2>> goals{Vec2{1300, 300}, std::nullopt, Vec2{apart + 1300, 300},
+                                                 std::nullopt};
+    auto simulation = by_hand(floor, goals);
+    while (!all_stand_on(simulation, goals)) {
+        REQUIRE(simulation.time() < 10);
+        simulation.tick();
+    }
+    REQUIRE(simulation.move_to(1, {2500, 300}));
+    tick(simulation, 0.5);
+    REQUIRE(simulation.move_to(3, {apart + 2500, 300}));
+    while (!simulation.fleet().left_goal(0) || !simulation.fleet().left_goal(2)) {
+        REQUIRE(simulation.time() < 20);
+        simulation.tick();
+    }
+    return simulation;
+}
+
+std::string heading(const Simulation &simulation) {
+    const auto text = stored(simulation);
+    return text.substr(0, text.find('\n'));
+}
+
+void rests_on(const Simulation &simulation, std::size_t mover, Vec2 place) {
+    CHECK(simulation.fleet().movers[mover].body.position == place);
+    CHECK(at_rest(simulation.fleet().movers[mover]));
+}
 }
 
 TEST_CASE("two rows of movers pass one that stands at a goal given by hand, and all keep their goals") {
@@ -333,6 +369,175 @@ TEST_CASE(
         }
         CHECK_THROWS_WITH_AS(restored(replaced(text, "i4sim-state 11", "i4sim-state 12")),
                              doctest::Contains("version 6 to 11"), std::runtime_error);
+    }
+}
+
+TEST_CASE("a mover that makes room is on its way to its hand goal whenever the reservations go off") {
+    auto simulation = on_the_way_to_its_refuge();
+    auto without = new_default();
+    without.planning.reservations = false;
+    int moments = 0;
+    while (simulation.fleet().left_goal(0)) {
+        REQUIRE(simulation.time() < 20);
+        for (const auto &motion : {without, MotionSettings{}}) {
+            auto run = simulation;
+            run.configure_motion(motion);
+            const auto &mover = run.fleet().movers[0];
+            CAPTURE(motion.geometry.guaranteed_avoidance);
+            CAPTURE(run.time());
+            CAPTURE(mover.body.position.x);
+            CAPTURE(mover.body.position.y);
+            CHECK(mover.destination == Vec2{1300, 300});
+            CHECK(mover.goal_source == GoalKind::manual);
+            CHECK(mover.lifecycle == MoverLifecycle::moving);
+        }
+        ++moments;
+        tick(simulation, 0.25);
+    }
+    CHECK(moments > 10);
+}
+
+TEST_CASE("a mover that breaks down while it makes room goes back to its hand goal after the repair") {
+    for (const double moment : {0.0, 1.0, 2.5}) {
+        CAPTURE(moment);
+        auto simulation = on_the_way_to_its_refuge();
+        tick(simulation, moment);
+        simulation.toggle_mover(0);
+        const Vec2 broken = simulation.fleet().movers[0].body.position;
+        tick(simulation, 8);
+        CHECK(simulation.fleet().movers[0].body.position == broken);
+        CHECK(simulation.fleet().left_goal(0) == Vec2{1300, 300});
+        simulation.toggle_mover(0);
+        tick(simulation, 12);
+        rests_on(simulation, 0, {1300, 300});
+        rests_on(simulation, 1, {2500, 300});
+        CHECK(simulation.motion().contact_ticks() == 0);
+    }
+}
+
+TEST_CASE("a mover that makes room goes to the last goal given by hand, not to the one it left") {
+    for (const double moment : {0.0, 1.0, 2.5}) {
+        CAPTURE(moment);
+        auto simulation = on_the_way_to_its_refuge();
+        tick(simulation, moment);
+        REQUIRE(simulation.move_to(0, {500, 300}));
+        CHECK_FALSE(simulation.fleet().any_left_goal());
+        tick(simulation, 12);
+        rests_on(simulation, 0, {500, 300});
+        rests_on(simulation, 1, {2500, 300});
+        CHECK(simulation.motion().contact_ticks() == 0);
+    }
+}
+
+TEST_CASE("a mover whose hand goal is taken goes back when it is free within six seconds, and else stays") {
+    const Vec2 goal{1300, 300}, refuge{1700, 100};
+    for (const auto &[seconds, place] : {std::pair{4.5, goal}, std::pair{6.5, refuge}}) {
+        CAPTURE(seconds);
+        auto simulation = on_the_way_to_its_refuge();
+        tick(simulation, 1);
+        REQUIRE(simulation.move_to(1, goal));
+        while (!at_rest(simulation.fleet().movers[1])) {
+            REQUIRE(simulation.time() < 20);
+            simulation.tick();
+        }
+        tick(simulation, seconds);
+        CHECK(simulation.fleet().movers[0].body.position == refuge);
+        REQUIRE(simulation.move_to(1, {500, 300}));
+        tick(simulation, 15);
+        rests_on(simulation, 0, place);
+        rests_on(simulation, 1, {500, 300});
+        CHECK(simulation.motion().contact_ticks() == 0);
+    }
+}
+
+TEST_CASE("a mover at a hand goal is not asked to make room while it is broken or reservations are off") {
+    auto simulation = passing_a_mover_at_its_goal();
+    SUBCASE("broken") {
+        simulation.toggle_mover(0);
+    }
+    SUBCASE("reservations off") {
+        auto without = new_default();
+        without.planning.reservations = false;
+        simulation.configure_motion(without);
+    }
+    for (int i = 0; i < 20 * 200; ++i) {
+        simulation.tick();
+        REQUIRE(simulation.fleet().movers[0].body.position == Vec2{1300, 300});
+    }
+    CHECK(trips(simulation) == 0);
+    CHECK_FALSE(simulation.fleet().any_left_goal());
+    CHECK(simulation.motion().contact_ticks() == 0);
+}
+
+TEST_CASE("a hand goal that a floor change covers with a wall sends the mover that left it to its parking") {
+    auto simulation = on_the_way_to_its_refuge();
+    tick(simulation, 1);
+    auto floor = simulation.blueprint();
+    floor.dimension.y += cell;
+    floor.zones.push_back({"on the goal", {1200, 200}, {cell, cell}});
+    auto changed = changed_floor(simulation, floor);
+    CHECK_FALSE(changed.fleet().any_left_goal());
+    tick(changed, 20);
+    rests_on(changed, 0, {900, 100});
+    rests_on(changed, 1, {2500, 300});
+    CHECK(changed.motion().contact_ticks() == 0);
+}
+
+TEST_CASE("two movers that make room at the same time each go back to their own hand goal") {
+    auto simulation = two_movers_making_room();
+    const auto &movers = simulation.fleet().movers;
+    CHECK(simulation.fleet().left_goal(0) == Vec2{1300, 300});
+    CHECK(simulation.fleet().left_goal(2) == Vec2{4100, 300});
+    SUBCASE("as the run goes on") {
+        tick(simulation, 20);
+        rests_on(simulation, 0, {1300, 300});
+        rests_on(simulation, 1, {2500, 300});
+        rests_on(simulation, 2, {4100, 300});
+        rests_on(simulation, 3, {5300, 300});
+    }
+    SUBCASE("from a stored run") {
+        auto again = restored(stored(simulation));
+        CHECK(again.fleet().left_goal(0) == Vec2{1300, 300});
+        CHECK(again.fleet().left_goal(2) == Vec2{4100, 300});
+        CHECK(stored(again) == stored(simulation));
+    }
+    SUBCASE("on a floor without the first of them") {
+        auto floor = simulation.blueprint();
+        floor.movers.erase(floor.movers.begin());
+        auto changed = changed_floor(simulation, floor);
+        CHECK(changed.fleet().movers[0].destination == movers[1].destination);
+        CHECK(changed.fleet().movers[1].destination == Vec2{4100, 300});
+        tick(changed, 20);
+        rests_on(changed, 0, {2500, 300});
+        rests_on(changed, 1, {4100, 300});
+        rests_on(changed, 2, {5300, 300});
+        CHECK(changed.motion().contact_ticks() == 0);
+    }
+}
+
+TEST_CASE("a state has the heading for left goals only while a mover is away from its hand goal") {
+    for (const bool demand_parking : {true, false}) {
+        CAPTURE(demand_parking);
+        auto motion = new_default();
+        motion.planning.demand_parking = demand_parking;
+        const std::string usual = demand_parking ? "i4sim-state 10" : "i4sim-state 9";
+        auto simulation = passing_a_mover_at_its_goal();
+        simulation.configure_motion(motion);
+        int away = 0;
+        for (int i = 0; i < 40; ++i) {
+            const bool left = simulation.fleet().any_left_goal();
+            away += left;
+            CHECK(heading(simulation) == (left ? "i4sim-state 11" : usual));
+            const auto again = restored(stored(simulation));
+            CHECK(again.motion_settings().planning.demand_parking == demand_parking);
+            CHECK(again.motion_settings().planning.reservations);
+            CHECK(again.fingerprint() == simulation.fingerprint());
+            CHECK(stored(again) == stored(simulation));
+            tick(simulation, 0.4);
+        }
+        CHECK(away > 5);
+        CHECK(heading(simulation) == usual);
+        rests_on(simulation, 0, {1300, 300});
     }
 }
 
