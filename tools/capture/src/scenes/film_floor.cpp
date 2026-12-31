@@ -75,9 +75,21 @@ std::vector<std::size_t> ClosedMachine::on_the_way() const {
     return found;
 }
 
+std::vector<std::size_t> ClosedMachine::at_its_door() const {
+    const auto &definition = simulation().production().producers()[machine].definition;
+    const auto door = simulation().floor_plan().processing_goal(definition.processing_position);
+    auto found = on_the_way();
+    std::erase_if(found, [&](std::size_t index) {
+        const auto route = simulation().fleet().movers[index].route.route();
+        return route.empty() || kinetra::distance(route.back(), door) > 1;
+    });
+    return found;
+}
+
 void ClosedMachine::close() {
     sent_away_ = on_the_way();
-    for (const auto index : sent_away_) {
+    turned_ = at_its_door();
+    for (const auto index : turned_) {
         const auto &mover = simulation().fleet().movers[index];
         const auto route = mover.route.route();
         given_up_.emplace_back(1, mover.body.position);
@@ -110,7 +122,7 @@ kinetra::Vec2 ClosedMachine::draw(kinetra::Runtime &runtime, const WorldStaging 
         for (const auto &route : given_up_)
             kinetra::draw_debug_route(runtime, route.front(), std::span(route).subspan(1), route_pixels,
                                       given_up_color, on_floor);
-        for (const auto index : sent_away_.empty() ? on_the_way() : sent_away_) {
+        for (const auto index : turned_.empty() ? at_its_door() : turned_) {
             const auto &mover = simulation().fleet().movers[index];
             const auto at = kinetra::lerp(mover.previous_position, mover.body.position,
                                           static_cast<float>(simulation().interpolation()));

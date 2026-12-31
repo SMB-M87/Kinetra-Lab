@@ -103,7 +103,7 @@ def closed(shot: Shot, age: int) -> Image.Image:
         x, y = places("closed-machine")[shot.begin + age]
         sign(image, "CLOSED", late, (max(x, SIGN_WITHIN), y - 190), 58)
     if turned >= 0:
-        hidden(image, "THE DETOURS", turned)
+        hidden(image, "THE DETOUR", turned)
     return image
 
 

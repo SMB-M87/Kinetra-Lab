@@ -198,6 +198,8 @@ TEST_CASE("the film's floor has twenty-nine robots that never touch, and two of 
     run(6);
     const auto driving = floor.on_the_way();
     REQUIRE(driving.size() == 2);
+    const auto shown = floor.at_its_door();
+    REQUIRE(shown.size() == 1);
     const auto dock =
         floor.simulation().floor_plan().processing_goal(floor.simulation()
                                                             .production()
@@ -207,7 +209,9 @@ TEST_CASE("the film's floor has twenty-nine robots that never touch, and two of 
     const std::array before{away(driving[0]), away(driving[1])};
     floor.close();
     CHECK(floor.sent_away() == driving);
-    CHECK(floor.given_up().size() == driving.size());
+    REQUIRE(floor.given_up().size() == shown.size());
+    CHECK(kinetra::distance(floor.given_up()[0].back(), dock) < 1);
+    CHECK(kinetra::distance(floor.given_up()[0].front(), dock) == before[driving[0] == shown[0] ? 0 : 1]);
     run(0.1);
     for (const auto mover : driving) {
         const auto station = station_of(floor.simulation(), mover);

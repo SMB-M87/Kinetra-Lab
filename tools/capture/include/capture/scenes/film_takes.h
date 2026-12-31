@@ -137,13 +137,14 @@ class ClosedMachine {
 
     const i4sim::Simulation &simulation() const { return controller_.simulation(); }
     std::vector<std::size_t> on_the_way() const;
+    std::vector<std::size_t> at_its_door() const;
     const std::vector<std::size_t> &sent_away() const { return sent_away_; }
     const std::vector<std::vector<kinetra::Vec2>> &given_up() const { return given_up_; }
 
   private:
     i4sim::FactoryController controller_;
     kinetra::Camera2D camera_;
-    std::vector<std::size_t> sent_away_;
+    std::vector<std::size_t> sent_away_, turned_;
     std::vector<std::vector<kinetra::Vec2>> given_up_;
     bool plans_shown_{};
 };
