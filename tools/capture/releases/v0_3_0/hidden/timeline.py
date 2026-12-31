@@ -107,7 +107,7 @@ ACTS = (
     )),
     Act("the end", 11, (
         ("another jump", (
-            Shot("other-jump", 121, ("other-jump",), begin=8, hit=99),
+            Shot("other-jump", 121, ("other-jump",), begin=4, hit=103),
         )),
         ("left alone", (
             Shot("cards", 44, ("left-alone",)),
