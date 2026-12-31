@@ -478,6 +478,8 @@ TEST_CASE("a hand goal that a floor change covers with a wall sends the mover th
     floor.zones.push_back({"on the goal", {1200, 200}, {cell, cell}});
     auto changed = changed_floor(simulation, floor);
     CHECK_FALSE(changed.fleet().any_left_goal());
+    CHECK(changed.fleet().movers[0].destination == Vec2{900, 100});
+    CHECK(changed.fleet().movers[0].goal_source == GoalKind::automatic);
     tick(changed, 20);
     rests_on(changed, 0, {900, 100});
     rests_on(changed, 1, {2500, 300});
