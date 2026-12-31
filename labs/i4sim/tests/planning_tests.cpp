@@ -666,6 +666,37 @@ TEST_CASE("with path planning off a mover that yields in a corridor backs out ro
     CHECK(simulation.motion().collisions() == 0);
 }
 
+TEST_CASE("with path planning off 64 shifted head-on pairs in a corridor all part and reach their goals") {
+    std::mt19937 rng(1808);
+    const auto shift = [&rng] { return (float(rng() % 2001) / 1000 - 1) * 130; };
+    int parted = 0;
+    for (int start = 0; start < 64; ++start) {
+        CAPTURE(start);
+        auto blueprint = load_blueprint(test::showcase_blueprint("corridor-passing"));
+        for (auto &mover : blueprint.movers) {
+            const float x = shift(), y = shift();
+            mover.position = mover.position + Vec2{x, y};
+        }
+        Simulation simulation(blueprint);
+        simulation.set_workload(false);
+        simulation.configure_motion(test::with_planner_off());
+        REQUIRE(simulation.move_to(0, {1900, 700}));
+        REQUIRE(simulation.move_to(1, {300, 700}));
+        simulation.run();
+        Observed observed;
+        for (int tick = 0; tick < 8000; ++tick)
+            observed.tick(simulation);
+        const auto &movers = simulation.fleet().movers;
+        const auto cycles = observed.planning.cycles();
+        const bool passes = cycles.found > 0 && cycles.late == 0 &&
+                            observed.planning.longest_standstill() < 5 && !movers[0].moving() &&
+                            !movers[1].moving() && simulation.motion().collisions() == 0;
+        CHECK(passes);
+        parted += passes ? 1 : 0;
+    }
+    CHECK(parted == 64);
+}
+
 TEST_CASE("a cycle through a mover that is almost at its goal is resolved too") {
     auto simulation = corridor(reciprocal(true));
     Observed observed;
