@@ -229,7 +229,7 @@ class Hand {
                          over_the_far_side = 312, puts_it_down = 318, back_at_the_camp = 346,
                          opens_again = 352, on_flood = 366, floods = 378, gone = 426, comes_back = 507,
                          beside_it = 539, opens_kindly = 543, feeds = 558, lets_it_eat = 576,
-                         stands_near = 530, first_bite = 564, young_one = 615;
+                         stands_near = 535, first_bite = 564, young_one = 615;
 
     Hand();
     static double speed(int picture);
