@@ -2513,56 +2513,180 @@ TEST_CASE("turning departure check off releases a waiting mover") {
     CHECK(simulation.fleet().movers[0].moving());
 }
 
-TEST_CASE("a queued departure goes around its parked neighbors with or without departure check") {
-    for (const bool check : {false, true}) {
-        CAPTURE(check);
-        Simulation simulation(load_blueprint(default_blueprint_directory() / "1680x960+.json"), 42);
-        auto settings = simulation.motion_settings();
-        settings.departure_check = check;
-        simulation.configure_motion(settings);
-        simulation.run();
-        for (int tick = 0; tick < 5200; ++tick)
-            simulation.tick();
-        CHECK(simulation.motion().collisions() == 0);
+namespace {
+struct FactoryBench {
+    detail::FloorPlan floor;
+    detail::Traffic traffic;
+    detail::PredictivePassing passing;
+    detail::EventLog log;
+    detail::Fleet fleet;
+    detail::Production production;
+    detail::PerTickSettings motion;
+    detail::MotionPipeline pipeline;
+    detail::Shuttle shuttle;
+    detail::StallDetector stalls;
+    detail::MakeWay make_way;
+    std::uint64_t ticks{};
+
+    explicit FactoryBench(const Simulation &scene)
+        : floor(scene.floor_plan()), traffic(scene.traffic()), passing(scene.passing()),
+          log(scene.event_log()), fleet(scene.fleet()), production(scene.production()),
+          motion(per_tick_settings(scene.motion_settings(), scene.blueprint().length_scale)),
+          shuttle(scene.shuttle()), stalls(scene.stalls()) {
+        REQUIRE(scene.ticks() == 0);
+        REQUIRE_FALSE(motion.settings.planning.wait_for_graph);
+        REQUIRE_FALSE(motion.settings.planning.demand_parking);
     }
+    void tick() {
+        ++ticks;
+        if ((ticks - 1) % motion.generation == 0)
+            production.generate(fleet.movers.size(), ticks);
+        if ((ticks - 1) % motion.heatmap_period == 0)
+            floor.update_heatmap(fleet.movers, motion.settings.heatmap, detail::route_ties(motion.settings));
+        detail::Goals goals{floor, fleet, traffic, passing, log, motion, ticks};
+        goals.coordinate_parking();
+        detail::MotionTick tick{goals, production};
+        pipeline.run(tick);
+        production.update(goals);
+        stalls.observe(fleet, motion, ticks, log);
+        make_way.update(goals, production.products(), shuttle, stalls);
+    }
+    void run_without_safety_stop() { steps().disable(detail::mover_step::safety_stop); }
+    const detail::SafetyStop &safety_stop() { return steps().system<detail::mover_step::safety_stop>(); }
+    std::uint64_t collisions() const { return contacts().collisions(); }
+    std::uint64_t contact_ticks() const { return contacts().contact_ticks(); }
+
+  private:
+    detail::MoverPipeline &steps() { return pipeline.system<detail::motion_system::movers>().steps(); }
+    const detail::ContactResolver &contacts() const {
+        return pipeline.system<detail::motion_system::contacts>();
+    }
+};
+}
+
+TEST_CASE("a factory bench with every step on gives the run of its simulation" *
+          doctest::test_suite("long")) {
+    const auto alike = [](const char *floor, std::uint32_t seed, int ticks, const MotionSettings &settings) {
+        CAPTURE(floor);
+        Simulation simulation(load_blueprint(default_blueprint_directory() / floor), seed);
+        simulation.configure_motion(settings);
+        simulation.record_events(true);
+        FactoryBench bench(simulation);
+        simulation.run();
+        for (int tick = 0; tick < ticks; ++tick) {
+            simulation.tick();
+            bench.tick();
+            for (std::size_t i = 0; i < bench.fleet.movers.size(); ++i) {
+                const auto &a = simulation.fleet().movers[i], &b = bench.fleet.movers[i];
+                REQUIRE((a.body.position == b.body.position && a.body.velocity == b.body.velocity &&
+                         a.product == b.product && a.goal_source == b.goal_source));
+            }
+        }
+        CHECK(simulation.production().completed() == bench.production.completed());
+        CHECK(simulation.motion().safety_cuts() == bench.safety_stop().cuts());
+        CHECK(i4sim::test::event_log_fingerprint(simulation.event_log().events()).value() ==
+              i4sim::test::event_log_fingerprint(bench.log.events()).value());
+    };
+    MotionSettings settings;
+    for (const bool check : {false, true}) {
+        settings.departure_check = check;
+        alike("1680x960+.json", 42, 9000, settings);
+    }
+    settings = {};
+    settings.profile = SteeringProfile::reciprocal;
+    settings.make_way = settings.right_of_way = true;
+    alike("4320x2400.json", 159, 12000, settings);
+}
+
+TEST_CASE("a queued departure goes around its parked neighbors with or without departure check") {
+    struct Departure {
+        std::size_t mover;
+        std::optional<std::uint64_t> product;
+        Vec2 goal;
+        bool arrived{};
+    };
+    const auto parked = [](const Mover &m) {
+        return !m.moving() && kinetra::distance(m.body.position, m.parking) < 1;
+    };
+    for (const bool safety_stop : {false, true})
+        for (const bool check : {false, true}) {
+            CAPTURE(safety_stop);
+            CAPTURE(check);
+            Simulation scene(load_blueprint(default_blueprint_directory() / "1680x960+.json"), 42);
+            auto settings = scene.motion_settings();
+            settings.departure_check = check;
+            scene.configure_motion(settings);
+            FactoryBench factory(scene);
+            if (!safety_stop)
+                factory.run_without_safety_stop();
+            const auto &movers = factory.fleet.movers;
+            std::vector<std::optional<std::uint64_t>> queued(movers.size());
+            std::vector<Departure> departures;
+            for (int tick = 0; tick < 9000; ++tick) {
+                factory.tick();
+                for (std::size_t i = 0; i < movers.size(); ++i) {
+                    const auto &m = movers[i];
+                    const bool blocked = std::ranges::any_of(movers, [&](const Mover &other) {
+                        return &other != &m && parked(other) &&
+                               kinetra::swept_box_overlaps(m.body.position, m.destination,
+                                                           m.body.half_extents, other.body);
+                    });
+                    if (m.moving() && m.product && queued[i] == m.product && blocked)
+                        departures.push_back({i, m.product, m.destination});
+                    queued[i] = parked(m) ? m.product : std::nullopt;
+                }
+                for (auto &way : departures) {
+                    const auto &m = movers[way.mover];
+                    way.arrived = way.arrived || (!m.moving() && m.product == way.product &&
+                                                  kinetra::distance(m.body.position, way.goal) < 1);
+                }
+            }
+            REQUIRE_MESSAGE(!departures.empty(),
+                            "no parked neighbor stands in the way of a queued departure");
+            for (const auto &way : departures)
+                CHECK_MESSAGE(way.arrived, "mover " << way.mover << " did not arrive");
+            CHECK(factory.collisions() == 0);
+            CHECK(factory.contact_ticks() == 0);
+        }
 }
 
 TEST_CASE("SAFETY STOP keeps default motion on 4320x2400 from touching" * doctest::test_suite("long")) {
-    Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 42);
-    CHECK_MESSAGE(safety_stop_on(simulation.motion_settings()), "SAFETY STOP is on by default");
-    simulation.record_events(true);
-    simulation.run();
-    for (int tick = 0; tick < 20000; ++tick)
-        simulation.tick();
-    const auto events = simulation.event_log().events();
-    const auto stops = std::count_if(events.begin(), events.end(), [](const SimulationEvent &event) {
-        return event.kind == EventKind::safety_stop;
-    });
-    CHECK(std::uint64_t(stops) == simulation.motion().safety_stops());
-    CHECK(simulation.motion().safety_stop_ticks() >= simulation.motion().safety_stops());
-    CHECK(simulation.motion().safety_cuts() - simulation.motion().negligible_safety_cuts() ==
-          simulation.motion().safety_stop_ticks());
-    CHECK(simulation.motion().negligible_safety_cuts() > 0);
-    CHECK(simulation.motion().collisions() == 0);
-    CHECK(simulation.motion().contact_ticks() == 0);
-    for (const auto &event : events)
-        if (event.kind == EventKind::safety_stop) {
-            CHECK(event.movers[0] < simulation.fleet().movers.size());
-            CHECK(event.movers[1] < (event.border ? simulation.floor_plan().borders().size()
-                                                  : simulation.fleet().movers.size()));
+    std::uint64_t unguarded = 0;
+    for (const bool safety_stop : {false, true}) {
+        CAPTURE(safety_stop);
+        Simulation scene(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 50);
+        CHECK_MESSAGE(safety_stop_on(scene.motion_settings()), "SAFETY STOP is on by default");
+        scene.record_events(true);
+        FactoryBench factory(scene);
+        if (!safety_stop)
+            factory.run_without_safety_stop();
+        for (int tick = 0; tick < 20000; ++tick)
+            factory.tick();
+        const auto &stop = factory.safety_stop();
+        const auto events = factory.log.events();
+        const auto stops = std::count_if(events.begin(), events.end(), [](const SimulationEvent &event) {
+            return event.kind == EventKind::safety_stop;
+        });
+        CHECK(std::uint64_t(stops) == stop.stops());
+        CHECK(stop.stop_ticks() >= stop.stops());
+        CHECK(stop.cuts() - stop.negligible_cuts() == stop.stop_ticks());
+        if (!safety_stop) {
+            unguarded = factory.collisions();
+            CHECK(stops == 0);
+            CHECK(stop.cuts() == 0);
+            continue;
         }
-
-    Simulation unguarded(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 42);
-    auto faulty = unguarded.motion_settings();
-    faulty.geometry.guaranteed_avoidance = true;
-    faulty.geometry.guarantee_mutation = kinetra::GuaranteeMutation::drop_hard_constraint;
-    unguarded.configure_motion(faulty);
-    unguarded.run();
-    for (int tick = 0; tick < 20000; ++tick)
-        unguarded.tick();
-    CHECK(unguarded.motion().collisions() > 0);
-    CHECK(unguarded.motion().safety_stops() == 0);
-    CHECK(unguarded.motion().safety_cuts() == 0);
+        CHECK(stop.negligible_cuts() > 0);
+        CHECK(factory.collisions() == 0);
+        CHECK(factory.contact_ticks() == 0);
+        CHECK(unguarded > 0);
+        for (const auto &event : events)
+            if (event.kind == EventKind::safety_stop) {
+                CHECK(event.movers[0] < factory.fleet.movers.size());
+                CHECK(event.movers[1] <
+                      (event.border ? factory.floor.borders().size() : factory.fleet.movers.size()));
+            }
+    }
 }
 
 TEST_CASE("SAFETY STOP stops movers that steering would let touch") {
@@ -3343,35 +3467,53 @@ TEST_CASE("a valid body takes every field of the body it is given, and rejects a
 }
 
 TEST_CASE("a mover stranded after MAKE WAY returns to the factory" * doctest::test_suite("long")) {
-    Simulation simulation(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), 42);
-    auto settings = simulation.motion_settings();
-    settings.profile = SteeringProfile::reciprocal;
-    settings.heatmap = false;
-    settings.route_recovery = settings.parking_traffic = settings.junction_traffic =
-        settings.corridor_traffic = true;
-    settings.predictive_passing = settings.make_way = settings.departure_check = settings.right_of_way = true;
-    simulation.configure_motion(settings);
-    simulation.record_events(true);
-    simulation.run();
-    std::optional<std::uint64_t> ended;
-    std::uint64_t longest = 0;
-    std::size_t seen = 0;
-    for (int tick = 0; tick < 40000; ++tick) {
-        simulation.tick();
-        const auto events = simulation.event_log().events();
-        for (; seen < events.size(); ++seen)
-            if (events[seen].kind == EventKind::make_way_ended && events[seen].movers[1] == 4)
-                ended = events[seen].tick;
-        const auto &m = simulation.fleet().movers[4];
-        if (m.goal_source != GoalKind::making_way)
-            ended.reset();
-        else if (ended && (m.moving() || m.operator_held))
-            ended = simulation.ticks();
-        else if (ended)
-            longest = std::max(longest, simulation.ticks() - *ended);
+    struct Stranding {
+        std::uint32_t seed;
+        std::size_t mover;
+        bool stands;
+    };
+    for (const auto &[seed, mover, stands] : {Stranding{850, 4, true}, Stranding{36, 9, false}}) {
+        CAPTURE(seed);
+        Simulation simulation(load_blueprint(i4sim::test::fixture_blueprint("test-environment")), seed);
+        auto settings = simulation.motion_settings();
+        settings.profile = SteeringProfile::reciprocal;
+        settings.heatmap = false;
+        settings.route_recovery = settings.parking_traffic = settings.junction_traffic =
+            settings.corridor_traffic = true;
+        settings.predictive_passing = settings.make_way = settings.departure_check = settings.right_of_way =
+            true;
+        simulation.configure_motion(settings);
+        simulation.record_events(true);
+        simulation.run();
+        std::optional<std::uint64_t> ended;
+        std::uint64_t longest = 0, no_nearer = 0;
+        std::size_t seen = 0;
+        for (int tick = 0; tick < 40000; ++tick) {
+            simulation.tick();
+            const auto events = simulation.event_log().events();
+            for (; seen < events.size(); ++seen)
+                if (events[seen].kind == EventKind::make_way_ended && events[seen].movers[1] == mover)
+                    ended = events[seen].tick;
+            const auto &m = simulation.fleet().movers[mover];
+            if (m.goal_source != GoalKind::making_way)
+                ended.reset();
+            else if (ended && (m.moving() || m.operator_held)) {
+                ended = simulation.ticks();
+                no_nearer =
+                    std::max<std::uint64_t>(no_nearer, simulation.fleet().progress[mover].no_progress);
+            } else if (ended)
+                longest = std::max(longest, simulation.ticks() - *ended);
+        }
+        if (stands)
+            REQUIRE_MESSAGE(longest > 0, "mover " << mover << " never stood stranded");
+        else
+            REQUIRE_MESSAGE(no_nearer > stall_steps, "mover " << mover << " was never stranded on its way");
+        CHECK_MESSAGE(longest <= 2 * stall_steps + 1,
+                      "mover " << mover << " stood under MAKE WAY for " << longest);
+        CHECK_MESSAGE(no_nearer <= 2 * stall_steps + 1,
+                      "mover " << mover << " got no nearer under MAKE WAY for " << no_nearer);
+        CHECK(simulation.production().completed() > 6);
     }
-    CHECK_MESSAGE(longest <= 2 * stall_steps + 1, "mover 4 stood under MAKE WAY for " << longest);
-    CHECK(simulation.production().completed() > 6);
 }
 
 TEST_CASE("a persistent contact pair counts once and accumulates its duration") {
@@ -3449,20 +3591,25 @@ TEST_CASE("crossing encounters reach both goals without contacts") {
     check_encounters(true);
 }
 
-TEST_CASE("a factory stays free of contacts at 200 and 1600 steps per second" * doctest::test_suite("long")) {
+TEST_CASE("a factory stays free of contacts at 200 and 1600 steps per second, with and without SAFETY STOP" *
+          doctest::test_suite("long")) {
     const auto blueprint = load_blueprint(default_blueprint_directory() / "4320x2400.json");
-    for (const unsigned steps : {200u, 1600u}) {
-        CAPTURE(steps);
-        Simulation factory(blueprint, 1);
-        auto settings = factory.motion_settings();
-        settings.steps_per_second = steps;
-        factory.configure_motion(settings);
-        factory.run();
-        for (unsigned tick = 0; tick < 45 * steps; ++tick)
-            factory.tick();
-        CHECK(factory.motion().collisions() == 0);
-        CHECK(factory.production().completed() > 0);
-    }
+    for (const bool safety_stop : {false, true})
+        for (const unsigned steps : {200u, 1600u}) {
+            CAPTURE(safety_stop);
+            CAPTURE(steps);
+            Simulation scene(blueprint, 1);
+            auto settings = scene.motion_settings();
+            settings.steps_per_second = steps;
+            scene.configure_motion(settings);
+            FactoryBench factory(scene);
+            if (!safety_stop)
+                factory.run_without_safety_stop();
+            for (unsigned tick = 0; tick < 45 * steps; ++tick)
+                factory.tick();
+            CHECK(factory.collisions() == 0);
+            CHECK(factory.production.completed() > 0);
+        }
 }
 
 TEST_CASE("drawing interpolates between a mover's last two ticks") {
@@ -5888,13 +6035,38 @@ Simulation right_of_way_run() {
         simulation.tick();
     return simulation;
 }
+
+std::pair<std::uint64_t, FactoryBench> pushed_mover_run(bool right_of_way) {
+    Simulation scene(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 159);
+    auto settings = scene.motion_settings();
+    settings.profile = SteeringProfile::reciprocal;
+    settings.make_way = true;
+    settings.right_of_way = right_of_way;
+    scene.configure_motion(settings);
+    scene.record_events(true);
+    FactoryBench factory(scene);
+    factory.run_without_safety_stop();
+    for (int tick = 0; tick < 12000; ++tick)
+        factory.tick();
+    std::uint64_t longest = 0;
+    for (const auto &event : factory.log.events())
+        if (event.kind == EventKind::stall_ended && event.movers[0] == 4)
+            longest = std::max(longest, event.tick - event.stall->detected_at);
+    return {longest, std::move(factory)};
+}
 }
 
-TEST_CASE("every right of way in a factory ends within four stall times, without a contact" *
+TEST_CASE("right of way ends the recorded stall of a mover pushed from its goal" *
           doctest::test_suite("long")) {
-    const auto simulation = right_of_way_run();
-    CHECK(simulation.motion().collisions() == 0);
-    const auto &events = simulation.event_log().events();
+    CHECK(pushed_mover_run(false).first > 1000);
+    const auto [longest, factory] = pushed_mover_run(true);
+    CHECK(longest > 0);
+    CHECK(longest < 480);
+    CHECK(factory.collisions() == 0);
+    const auto events = factory.log.events();
+    CHECK(std::any_of(events.begin(), events.end(), [&](const SimulationEvent &event) {
+        return event.kind == EventKind::right_of_way_granted && event.movers[0] == 4 && event.movers[1] == 2;
+    }));
     REQUIRE(i4sim::test::count(events, EventKind::right_of_way_ended) > 0);
     for (const auto &event : events)
         if (event.kind == EventKind::right_of_way_ended)
