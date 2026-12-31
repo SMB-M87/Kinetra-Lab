@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -627,6 +628,109 @@ TEST_CASE("a wall is refused on a mover's start place, also when the one that pa
     REQUIRE(refusal);
     CHECK(refusal->conflict == FloorConflict::mover_parks);
     CHECK(refusal->mover == "0");
+}
+
+namespace {
+MotionSettings new_default() {
+    auto settings = by_demand();
+    settings.numerics.route_ties_by_travel = true;
+    return settings;
+}
+Simulation parked_in_each_others_place() {
+    Simulation run(hall({west, middle, east}));
+    run.configure_motion(new_default());
+    run.set_workload(false);
+    REQUIRE(run.move_to(0, {1500, 900}));
+    run.run();
+    ticks(run, 2000);
+    REQUIRE_FALSE(run.fleet().movers[0].moving());
+    const auto text = snapshot_of(run);
+    run = restored_state(with_place(with_place(text, 0, stored_place(text, 1)), 1, stored_place(text, 0)));
+    REQUIRE(run.fleet().movers[0].parking == middle);
+    REQUIRE(run.fleet().movers[1].parking == west);
+    return run;
+}
+Blueprint walled(Blueprint floor, Vec2 center) {
+    floor.zones.push_back({"new wall", center - Vec2{100, 100}, {200, 200}});
+    return floor;
+}
+Blueprint without_mover(const Simulation &run, std::size_t mover) {
+    auto floor = run.blueprint();
+    floor.movers.erase(floor.movers.begin() + std::ptrdiff_t(mover));
+    return floor;
+}
+}
+
+TEST_CASE("a wall goes on the place a deleted mover started from, though another mover parks there") {
+    const auto run = parked_in_each_others_place();
+    const auto wanted = walled(without_mover(run, 1), middle);
+    CHECK_FALSE(change_refusal(run, wanted));
+    auto changed = changed_floor(run, wanted);
+    CHECK(test::faults_of_change(run, changed).empty());
+    const auto &movers = changed.fleet().movers;
+    REQUIRE(movers.size() == 2);
+    CHECK(movers[0].parking == west);
+    CHECK(movers[1].parking == east);
+    REQUIRE(changed.move_to(0, west));
+    ticks(changed, 2000);
+    CHECK(kinetra::distance(movers[0].body.position, west) < 1);
+    CHECK(changed.motion().collisions() == 0);
+}
+
+TEST_CASE("a wall is refused on the place a mover parks at or started from while that place stays") {
+    const auto run = parked_in_each_others_place();
+    const auto refused = [&run](const Blueprint &wanted, FloorConflict conflict, std::string_view mover) {
+        const auto refusal = change_refusal(run, wanted);
+        REQUIRE(refusal);
+        CHECK(refusal->conflict == conflict);
+        CHECK(refusal->mover == mover);
+    };
+    refused(walled(run.blueprint(), middle), FloorConflict::mover_there, "1");
+    refused(walled(run.blueprint(), west), FloorConflict::mover_parks, "0");
+    refused(walled(without_mover(run, 1), west), FloorConflict::mover_parks, "0");
+    refused(walled(without_mover(run, 0), middle), FloorConflict::mover_there, "1");
+    CHECK_FALSE(change_refusal(run, walled(without_mover(run, 0), west)));
+}
+
+TEST_CASE("a cell whose movers go from a running floor takes a wall as it does without parking by demand") {
+    Simulation run(load_blueprint(test::blueprint_directory() / "1680x960+.json"), 1);
+    run.configure_motion(new_default());
+    run.run();
+    std::size_t taken_over = 0;
+    for (int moment = 0; moment < 12; ++moment) {
+        ticks(run, 1000);
+        auto at_home = run;
+        auto settings = new_default();
+        settings.planning.demand_parking = false;
+        at_home.configure_motion(settings);
+        const auto &grid = run.floor_plan().grid();
+        const auto cell_of = [&grid](const Mover &mover) { return grid.cell(detail::start_place(mover)); };
+        std::set<int> cells;
+        for (const auto &mover : run.fleet().movers)
+            cells.insert(cell_of(mover));
+        for (const int cell : cells) {
+            CAPTURE(run.ticks());
+            CAPTURE(cell);
+            auto wanted = run.blueprint();
+            wanted.movers.clear();
+            bool parked = false;
+            for (const auto &mover : run.fleet().movers) {
+                if (cell_of(mover) != cell)
+                    wanted.movers.push_back(mover.definition);
+                parked |= cell_of(mover) != cell && grid.cell(mover.parking) == cell;
+            }
+            wanted.zones.push_back({"new wall", grid.center(cell) - grid.cell_size() / 2, grid.cell_size()});
+            const auto refusal = change_refusal(run, wanted);
+            REQUIRE(refusal.has_value() == change_refusal(at_home, wanted).has_value());
+            if (refusal || !parked)
+                continue;
+            ++taken_over;
+            const auto changed = changed_floor(run, wanted);
+            CHECK(test::faults_of_change(run, changed).empty());
+            CHECK(places_of(changed, false) == places_of(changed, true));
+        }
+    }
+    CHECK(taken_over > 0);
 }
 
 namespace {
