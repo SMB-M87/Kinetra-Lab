@@ -247,6 +247,13 @@ void start_over(Goals &goals, Mover &mover, const Production &production, bool m
     const bool first = station.queue.front() == order->id;
     goals.resume(mover, first ? stop : goals.holding_position(mover, stop));
 }
+void go_back(Goals &goals, Mover &mover, const Production &production, Vec2 hand_goal) {
+    mover.destination = hand_goal;
+    const Vec2 target = destination_after(goals, mover, production);
+    const auto &grid = goals.floor.grid();
+    goals.resume(mover, target);
+    mover.goal_source = grid.cell(target) == grid.cell(hand_goal) ? GoalKind::manual : GoalKind::automatic;
+}
 void go_on(Goals &goals, Mover &mover, const Production &production, bool parks_elsewhere) {
     const bool on_graph = goals.motion.settings.planning.wait_for_graph;
     const bool staging = mover.goal_source == GoalKind::parking_staging;
@@ -632,6 +639,8 @@ Simulation Simulation::changed(const Simulation &before, Blueprint floor, Purpos
         if (mover.goal_source != GoalKind::making_way && mover.product &&
             std::ranges::count(start_again, *mover.product) > 0)
             start_over(goals, mover, after.production_, pieces.movers.moved[i]);
+        else if (const auto left = before.fleet_.left_goal(i); left && !pieces.movers.moved[i])
+            go_back(goals, mover, after.production_, *left);
         else
             go_on(goals, mover, after.production_, parks_elsewhere[after.fleet_.index(mover)]);
     });

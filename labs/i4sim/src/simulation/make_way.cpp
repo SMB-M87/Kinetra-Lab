@@ -1,5 +1,6 @@
 #include "i4sim/simulation/detail/make_way.h"
 #include "i4sim/simulation/detail/geometry.h"
+#include "i4sim/simulation/detail/parking.h"
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 
@@ -78,8 +79,31 @@ bool staged(const Goals &goals, const Mover &m) {
            m.lifecycle == MoverLifecycle::idle;
 }
 
+bool at_hand_goal(const Goals &goals, const Mover &m) {
+    return plans_drive(goals.motion.settings) && m.goal_source == GoalKind::automatic &&
+           m.lifecycle == MoverLifecycle::idle && !m.product &&
+           m.away_from(m.parking) >= goals.motion.scaled(same_point_mm);
+}
+
 bool can_make_way(const Goals &goals, const Mover &m) {
-    return !m.operator_held && (at_parking(m, goals.motion.scaled(same_point_mm)) || staged(goals, m));
+    return !m.operator_held &&
+           (at_parking(m, goals.motion.scaled(same_point_mm)) || staged(goals, m) || at_hand_goal(goals, m));
+}
+
+bool must_park_on(const Goals &goals, const Mover &m, const Mover &standing) {
+    return !goals.motion.settings.planning.demand_parking && m.goal_source == GoalKind::automatic &&
+           heads_for_parking(m, goals.motion) &&
+           swept_box_overlaps(m.destination, m.destination, m.body.half_extents + goals.motion.clearance(),
+                              standing.body);
+}
+
+bool can_make_way_for(const Goals &goals, const Mover &standing, const Mover &m) {
+    return can_make_way(goals, standing) &&
+           !(at_hand_goal(goals, standing) && must_park_on(goals, m, standing));
+}
+
+Vec2 place_to_return_to(const Fleet &fleet, std::size_t index) {
+    return fleet.left_goal(index).value_or(fleet.movers[index].parking);
 }
 
 std::optional<std::size_t> parked_blocker(const Goals &goals, std::size_t index) {
@@ -91,7 +115,7 @@ std::optional<std::size_t> parked_blocker(const Goals &goals, std::size_t index)
     float nearest = reach;
     for (std::size_t other = 0; other < fleet.movers.size(); ++other) {
         const auto &candidate = fleet.movers[other];
-        if (other == index || !can_make_way(goals, candidate))
+        if (other == index || !can_make_way_for(goals, candidate, m))
             continue;
         const float separation = distance(m.body.position, candidate.body.position);
         if (separation < nearest &&
@@ -185,7 +209,7 @@ bool refuge_free(const Goals &goals, std::size_t index, Vec2 center) {
     const auto &grid = goals.floor.grid();
     const int cell = grid.cell(center);
     if (grid.blocked(cell) || goals.floor.closed_cell(cell) || goals.floor.processing_cell(cell) ||
-        cell == grid.cell(m.parking))
+        (cell == grid.cell(m.parking) && !at_hand_goal(goals, m)))
         return false;
     const auto extent = m.body.half_extents + goals.motion.clearance();
     if (!goals.floor.processing_clear({center - extent, center + extent}))
@@ -193,6 +217,7 @@ bool refuge_free(const Goals &goals, std::size_t index, Vec2 center) {
     for (const auto &other : goals.fleet.movers) {
         if (&other == &m)
             continue;
+        const std::size_t id = goals.fleet.index(other);
         auto reserved = other.body;
         reserved.position = other.parking;
         if (swept_box_overlaps(center, center, extent, reserved))
@@ -200,7 +225,12 @@ bool refuge_free(const Goals &goals, std::size_t index, Vec2 center) {
         reserved.position = other.destination;
         if (swept_box_overlaps(center, center, extent, reserved))
             return false;
-        if (const std::size_t id = goals.fleet.index(other); goals.fleet.yields_to_cycle(id)) {
+        if (const auto left = goals.fleet.left_goal(id)) {
+            reserved.position = *left;
+            if (swept_box_overlaps(center, center, extent, reserved))
+                return false;
+        }
+        if (goals.fleet.yields_to_cycle(id)) {
             reserved.position = goals.fleet.yields[id]->route.route().back();
             if (swept_box_overlaps(center, center, extent, reserved))
                 return false;
@@ -231,6 +261,12 @@ std::vector<Vec2> refuge_candidates(const Goals &goals, std::size_t index, Vec2 
                 candidates.push_back(center);
         }
     return candidates;
+}
+
+void leave_out_own_place(const Goals &goals, const Mover &m, std::vector<Vec2> &places) {
+    const Vec2 step = goals.floor.cell_size() / 2;
+    std::erase_if(
+        places, [&](Vec2 place) { return distance(place, m.body.position) < std::min(step.x, step.y) / 2; });
 }
 
 Vec2 travel_past(const MakeWayWorld &world, const Goals &goals, std::size_t blocker) {
@@ -323,6 +359,24 @@ bool in_odd_round(std::span<const std::optional<Wait>> waits, std::size_t index)
     return index < waits.size() && waits[index] && waits[index]->open && waits[index]->round % 2 == 1;
 }
 
+void return_to_hand_goal(Goals &goals, std::size_t index, Vec2 place, std::uint64_t &ended) {
+    const auto &m = goals.fleet.movers[index];
+    const bool moving = m.moving();
+    const std::uint64_t waited = moving ? goals.fleet.progress[index].no_progress : goals.tick - ended;
+    if (moving)
+        ended = goals.tick;
+    if (waited >= goals.motion.make_way_timeout) {
+        ++goals.fleet.timers.stranded;
+        install_route(goals, index, {m.body.position}, GoalKind::automatic);
+        return;
+    }
+    if (moving || waited < goals.motion.stranded ||
+        place_taken(goals.floor, goals.fleet, goals.motion, place, m.body.half_extents, index))
+        return;
+    if (auto route = plan_route(goals.floor, goals.fleet, goals.motion, index, place); !route.empty())
+        install_route(goals, index, std::move(route), GoalKind::making_way);
+}
+
 class FactoryMakeWayWorld : public MakeWayWorld {
   public:
     FactoryMakeWayWorld(Goals &goals, std::span<const Product> products, const Shuttle &shuttle,
@@ -334,14 +388,17 @@ class FactoryMakeWayWorld : public MakeWayWorld {
     MakeWayMover mover(std::size_t index) const override {
         const auto &m = goals_.fleet.movers[index];
         const bool making_way = m.goal_source == GoalKind::making_way;
-        const bool stays = making_way && on_graph(goals_) && goals_.motion.settings.parking_traffic &&
-                           !goals_.fleet.progress[index].make_way_braking &&
-                           goals_.parking_conflict(m, m.parking);
-        const Vec2 home = stays ? m.destination : m.parking;
+        const auto left = goals_.fleet.left_goal(index);
+        const bool stays =
+            making_way && !left && on_graph(goals_) && goals_.motion.settings.parking_traffic &&
+            !goals_.fleet.progress[index].make_way_braking && goals_.parking_conflict(m, m.parking);
+        const Vec2 home = stays ? m.destination : left.value_or(m.parking);
         return {m.away_from(home) == 0 ? home : m.body.position, m.destination, home, motion(m), making_way};
     }
 
     std::optional<std::uint64_t> stall(std::size_t beneficiary) const override {
+        if (goals_.fleet.left_goal(beneficiary))
+            return std::nullopt;
         if (beneficiary < waits_.size() && waits_[beneficiary] && waits_[beneficiary]->open &&
             waits_[beneficiary]->sealed && !rests(waits_[beneficiary], goals_))
             return waits_[beneficiary]->since;
@@ -354,7 +411,8 @@ class FactoryMakeWayWorld : public MakeWayWorld {
 
     std::optional<MakeWayBlocker> blocker(std::size_t beneficiary) const override {
         const auto index = in_odd_round(waits_, beneficiary) && waits_[beneficiary]->sealed &&
-                                   can_make_way(goals_, goals_.fleet.movers[waits_[beneficiary]->holder])
+                                   can_make_way_for(goals_, goals_.fleet.movers[waits_[beneficiary]->holder],
+                                                    goals_.fleet.movers[beneficiary])
                                ? std::optional{waits_[beneficiary]->holder}
                                : parked_blocker(goals_, beneficiary);
         if (!index)
@@ -370,8 +428,11 @@ class FactoryMakeWayWorld : public MakeWayWorld {
 
     std::vector<Vec2> refuges(std::size_t index) const override {
         const auto &m = goals_.fleet.movers[index];
-        auto found = refuge_candidates(goals_, index, staged(goals_, m) ? m.body.position : m.parking,
-                                       refuge_cell_radius + widened(index));
+        auto found = refuge_candidates(
+            goals_, index, at_parking(m, goals_.motion.scaled(same_point_mm)) ? m.parking : m.body.position,
+            refuge_cell_radius + widened(index));
+        if (at_hand_goal(goals_, m))
+            leave_out_own_place(goals_, m, found);
         if (route_ties(goals_.motion.settings) == RouteTies::travel)
             sort_by_travel(goals_.place_order(travel_past(*this, goals_, index)), m.body.position, found);
         return found;
@@ -396,7 +457,7 @@ class FactoryMakeWayWorld : public MakeWayWorld {
 
     bool needs_home(std::size_t beneficiary, std::size_t blocker) const override {
         auto parking = goals_.fleet.movers[blocker].body;
-        parking.position = goals_.fleet.movers[blocker].parking;
+        parking.position = place_to_return_to(goals_.fleet, blocker);
         const auto &m = goals_.fleet.movers[beneficiary];
         return crosses_route(m, m.route.route(), parking, goals_.motion.clearance());
     }
@@ -420,6 +481,8 @@ class FactoryMakeWayWorld : public MakeWayWorld {
             goals_.redirect(index, std::move(route));
             return;
         }
+        if (purpose == MakeWayRoute::yielding)
+            remember_place(index);
         const auto kind =
             purpose == MakeWayRoute::yielding ? GoalKind::making_way : goals_.fleet.movers[index].goal_source;
         install_route(goals_, index, std::move(route), kind);
@@ -432,7 +495,8 @@ class FactoryMakeWayWorld : public MakeWayWorld {
 
     void returned(std::size_t blocker) override {
         auto &m = goals_.fleet.movers[blocker];
-        const bool home = m.away_from(m.parking) < goals_.motion.scaled(same_point_mm);
+        const bool home =
+            m.away_from(place_to_return_to(goals_.fleet, blocker)) < goals_.motion.scaled(same_point_mm);
         m.goal_source = home || !on_graph(goals_) ? GoalKind::automatic : GoalKind::parking_staging;
     }
 
@@ -453,6 +517,15 @@ class FactoryMakeWayWorld : public MakeWayWorld {
     }
 
   private:
+    void remember_place(std::size_t index) {
+        const auto &m = goals_.fleet.movers[index];
+        if (m.goal_source == GoalKind::making_way)
+            return;
+        goals_.fleet.left_goals.resize(goals_.fleet.movers.size());
+        goals_.fleet.left_goals[index] =
+            at_hand_goal(goals_, m) ? std::optional(m.destination) : std::nullopt;
+    }
+
     int widened(std::size_t blocker) const {
         unsigned rounds = 0;
         for (const auto &wait : waits_)
@@ -519,9 +592,7 @@ class CycleWorld : public MakeWayWorld {
             for (int steps = 1; steps <= 2 * radius; ++steps)
                 if (const Vec2 spot = m.body.position + way * float(steps); refuge_free(goals_, index, spot))
                     found.push_back(spot);
-        std::erase_if(found, [&](Vec2 place) {
-            return distance(place, m.body.position) < std::min(step.x, step.y) / 2;
-        });
+        leave_out_own_place(goals_, m, found);
         if (route_ties(goals_.motion.settings) == RouteTies::travel)
             sort_by_travel(goals_.place_order(travel_past(*this, goals_, index)), m.body.position, found);
         else
@@ -940,6 +1011,12 @@ void MakeWay::release_stranded(Goals &goals) {
             continue;
         if (m.operator_held) {
             ended_[i] = goals.tick;
+            continue;
+        }
+        if (const auto left = goals.fleet.left_goal(i)) {
+            return_to_hand_goal(goals, i, *left, *ended_[i]);
+            if (m.goal_source == GoalKind::automatic && i < waits_.size())
+                waits_[i].reset();
             continue;
         }
         if (m.moving()) {
