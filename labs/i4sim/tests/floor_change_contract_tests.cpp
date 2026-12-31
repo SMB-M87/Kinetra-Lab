@@ -57,11 +57,29 @@ Blueprint open_hall(int columns, int rows) {
 MoverDefinition small_mover(std::string id, Vec2 center) {
     return {std::move(id), Model::apm4220, center - mover_spec(Model::apm4220).dimension / 2};
 }
-Simulation quiet_run(const Blueprint &floor) {
+Simulation quiet_run(const Blueprint &floor, const MotionSettings &motion = {}) {
     Simulation run(floor, 11);
+    run.configure_motion(motion);
     run.set_workload(false);
     run.run();
     return run;
+}
+std::vector<std::pair<std::string, MotionSettings>> guarantee_off_and_on() {
+    MotionSettings guaranteed;
+    guaranteed.profile = SteeringProfile::reciprocal;
+    guaranteed.geometry.guaranteed_avoidance = true;
+    auto planned = guaranteed;
+    planned.heatmap = false;
+    planned.parking_traffic = planned.make_way = planned.departure_check = true;
+    planned.numerics.route_ties_by_travel = true;
+    planned.planning = {.wait_for_graph = true,
+                        .detour_clearance = true,
+                        .assignment = WorkAssignment::together,
+                        .reservations = true,
+                        .demand_parking = true};
+    return {{"without the guarantee", {}},
+            {"with the guarantee", guaranteed},
+            {"the new default of default.json", planned}};
 }
 Blueprint wall_at(Blueprint floor, int column, int row) {
     const Vec2 corner{floor.cell_size.x * float(column), floor.cell_size.y * float(row)};
@@ -94,17 +112,92 @@ TEST_CASE("a wall on any cell of an aisle that is still to be closed is refused"
 }
 
 TEST_CASE("a mover on its way to a spot beside a new wall still ends its trip") {
+    for (const auto &[name, motion] : guarantee_off_and_on()) {
+        CAPTURE(name);
+        auto floor = open_hall(12, 6);
+        floor.movers = {small_mover("mover", {100, 100})};
+        auto run = quiet_run(floor, motion);
+        REQUIRE(run.move_to(0, {1590, 700}));
+        tick(run, 100);
+        REQUIRE(run.fleet().movers[0].moving());
+        auto changed = changed_floor(run, wall_at(floor, 8, 3));
+        CHECK(changed.fleet().movers[0].lifecycle != MoverLifecycle::unreachable);
+        tick(changed, 4000);
+        CHECK(changed.fleet().movers[0].lifecycle == MoverLifecycle::idle);
+        CHECK(changed.motion().border_contact_ticks() == 0);
+    }
+}
+
+TEST_CASE("a spot against a wall becomes the nearest one that the guarantee allows") {
+    const auto floor = [] {
+        auto hall = wall_at(open_hall(48, 6), 40, 3);
+        hall.movers = {small_mover("mover", {7700, 700})};
+        return hall;
+    }();
+    const auto stands_after = [&floor](const MotionSettings &motion, Vec2 spot) {
+        auto run = quiet_run(floor, motion);
+        REQUIRE(run.move_to(0, spot));
+        tick(run, 600);
+        const auto &mover = run.fleet().movers[0];
+        CHECK(mover.lifecycle == MoverLifecycle::idle);
+        CHECK(mover.body.position == mover.destination);
+        CHECK(run.motion().border_contact_ticks() == 0);
+        return mover.body.position;
+    };
+    const float half = mover_spec(Model::apm4220).dimension.x / 2, clearance = 2, rounding = 0.2f;
+    const Vec2 beside{8000 - half, 700}, corner{7700, 1200 - half};
+    for (const auto &[name, motion] : guarantee_off_and_on()) {
+        CAPTURE(name);
+        const Vec2 at_wall = stands_after(motion, beside), at_edge = stands_after(motion, corner);
+        CHECK(at_wall.y == beside.y);
+        CHECK(at_edge.x == corner.x);
+        const float gaps[]{beside.x - at_wall.x, corner.y - at_edge.y};
+        for (const float gap : gaps)
+            if (guaranteed_avoidance(motion)) {
+                CHECK(gap >= clearance);
+                CHECK(gap <= clearance + rounding);
+            } else {
+                CHECK(gap == 0);
+            }
+    }
+}
+
+TEST_CASE("a spot where the guarantee leaves the mover no room beside the walls is refused") {
     auto floor = open_hall(12, 6);
-    floor.movers = {small_mover("mover", {100, 100})};
-    auto run = quiet_run(floor);
-    REQUIRE(run.move_to(0, {1590, 700}));
-    tick(run, 100);
-    REQUIRE(run.fleet().movers[0].moving());
-    auto changed = changed_floor(run, wall_at(floor, 8, 3));
-    CHECK(changed.fleet().movers[0].lifecycle != MoverLifecycle::unreachable);
-    tick(changed, 4000);
-    CHECK(changed.fleet().movers[0].lifecycle == MoverLifecycle::idle);
-    CHECK(changed.motion().border_contact_ticks() == 0);
+    floor.cell_size = {115, 115};
+    floor.movers = {small_mover("mover", {172.5f, 172.5f})};
+    for (int row = 0; row < 5; ++row)
+        floor = wall_at(wall_at(std::move(floor), 5, row), 7, row);
+    for (const auto &[name, motion] : guarantee_off_and_on()) {
+        CAPTURE(name);
+        auto run = quiet_run(floor, motion);
+        const auto result = run.move_to(0, {747.5f, 172.5f});
+        if (guaranteed_avoidance(motion))
+            CHECK(result.rejection == GoalRejection::no_room);
+        else
+            CHECK(result);
+    }
+}
+
+TEST_CASE(
+    "an order is made and its mover is home again when its stop touches a wall and it parks 1 mm from one") {
+    auto floor = open_hall(12, 6);
+    const Vec2 stop = Vec2{1, 1} * floor.mover_max_extent;
+    floor = wall_at(wall_at(std::move(floor), 8, 3), 3, 0);
+    floor.movers = {{"mover", Model::apm4330, {444, 20}}};
+    floor.producers = {{"kuka", Model::kuka, {1500, 1100}, {1600 - stop.x, 700 - stop.y / 2}, false},
+                       {"staubli", Model::staubli, {1100, 1100}, {1022, 822}, false},
+                       {"viper", Model::viper, {700, 1100}, {622, 822}, false},
+                       {"manuel", Model::manuel, {300, 1100}, {222, 822}, false}};
+    for (const auto &[name, motion] : guarantee_off_and_on()) {
+        CAPTURE(name);
+        auto run = quiet_run(floor, motion);
+        run.add_product(ProductKind::trimmer);
+        tick(run, 9000);
+        CHECK(run.production().completed_products().size() == 1);
+        CHECK(run.fleet().movers[0].lifecycle == MoverLifecycle::idle);
+        CHECK(run.motion().border_contact_ticks() == 0);
+    }
 }
 
 TEST_CASE(
