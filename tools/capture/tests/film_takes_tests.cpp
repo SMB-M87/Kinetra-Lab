@@ -3,7 +3,6 @@
 
 #include "dotio/difficulty.h"
 #include "i4sim/blueprint/blueprint.h"
-#include "launcher/attract.h"
 #include "reversi/opponents.h"
 
 #include <doctest/doctest.h>
@@ -53,24 +52,31 @@ std::optional<std::size_t> station_of(const i4sim::Simulation &simulation, std::
 
 TEST_CASE("the film's takes are wide clips of the film's own gallery (#644)") {
     std::vector<std::string_view> names;
-    for (const auto &scene : capture::film_takes()) {
-        CAPTURE(scene.name);
-        CHECK(scene.kind == capture::SceneKind::clip);
-        CHECK(scene.gallery == capture::Gallery::film);
-        CHECK(scene.width == 1920);
-        CHECK(scene.height == 1080);
-        names.push_back(scene.name);
+    for (const auto &list : {capture::film_takes(), capture::film_worlds()}) {
+        for (const auto &scene : list) {
+            CAPTURE(scene.name);
+            CHECK(scene.kind == capture::SceneKind::clip);
+            CHECK(scene.gallery == capture::Gallery::film);
+            CHECK(scene.width == 1920);
+            CHECK(scene.height == 1080);
+            names.push_back(scene.name);
+        }
     }
-    CHECK(names == std::vector<std::string_view>{"film-wrong-guess-clip", "film-chase-clip",
-                                                 "film-closed-machine-clip", "film-night-clip",
-                                                 "film-left-alone-clip"});
+    CHECK(names == std::vector<std::string_view>{
+                       "film-dive-clip", "film-wrong-guess-clip", "film-chase-clip",
+                       "film-closed-machine-clip", "film-night-clip", "film-left-alone-clip",
+                       "film-world-demo-clip", "film-world-dotio-clip", "film-world-i4sim-clip",
+                       "film-world-reversi-clip", "film-world-evo-clip", "film-alone-demo-clip",
+                       "film-alone-dotio-clip", "film-alone-i4sim-clip", "film-alone-evo-clip"});
     const auto &all = capture::scenes();
     for (const auto &name : names)
         CHECK(std::ranges::count(all, name, &capture::Scene::name) == 1);
     CHECK_FALSE(capture::in_docs_media(capture::Gallery::film));
 }
 
-TEST_CASE("the film's Reversi player leaves the line its opponent expected, for a better move (#644)") {
+TEST_CASE(
+    "the film's Reversi player leaves the line its opponent expected, for a better move, and the opponent "
+    "takes the square it had expected him on (#644)") {
     capture::Guess guess;
     CHECK_THROWS(guess.unfold());
     step_until(guess, [&] {
@@ -95,7 +101,7 @@ TEST_CASE("the film's Reversi player leaves the line its opponent expected, for 
     CHECK(guess.table().match().moves().back() == played);
     const auto after = guess.table().match().moves().size();
     step_until(guess, [&] { return guess.table().match().moves().size() == after + 1; });
-    CHECK(guess.table().match().moves().back() != expected[2]);
+    CHECK(guess.table().match().moves().back() == expected[1]);
 }
 
 TEST_CASE("the film's enemies shoot at where the player will be, in the game as it ships, and there he is, "
@@ -263,15 +269,4 @@ TEST_CASE("the film's hand opens over a creature by the fire in a crowded camp, 
     CHECK_FALSE(world.tally().touched());
     CHECK(world.night());
     CHECK(round_the_fire() >= 12);
-}
-
-TEST_CASE("the film's launcher rests for a minute, then plays Demo and after it Dotio (#644)") {
-    capture::LeftAlone launcher;
-    for (int step = 1; step < steps_of(59.5); ++step)
-        launcher.step();
-    CHECK_FALSE(launcher.attract().scene());
-    launcher.wait_for(0);
-    CHECK(dynamic_cast<launcher::PlayedDotio *>(launcher.attract().session()) == nullptr);
-    launcher.wait_for(1);
-    CHECK(dynamic_cast<launcher::PlayedDotio *>(launcher.attract().session()) != nullptr);
 }

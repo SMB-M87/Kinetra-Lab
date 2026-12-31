@@ -10,7 +10,6 @@
 #include "reversi/presentation/insight.h"
 #include "reversi/presentation/table.h"
 
-#include <kinetra/runtime/attract.h>
 #include <kinetra/runtime/launcher.h>
 #include <kinetra/simulation/math.h>
 #include <kinetra/view/camera.h>
@@ -37,9 +36,12 @@ class Guess {
     };
     static constexpr std::size_t moves_before = 7;
     static constexpr Staging with_room_for_letters{{4, 4}, 9.2f};
+    static constexpr int unfolds_at = 48, player_moves_at = 108;
+    static constexpr double slowed = 0.45;
 
-    Guess();
-    void step();
+    explicit Guess(std::size_t moves = moves_before);
+    void step(double speed = 1);
+    void play_on();
     void unfold();
     void leave_the_line();
     void draw(kinetra::Runtime &runtime, const Staging &staging) const;
@@ -77,6 +79,7 @@ class Chase {
     void step(double speed = 1);
     void show_aim() { aim_shown_ = true; }
     kinetra::Vec2 draw(kinetra::Runtime &runtime, const WorldStaging &staging);
+    std::optional<kinetra::Vec2> farthest_ring() const { return farthest_ring_; }
 
     dotio::Application &application() { return application_; }
     const std::vector<Aim> &aims() const { return aims_; }
@@ -89,9 +92,10 @@ class Chase {
     std::vector<Aim> aims_;
     std::size_t corner_{};
     bool aim_shown_{};
+    std::optional<kinetra::Vec2> farthest_ring_{};
 };
 
-i4sim::Blueprint numbered_floor();
+i4sim::Blueprint numbered_floor(std::string_view blueprint = i4sim_capture_blueprint);
 
 class ClosedMachine {
   public:
@@ -143,20 +147,70 @@ class Night {
     kinetra::SyntheticInput input_;
 };
 
+class Land {
+  public:
+    static constexpr std::uint32_t seed = 54;
+    static constexpr kinetra::SceneView view = kinetra::perspective_view;
+
+    explicit Land(double lead_seconds, float larger = 1.8f);
+    void step(double speed = 1);
+    void dive_into(std::uint32_t creature);
+    WorldStaging on_the_way_in(const WorldStaging &from, float share) const;
+    void draw(kinetra::Runtime &runtime, const WorldStaging &staging);
+
+    evo::Application &application() { return session_->application(); }
+    const evo::World &world() const { return session_->application().world(); }
+    const evo::Creature &creature() const;
+    kinetra::Camera2D camera(const WorldStaging &staging) const;
+
+  private:
+    std::shared_ptr<kinetra_lab::GuideMemory> memory_;
+    std::unique_ptr<evo::Session> session_;
+    kinetra::SyntheticInput input_;
+    std::uint32_t creature_{};
+    float larger_;
+};
+
+struct Dive {
+    static constexpr double lead_seconds = 1754;
+    static constexpr std::uint32_t creature = 822;
+    static constexpr float larger = 5;
+    static constexpr WorldStaging whole_land{Land::view, {-15, 2}, 112};
+    static constexpr int pictures = 154, begun_before = 26, lands_at = 146;
+};
+
+class Hall {
+  public:
+    static constexpr WorldStaging seen_whole{
+        {kinetra::ViewMode::perspective, kinetra::radians(50), 0, kinetra::radians(45)}, {4320, 3300}, 2700};
+    static constexpr WorldStaging seen_aslant{
+        {kinetra::ViewMode::perspective, kinetra::radians(48), kinetra::radians(15), kinetra::radians(45)},
+        {4320, 2500},
+        3700};
+
+    static constexpr int busy_at = 182, busy_again_at = 396;
+
+    explicit Hall(double lead_seconds);
+    void step();
+    void draw(kinetra::Runtime &runtime, const WorldStaging &staging) const;
+
+    const i4sim::Simulation &simulation() const { return controller_.simulation(); }
+
+  private:
+    i4sim::FactoryController controller_;
+    kinetra::Camera2D camera_;
+};
+
 class LeftAlone {
   public:
     LeftAlone();
     void step();
-    void wait_for(std::size_t scene);
-    void draw(kinetra::Runtime &runtime);
-
-    const kinetra::AttractMode &attract() const { return attract_; }
+    void draw(kinetra::Runtime &runtime, float larger) const;
 
   private:
     kinetra::LaunchMenu menu_;
-    kinetra::AttractMode attract_;
-    kinetra::Vec2 viewport_{1920, 1080};
 };
 
 std::vector<Scene> film_takes();
+std::vector<Scene> film_worlds();
 }

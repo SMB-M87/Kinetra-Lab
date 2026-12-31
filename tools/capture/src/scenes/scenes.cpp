@@ -729,6 +729,8 @@ const std::vector<Scene> &scenes() {
         list.insert(list.end(), styles.begin(), styles.end());
         const auto takes = film_takes();
         list.insert(list.end(), takes.begin(), takes.end());
+        const auto worlds = film_worlds();
+        list.insert(list.end(), worlds.begin(), worlds.end());
         return list;
     }();
     return all;

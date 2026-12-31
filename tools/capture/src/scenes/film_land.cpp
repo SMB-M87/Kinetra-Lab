@@ -1,0 +1,91 @@
+#include "capture/scenes/film_takes.h"
+#include "capture/stage.h"
+
+#include "evo/configuration.h"
+#include "evo/graduates.h"
+#include "evo/picking.h"
+
+#include <kinetra/runtime/engine.h>
+#include <kinetra/simulation/math.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <stdexcept>
+
+namespace capture {
+namespace {
+using kinetra::Vec2;
+
+constexpr Vec2 picture{1920, 1080};
+constexpr float panels_out_of_sight = 5;
+constexpr float how_deep = 5.2f;
+constexpr std::uint64_t ticks_a_step_before = 100;
+
+evo::World land() {
+    return {evo::regions_settings(evo::Region::meadow), Land::seed,
+            evo::graduate_founders(evo::stored_schools())};
+}
+}
+
+Land::Land(double lead_seconds, float larger)
+    : memory_(std::make_shared<kinetra_lab::GuideMemory>()), larger_(larger) {
+    session_ = evo::create_session(land(), memory_);
+    session_->run_every_due_tick();
+    memory_->chosen_view->mode = view.mode;
+    application().set_view(evo::View::lab);
+    application().layers.senses = application().layers.goals = false;
+    application().clear_selection();
+    application().ups = ticks_a_step_before * Stage::steps_per_second;
+    while (world().seconds() < lead_seconds)
+        step();
+    application().ups = evo::Application::real_time_ups;
+    application().clear_selection();
+}
+
+void Land::step(double speed) {
+    kinetra::Camera2D unused;
+    unused.viewport = picture;
+    session_->advance(Stage::step_seconds * speed, input_.next_frame(), unused);
+}
+
+void Land::dive_into(std::uint32_t creature) {
+    creature_ = creature;
+    application().follow(creature_);
+    application().close_panel();
+}
+
+const evo::Creature &Land::creature() const {
+    const auto found = std::ranges::find(world().creatures(), creature_, &evo::Creature::id);
+    if (found == world().creatures().end())
+        throw std::logic_error("The film's creature to dive into is not there");
+    return *found;
+}
+
+kinetra::Camera2D Land::camera(const WorldStaging &staging) const {
+    return {.position = staging.middle,
+            .pixels_per_unit = picture.y / staging.world_high / larger_,
+            .viewport = picture * panels_out_of_sight / larger_};
+}
+
+WorldStaging Land::on_the_way_in(const WorldStaging &from, float share) const {
+    const auto &chosen = creature();
+    const Vec2 place = session_->application().drawn(chosen).position;
+    const float brain = evo::creature_rise(chosen, world().settings()).body.top();
+    const kinetra::SceneCamera eye{camera({from.view, place, from.world_high}), from.view};
+    const Vec2 middle = eye.camera().viewport / 2, over_the_brain = eye.ground(middle, brain);
+    const float high_at_the_brain =
+        picture.y / larger_ / eye.pixels_per_unit(kinetra::at_height(over_the_brain, brain));
+    const float deeper = kinetra::exp(-how_deep * share);
+    return {from.view, place + (place - over_the_brain) + (from.middle - place) * (deeper * (1 - share)),
+            from.world_high * deeper + (from.world_high - high_at_the_brain)};
+}
+
+void Land::draw(kinetra::Runtime &runtime, const WorldStaging &staging) {
+    auto seen = camera(staging);
+    const Vec2 shown = runtime.camera.viewport;
+    runtime.begin();
+    runtime.draw_into({shown * (1 - panels_out_of_sight) / 2, shown * panels_out_of_sight}, seen,
+                      [&] { session_->render(runtime); });
+    runtime.end();
+}
+}

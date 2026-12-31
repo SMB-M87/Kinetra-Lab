@@ -48,22 +48,26 @@ reversi::Layout board_only(Vec2 corner, float square) {
 }
 }
 
-Guess::Guess() : table_(guessed_match, reversi::think_at_once), effects_(table_) {
+Guess::Guess(std::size_t moves) : table_(guessed_match, reversi::think_at_once), effects_(table_) {
     open_.turn_view();
-    for (int step = 0; table_.match().moves().size() < moves_before; ++step) {
+    for (int step = 0; table_.match().moves().size() < moves; ++step) {
         if (step == longest_wait_steps)
             throw std::runtime_error("The film's Reversi game does not get under way");
-        if (table_.stage() == reversi::Stage::choosing)
-            table_.place(sensible_move(table_.match()).square);
+        play_on();
         this->step();
     }
 }
 
-void Guess::step() {
-    const auto &motion = reversi::theme().motion;
-    effects_.advance(Stage::step_seconds, table_, motion);
-    table_.advance(Stage::step_seconds);
-    open_.advance(Stage::step_seconds, table_);
+void Guess::play_on() {
+    if (table_.stage() == reversi::Stage::choosing)
+        table_.place(sensible_move(table_.match()).square);
+}
+
+void Guess::step(double speed) {
+    const double elapsed = Stage::step_seconds * speed;
+    effects_.advance(elapsed, table_, reversi::theme().motion);
+    table_.advance(elapsed);
+    open_.advance(elapsed, table_);
     effects_.follow(table_);
 }
 

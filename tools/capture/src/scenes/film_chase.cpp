@@ -86,22 +86,28 @@ Vec2 Chase::draw(kinetra::Runtime &runtime, const WorldStaging &staging) {
     const kinetra::ScopedCameraShift follow(runtime.camera, dotio::drawn_camera_shift(application_));
     const dotio::PresentedPositions presented(application_);
     const auto &player = application_.simulation().get_player().body;
+    const kinetra::SceneCamera eye{runtime.camera, staging.view};
+    farthest_ring_.reset();
     if (aim_shown_) {
         const auto scene = runtime.scene(staging.view);
         const auto where_arrows_fly = runtime.raised(dotio::solid_height::enemy / 2);
         const Vec2 offset = application_.simulation().world_offset();
         const float radius = dotio::world_length(player.radius);
+        float farthest = 0;
         for (const auto &aim : aims_) {
             const Vec2 from = dotio::to_world(aim.from - offset), at = dotio::to_world(aim.at - offset);
             const Vec2 edge = at - kinetra::normalized(at - from) * radius;
             runtime.renderer().line(from, edge, runtime.camera.world_length(aim_pixels), aim_color);
             runtime.renderer().ellipse_outline(at, {radius, radius}, 0,
                                                runtime.camera.world_length(ring_pixels), aim_color);
+            if (const float ahead = kinetra::distance(at, dotio::to_world(player.position));
+                ahead > farthest) {
+                farthest = ahead;
+                farthest_ring_ = eye.screen(kinetra::at_height(at, dotio::solid_height::enemy / 2));
+            }
         }
     }
     runtime.end();
-    return kinetra::SceneCamera{runtime.camera, staging.view}
-        .screen(kinetra::at_height(dotio::to_world(player.position), 0))
-        .value();
+    return eye.screen(kinetra::at_height(dotio::to_world(player.position), 0)).value();
 }
 }

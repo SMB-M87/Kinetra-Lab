@@ -20,16 +20,21 @@ namespace capture {
 namespace {
 constexpr float route_pixels = 9;
 constexpr kinetra::Color given_up_color{1, 0.23f, 0.19f, 0.75f};
+constexpr std::size_t letters = 26;
 
+std::string letter_of(std::size_t machine) {
+    const auto letter = std::string(1, static_cast<char>('A' + machine % letters));
+    return machine < letters ? letter : letter + std::to_string(machine / letters);
+}
 }
 
-i4sim::Blueprint numbered_floor() {
-    auto floor = i4sim::load_blueprint(i4sim::default_blueprint_directory() / i4sim_capture_blueprint);
+i4sim::Blueprint numbered_floor(std::string_view blueprint) {
+    auto floor = i4sim::load_blueprint(i4sim::default_blueprint_directory() / blueprint);
     std::size_t robot = 0, machine = 0;
     for (auto &mover : floor.movers)
         mover.id = std::to_string(++robot);
     for (auto &producer : floor.producers)
-        producer.id = std::string(1, static_cast<char>('A' + machine++));
+        producer.id = letter_of(machine++);
     return floor;
 }
 

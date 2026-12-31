@@ -31,34 +31,45 @@ float share_of(int frame, int from, int to) {
     return kinetra::smoothstep(static_cast<float>(frame - from) / static_cast<float>(to - from));
 }
 
-void write_places(const Stage &stage, const std::vector<Vec2> &places) {
-    std::ofstream out(stage.clip_directory() / "places.txt");
+void write_places(const Stage &stage, const std::vector<Vec2> &places, std::string_view file = "places.txt") {
+    std::ofstream out(stage.clip_directory() / file);
     for (const auto &place : places)
         out << std::lround(place.x) << ' ' << std::lround(place.y) << '\n';
     if (!out.flush())
         throw std::runtime_error("The film's places are not written");
 }
 
+void dive(Stage &stage) {
+    stage.film();
+    Land land(Dive::lead_seconds, Dive::larger);
+    land.dive_into(Dive::creature);
+    stage.record_drawn(Dive::pictures, [&](int frame) {
+        step_frame(land);
+        const float share = share_of(frame, -Dive::begun_before, Dive::lands_at);
+        land.draw(stage.runtime(), land.on_the_way_in(Dive::whole_land, share));
+    });
+}
+
 void wrong_guess(Stage &stage) {
-    constexpr std::array unfolded{109, 182};
-    constexpr int player_moves = 266;
     stage.film();
     Guess guess;
-    stage.record_drawn(film_frames(12), [&](int frame) {
-        if (std::ranges::find(unfolded, frame) != unfolded.end())
+    stage.record_drawn(film_frames(8), [&](int frame) {
+        if (frame == Guess::unfolds_at)
             guess.unfold();
-        if (frame == player_moves)
+        if (frame == Guess::player_moves_at)
             guess.leave_the_line();
-        step_frame(guess);
+        for (int step = 0; step < Stage::film_steps_per_frame; ++step)
+            guess.step(frame > Guess::player_moves_at ? Guess::slowed : 1);
         guess.draw(stage.runtime(), Guess::with_room_for_letters);
     });
 }
 
 void chase(Stage &stage) {
     constexpr int slowing = 6;
+    constexpr Vec2 nowhere{-1, -1};
     stage.film();
     Chase chase;
-    std::vector<Vec2> player;
+    std::vector<Vec2> player, ring;
     stage.record_drawn(film_frames(8), [&](int frame) {
         if (frame == Chase::slows_at)
             chase.show_aim();
@@ -68,8 +79,10 @@ void chase(Stage &stage) {
         for (int step = 0; step < Stage::film_steps_per_frame; ++step)
             chase.step(speed);
         player.push_back(chase.draw(stage.runtime(), Chase::round_the_player));
+        ring.push_back(chase.farthest_ring().value_or(nowhere));
     });
     write_places(stage, player);
+    write_places(stage, ring, "ring.txt");
 }
 
 void closed_machine(Stage &stage) {
@@ -142,15 +155,14 @@ void night(Stage &stage) {
 }
 
 void left_alone(Stage &stage) {
-    constexpr int cards = film_frames(2.5), a_lab = film_frames(1.5);
-    constexpr std::size_t labs = 4;
+    constexpr int pictures = film_frames(2.5);
+    constexpr float from = 1.42f, until = 1.52f;
     stage.film();
     LeftAlone launcher;
-    stage.record_drawn(cards + static_cast<int>(labs) * a_lab, [&](int frame) {
-        if (frame >= cards && (frame - cards) % a_lab == 0)
-            launcher.wait_for(static_cast<std::size_t>((frame - cards) / a_lab));
+    stage.record_drawn(pictures, [&](int frame) {
         step_frame(launcher);
-        launcher.draw(stage.runtime());
+        launcher.draw(stage.runtime(),
+                      kinetra::lerp(from, until, static_cast<float>(frame) / static_cast<float>(pictures)));
     });
 }
 
@@ -160,8 +172,8 @@ Scene take(std::string_view name, void (*script)(Stage &)) {
 }
 
 std::vector<Scene> film_takes() {
-    return {take("film-wrong-guess-clip", wrong_guess), take("film-chase-clip", chase),
-            take("film-closed-machine-clip", closed_machine), take("film-night-clip", night),
-            take("film-left-alone-clip", left_alone)};
+    return {take("film-dive-clip", dive),   take("film-wrong-guess-clip", wrong_guess),
+            take("film-chase-clip", chase), take("film-closed-machine-clip", closed_machine),
+            take("film-night-clip", night), take("film-left-alone-clip", left_alone)};
 }
 }

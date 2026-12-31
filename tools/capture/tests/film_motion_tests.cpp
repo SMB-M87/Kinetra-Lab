@@ -1,5 +1,7 @@
 #include "capture/scenes/film_takes.h"
 #include "capture/stage.h"
+#include "evo/inspection.h"
+#include "evo/presentation/brain_graph.h"
 #include "kinetra_lab/testing/temporary_path.h"
 
 #include <kinetra/runtime/engine.h>
@@ -7,7 +9,9 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdio>
 #include <filesystem>
@@ -51,16 +55,18 @@ struct Take {
 };
 }
 
-TEST_CASE("the film's takes run to their end and move, and the four quick ones are the same again (#644)") {
+TEST_CASE("the film's takes run to their end and move, and the quick ones are the same again (#644)") {
     struct Length {
         std::string_view scene;
         int pictures;
         bool filmed_again;
     };
-    const std::array lengths{Length{"film-wrong-guess-clip", 360, true}, Length{"film-chase-clip", 240, true},
+    const std::array lengths{Length{"film-dive-clip", capture::Dive::pictures, false},
+                             Length{"film-wrong-guess-clip", 240, true},
+                             Length{"film-chase-clip", 240, true},
                              Length{"film-closed-machine-clip", 330, true},
                              Length{"film-night-clip", 180, false},
-                             Length{"film-left-alone-clip", 255, true}};
+                             Length{"film-left-alone-clip", 75, true}};
     const auto scenes = capture::film_takes();
     REQUIRE(scenes.size() == lengths.size());
     for (std::size_t at = 0; at < scenes.size(); ++at) {
@@ -77,6 +83,16 @@ TEST_CASE("the film's takes run to their end and move, and the four quick ones a
         CHECK(first.front() != first[2]);
         if (lengths[at].filmed_again)
             CHECK(shown() == first);
+    }
+}
+
+TEST_CASE("the film's glimpse of each world runs to its end and moves (#644)") {
+    constexpr int a_glimpse = 22, a_look = 55;
+    for (const auto &scene : capture::film_worlds()) {
+        CAPTURE(scene.name);
+        const Take film(scene);
+        CHECK(film.pictures() == (scene.name.starts_with("film-world-") ? a_glimpse : a_look));
+        CHECK(film.picture(1) != film.picture(film.pictures()));
     }
 }
 
@@ -108,4 +124,65 @@ TEST_CASE("the place the film's words follow is where the slowed player is drawn
         CAPTURE(picture);
         CHECK(kinetra::distance(apart.back(), apart.front()) < 0.6f);
     }
+}
+
+TEST_CASE(
+    "the film dives from a whole land at night into the working brain of one creature that lives there, "
+    "in one move (#644)") {
+    using capture::Dive;
+    capture::Land land(Dive::lead_seconds, Dive::larger);
+    land.dive_into(Dive::creature);
+    const auto &world = land.world();
+    CHECK(world.night());
+    CHECK(std::ranges::count_if(world.camps(), [](const auto &camp) { return camp.fire; }) >= 5);
+    const auto wide = land.on_the_way_in(Dive::whole_land, 0);
+    const kinetra::SceneCamera whole{land.camera(wide), wide.view};
+    const kinetra::Vec2 out_of_sight =
+        (whole.camera().viewport - kinetra::Vec2{1920, 1080} / Dive::larger) / 2;
+    for (const auto &camp : world.camps()) {
+        const auto seen = whole.screen(kinetra::at_height(camp.center, 0));
+        REQUIRE(seen);
+        CHECK(seen->x > out_of_sight.x);
+        CHECK(seen->x < whole.camera().viewport.x - out_of_sight.x);
+        CHECK(seen->y > out_of_sight.y);
+        CHECK(seen->y < whole.camera().viewport.y - out_of_sight.y);
+    }
+    float nearer = 0;
+    for (int part = 0; part <= 20; ++part) {
+        const auto camera = land.camera(land.on_the_way_in(Dive::whole_land, float(part) / 20));
+        CHECK(camera.pixels_per_unit > nearer);
+        nearer = camera.pixels_per_unit;
+    }
+    CHECK(nearer > 140);
+    CHECK(land.creature().id == Dive::creature);
+    const auto brain = evo::brain_now(land.creature());
+    std::ptrdiff_t working = 0;
+    const auto count = [&](const auto &values) { working += std::ranges::count_if(values, evo::at_work); };
+    count(brain.inputs);
+    count(brain.hidden);
+    count(brain.outputs);
+    CHECK(working >= 5);
+}
+
+TEST_CASE("the film's last Reversi moves turn a row of seven, and half of its hall's hundred robots drive at "
+          "once (#644)") {
+    capture::Guess late(55);
+    std::size_t longest = 0;
+    for (int step = 0; step < capture::Stage::steps_per_second; ++step) {
+        late.step();
+        longest = std::max(longest, std::size_t(std::popcount(late.table().newest_turn().flipped)));
+    }
+    CHECK(longest >= 7);
+
+    capture::Hall hall(capture::Hall::busy_at);
+    std::vector<kinetra::Vec2> before;
+    for (const auto &mover : hall.simulation().fleet().movers)
+        before.push_back(mover.body.position);
+    CHECK(before.size() > 100);
+    for (int step = 0; step < capture::Stage::steps_per_second; ++step)
+        hall.step();
+    int moved = 0;
+    for (std::size_t mover = 0; mover < before.size(); ++mover)
+        moved += kinetra::distance(before[mover], hall.simulation().fleet().movers[mover].body.position) > 30;
+    CHECK(moved >= 50);
 }
