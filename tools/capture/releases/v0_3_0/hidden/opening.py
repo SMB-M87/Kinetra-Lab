@@ -6,15 +6,16 @@ from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 from . import timeline
 from .footage import open_picture, picture_of
-from .paint import (BLACK_FACE, BOLD_FACE, INK, MIDDLE, RED, WHITE, YELLOW, blank, fill, font, grade, rejected,
+from .paint import (BLACK_FACE, BOLD_FACE, INK, MIDDLE, RED, WHITE, YELLOW, blank, font, grade, rejected,
                     rejected_tile, shaken, shout, torn, viewfinder, white_flash, write, zoom)
 from .timeline import FALLS, HEIGHT, SHOTS, START, TILES, WIDTH, Shot
 
 CUT = "CUT FROM THE FILM"
 GRID_COLUMNS, GRID_ROWS, GRID_GAP = 7, 5, 5
 TILE_BEGINS, TILE_REPEATS = 8, 46
-WORLDS = {"world-1": ("DOTIO", (0.16, 0.12, 0.66, 0.80)), "world-2": ("I4SIM", (0.12, 0.12, 0.88, 0.86)),
-          "world-3": ("REVERSI", (0.235, 0.0, 0.765, 0.54))}
+WORLDS = {"world-1": ("DOTIO", 1.15, (0.55, 0.45)), "world-2": ("I4SIM", 1.3, (0.6, 0.35)),
+          "world-3": ("REVERSI", 1.0, (0.5, 0.5))}
+SIGNED = 36
 
 
 def hero(shot: Shot, age: int) -> Image.Image:
@@ -61,7 +62,8 @@ def side_by_side(shot: Shot, age: int) -> Image.Image:
         image.paste(ride.crop((330, 0, 330 + half - 5, HEIGHT)), (place, 0))
     for side in (0, 1):
         middle = half * (side + 0.5)
-        write(image, f"TAKE {side + 1}", (middle, 150), font(BLACK_FACE, 130))
+        if age >= timeline.BOTH_TAKES_NAMED:
+            shout(image, f"TAKE {side + 1}", age - timeline.BOTH_TAKES_NAMED, (middle, 150), 130, pop=0.15)
         if fallen >= 2:
             shout(image, "FELL", fallen - 2, (middle, HEIGHT - 130), 150, RED)
     return image
@@ -127,8 +129,8 @@ def six_at_once(shot: Shot, age: int) -> Image.Image:
 
 
 def one_world(shot: Shot, age: int) -> Image.Image:
-    name, box = WORLDS[shot.name]
-    image = grade(fill(picture_of(shot, age), box, 1 + 0.06 * age / shot.frames), 1.15, 1.05, (1, 1, 1))
+    name, by, centre = WORLDS[shot.name]
+    image = grade(zoom(picture_of(shot, age), by + 0.05 * age / shot.frames, centre), 1.15, 1.05, (1, 1, 1))
     shout(image, name, age, (96, HEIGHT - 150), 170, anchor="lm")
     return white_flash(image, 0.35) if age == 0 else image
 
@@ -151,16 +153,16 @@ def title_ground(grown: float) -> Image.Image:
     return zoom(ImageEnhance.Brightness(ImageEnhance.Color(soft).enhance(0.5)).enhance(0.30), grown)
 
 
-def signature(image: Image.Image, seen: float) -> None:
-    write(image, "KINETRA LAB", (WIDTH / 2, HEIGHT - 120), font(BOLD_FACE, 40), seen=min(1, seen), track=14)
+def signature(image: Image.Image, seen: float, words="KINETRA LAB") -> None:
+    write(image, words, (WIDTH / 2, HEIGHT - 120), font(BOLD_FACE, 40), seen=min(1, seen), track=14)
 
 
 def title(shot: Shot, age: int) -> Image.Image:
     image = title_ground(1.02 + 0.05 * age / shot.frames)
     since = age - timeline.TITLE_REVEALED
     title_words(image, 1 - (1 - max(0, min(1, since / 9))) ** 3, (238, 238, 240) if since < 0 else YELLOW)
-    if age >= 48:
-        signature(image, (age - 48) / 10)
+    if age >= SIGNED:
+        signature(image, (age - SIGNED) / 10)
     left = shot.frames - age
     return Image.blend(image, blank(), min(1, (19 - left) / 15)) if left <= 18 else image
 

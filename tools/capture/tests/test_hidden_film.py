@@ -16,7 +16,9 @@ sys.path.insert(0, str(HIDDEN.parent))
 from hidden import captions, timeline  # noqa: E402
 
 NUMBER_WORDS = {"twenty-nine": timeline.ROBOTS, "thirty-three": len(timeline.FALLS)}
-DRAWN_WITHOUT_A_TAKE = {"grid", "wall", "end-card", "black"}
+DRAWN_WITHOUT_A_TAKE = {"grid", "wall-close", "wall", "end-card", "black"}
+LONGEST_REST = 6.5
+ONE_MOVING_PICTURE = (("your-turn", "first-guess", "second-guess", "wrong-guess"), ("floor", "closed"))
 SILENCE_BEFORE = {"not-on-the-list": 0.6, "not-at-you": 0.6, "where-you-will-be": 0.6, "sorry": 0.6, "i-wont": 0.6,
                   "first-two": 0.6, "what-i-cut": 0.6}
 
@@ -58,6 +60,20 @@ class HiddenFilm(unittest.TestCase):
             with self.subTest(line=key):
                 self.assertGreaterEqual(waited[key], least)
 
+    def test_the_voice_never_rests_long(self) -> None:
+        spoken = [timeline.spoken(line) for line in timeline.LINES]
+        for line, before, after in zip(timeline.LINES[1:], spoken, spoken[1:]):
+            with self.subTest(line=line.key):
+                self.assertLessEqual(after[0] - before[1], LONGEST_REST)
+
+    def test_nothing_jumps_inside_a_scene_that_is_one_moving_picture(self) -> None:
+        for names in ONE_MOVING_PICTURE:
+            shots = [timeline.SHOTS[name] for name in names]
+            for before, after in zip(shots, shots[1:]):
+                with self.subTest(shot=after.name):
+                    self.assertEqual(after.takes, before.takes)
+                    self.assertEqual(after.begin, before.begin + before.frames)
+
     def test_every_shot_asks_only_pictures_its_take_has(self) -> None:
         for shot in timeline.SHOTS.values():
             with self.subTest(shot=shot.name):
@@ -72,6 +88,8 @@ class HiddenFilm(unittest.TestCase):
         moments = [("your-turn", timeline.WHITE_DISC_LANDS), ("first-guess", timeline.FIRST_GUESS_SHOWN),
                    ("second-guess", timeline.SECOND_GUESS_SHOWN), ("wrong-guess", timeline.PLAYER_DISC_LANDS),
                    ("wrong-guess", timeline.WHITE_ANSWERS), ("closed", timeline.MACHINE_CLOSES),
+                   ("closed", timeline.DETOUR_SHOWN), ("night", timeline.HAND_OPENS),
+                   ("night", timeline.HAND_CHANGES), ("night", timeline.HAND_LETS_GO),
                    *((shot, picture) for shot, pictures in timeline.SHOTS_FIRED.items() for picture in pictures)]
         for name, picture in moments:
             with self.subTest(shot=name, picture=picture):

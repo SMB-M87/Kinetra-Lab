@@ -53,18 +53,15 @@ TAKES = {
     "rewind": Take("film-rewind-clip", 24),
     "six-at-once": Take("film-six-at-once-clip", 81),
     "whole-jump": Take("film-whole-jump-clip", 210),
-    "take-six": Take("film-take-six-clip", 95),
+    "take-six": Take("film-take-six-clip", 85),
     **{f"fall-{number}": Take(f"film-fall-{number}-clip", 39) for number in (47, 192, 11, 84)},
     **{f"tile-{number}": Take(f"film-tile-{number}-clip", 38 if number in SHORT_FALLS else 39) for number in FALLS},
-    "dotio": Take("dotio-clip", 60),
-    "i4sim": Take("i4sim-clip", 180),
-    "reversi": Take("reversi-inside-clip", 439),
-    "wrong-guess": Take("film-wrong-guess-clip", 510),
-    "chase": Take("film-chase-clip", 450),
-    "closed-machine": Take("film-closed-machine-clip", 600),
-    "night": Take("film-night-clip", 360),
-    "second-cut": Take("film-second-cut-clip", 120),
-    "left-alone": Take("film-left-alone-clip", 480),
+    "wrong-guess": Take("film-wrong-guess-clip", 360),
+    "chase": Take("film-chase-clip", 360),
+    "closed-machine": Take("film-closed-machine-clip", 330),
+    "night": Take("film-night-clip", 180),
+    "second-cut": Take("film-second-cut-clip", 45),
+    "left-alone": Take("film-left-alone-clip", 255),
 }
 FIRST_CUT = "village"
 TAKES[FIRST_CUT] = Take("", 800)
@@ -87,68 +84,75 @@ SCENES = (
         Shot("fall-4", 22, ("fall-84",), begin=11, hit=11),
         Shot("grid", 99),
         Shot("six", 96, ("six-at-once",), begin=6, hit=46, still=21),
-        Shot("world-1", 24, ("dotio",), begin=15),
-        Shot("world-2", 24, ("i4sim",), begin=60),
-        Shot("world-3", 24, ("reversi",), begin=150),
-        Shot("title", 126, ("five",), begin=116, still=125),
+        Shot("world-1", 30, ("chase",), begin=10),
+        Shot("world-2", 30, ("closed-machine",), begin=5),
+        Shot("world-3", 30, ("wrong-guess",), begin=12),
+        Shot("title", 96, ("five",), begin=116, still=95),
     )),
     ("Reversi", (
         Shot("your-turn", 82, ("wrong-guess",), begin=8),
-        Shot("first-guess", 60, ("wrong-guess",), begin=116),
-        Shot("second-guess", 50, ("wrong-guess",), begin=181),
-        Shot("wrong-guess", 120, ("wrong-guess",), begin=324),
+        Shot("first-guess", 78, ("wrong-guess",), begin=90),
+        Shot("second-guess", 62, ("wrong-guess",), begin=168),
+        Shot("wrong-guess", 122, ("wrong-guess",), begin=230),
     )),
     ("Dotio", (
         Shot("chase", 102, ("chase",), begin=48),
-        Shot("aim", 105, ("chase",), begin=239),
+        Shot("aim", 118, ("chase",), begin=239),
     )),
     ("i4sim", (
-        Shot("floor", 87, ("closed-machine",), begin=30),
-        Shot("closed", 158, ("closed-machine",), begin=160),
+        Shot("floor", 87, ("closed-machine",), begin=60),
+        Shot("closed", 168, ("closed-machine",), begin=147),
     )),
     ("Evo", (
-        Shot("night", 144, ("night",), begin=60),
+        Shot("night", 130, ("night",), begin=10),
+        Shot("stop", 36, ("night",), begin=140, still=35),
     )),
     ("the third version", (
-        Shot("stuck", 144, ("night",), begin=204, still=143),
-        Shot("flash-1", 15, (FIRST_CUT,), begin=119),
-        Shot("flash-2", 15, ("second-cut",), begin=104),
-        Shot("still-stuck", 75, ("night",), begin=204, still=74),
-        Shot("wall", 240),
+        Shot("wall-close", 135),
+        Shot("version-1", 33, (FIRST_CUT,), begin=122),
+        Shot("version-2", 33, ("second-cut",)),
+        Shot("wall", 104),
     )),
     ("the jump again", (
         Shot("whole-jump", 168, ("whole-jump",), hit=107),
     )),
     ("left alone", (
-        Shot("cards", 120, ("left-alone",)),
-        Shot("demo", 57, ("left-alone",), begin=122),
-        Shot("glimpse", 36, ("left-alone",), begin=442),
-        Shot("end-card", 75),
-        Shot("take-6", 78, ("take-six",), begin=12),
+        Shot("cards", 60, ("left-alone",)),
+        Shot("lab-1", 30, ("left-alone",), begin=80),
+        Shot("lab-2", 30, ("left-alone",), begin=125),
+        Shot("lab-3", 30, ("left-alone",), begin=170),
+        Shot("lab-4", 30, ("left-alone",), begin=215),
+        Shot("end-card", 84),
+        Shot("take-6", 85, ("take-six",), hit=51),
         Shot("black", 21),
     )),
 )
 SHOTS = {shot.name: shot for _, shots in SCENES for shot in shots}
+LABS = ("lab-1", "lab-2", "lab-3", "lab-4")
 
 TAKE_FIVE_SHOWN = 25
+BOTH_TAKES_NAMED = 10
 NONE_SHOWN = 52
 GRID_FULL = 68
 TITLE_BELLS = 1.75
 TITLE_REVEALED = 17
 WHITE_DISC_LANDS = 25
-FIRST_GUESS_SHOWN = 135
-SECOND_GUESS_SHOWN = 195
-PLAYER_DISC_LANDS = 360
-WHITE_ANSWERS = 384
+FIRST_GUESS_SHOWN = 109
+SECOND_GUESS_SHOWN = 182
+PLAYER_DISC_LANDS = 266
+WHITE_ANSWERS = 290
 SHOTS_FIRED = {
     "chase": (53, 55, 67, 75, 91, 105, 123, 127, 139, 147),
     "aim": (240, 253, 256, 266, 283, 295, 300, 331),
 }
 MACHINE_CLOSES = 180
+DETOUR_SHOWN = 200
+HAND_OPENS = 42
+HAND_CHANGES = 70
+HAND_LETS_GO = 116
 JUMP_LEAVES = 80
-WALL_BEGINS_TO_MOVE = 22
-WALL_ALL_SEEN = 132
-WALL_DIMS = 176
+WALL_ALL_SEEN = 44
+WALL_DIMS = 66
 
 LINES = (
     Line("watch-this", "hero", 0.35, 0.76, "Watch this."),
@@ -176,14 +180,14 @@ LINES = (
     Line("closed-a-machine", "closed", 0.05, 1.26, "So I closed a machine."),
     Line("sorry", "closed", 2.85, 1.84, "Sorry. I wanted to see what they'd do."),
     Line("anything", "night", 0.45, 1.71, "Down here I could change anything."),
-    Line("i-wont", "night", 3.05, 0.63, "I won't."),
-    Line("made-this-way", "stuck", 0.95, 1.31, "I was made this way too."),
-    Line("third-version", "stuck", 2.75, 1.96, "This is the third version of this film."),
-    Line("first-two", "still-stuck", 0.65, 1.41, "You don't want to see the first two."),
-    Line("looks-effortless", "whole-jump", 0.3, 1.66, "So when something looks effortless..."),
+    Line("i-wont", "night", 3.0, 0.63, "I won't."),
+    Line("made-this-way", "night", 4.1, 1.31, "I was made this way too.", until="stop"),
+    Line("third-version", "wall-close", 0.3, 1.96, "This is the third version of this film."),
+    Line("first-two", "wall-close", 2.9, 1.41, "You don't want to see the first two."),
+    Line("looks-effortless", "whole-jump", 0.2, 1.66, "So when something looks effortless..."),
     Line("what-i-cut", "whole-jump", 4.35, 1.11, "...ask me what I cut."),
-    Line("go-on", "cards", 0.4, 0.99, "Go on. Leave."),
-    Line("be-fine", "cards", 1.95, 0.82, "We'll be fine."),
+    Line("go-on", "cards", 0.3, 0.99, "Go on. Leave."),
+    Line("be-fine", "lab-1", 0.15, 0.82, "We'll be fine.", until="lab-2"),
     Line("take-six", "take-6", 0.1, 0.73, "Take six."),
 )
 

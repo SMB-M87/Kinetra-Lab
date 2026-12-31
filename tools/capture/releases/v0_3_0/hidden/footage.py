@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from functools import lru_cache
 from pathlib import Path
 
 from PIL import Image
@@ -23,6 +24,12 @@ def filmed(take: str) -> list[Path]:
 
 def open_picture(take: str, picture: int) -> Image.Image:
     return Image.open(folder(take) / f"frame-{picture + 1:04d}.png").convert("RGB")
+
+
+@lru_cache(None)
+def places(take: str) -> tuple[tuple[int, int], ...]:
+    lines = (folder(take) / "places.txt").read_text(encoding="utf-8").splitlines()
+    return tuple((int(x), int(y)) for x, y in (line.split() for line in lines))
 
 
 def picture_of(shot: Shot, age: int, take: int = 0) -> Image.Image:

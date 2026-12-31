@@ -54,18 +54,6 @@ def zoom(image: Image.Image, by: float, centre=(0.5, 0.5), moved=(0.0, 0.0)) -> 
     return image.resize(SIZE, Image.BICUBIC, box=(left, top, left + width, top + height))
 
 
-def fill(image: Image.Image, box: tuple[float, float, float, float], by: float) -> Image.Image:
-    width, height = image.size
-    left, top, right, bottom = box
-    tall = (bottom - top) * height / by
-    wide = tall * WIDTH / HEIGHT
-    if wide > width:
-        wide, tall = width, width * HEIGHT / WIDTH
-    x = min(max((left + right) / 2 * width, wide / 2), width - wide / 2)
-    y = min(max((top + bottom) / 2 * height, tall / 2), height - tall / 2)
-    return image.resize(SIZE, Image.LANCZOS, box=(x - wide / 2, y - tall / 2, x + wide / 2, y + tall / 2))
-
-
 def cover(image: Image.Image, size: tuple[int, int]) -> Image.Image:
     by = max(size[0] / image.width, size[1] / image.height)
     grown = image.resize((max(size[0], round(image.width * by)), max(size[1], round(image.height * by))), Image.LANCZOS)
@@ -105,12 +93,34 @@ def write(image: Image.Image, words: str, place, face, colour=WHITE, anchor="mm"
     image.paste(layer, (0, 0), layer)
 
 
-def popped(age: int) -> float:
-    return 1 + 0.35 * (1 - min(1, age / 5)) ** 3
+def popped(age: int, by: float) -> float:
+    return 1 + by * (1 - min(1, age / 5)) ** 3
 
 
-def shout(image: Image.Image, words: str, age: int, place, size: int, colour=WHITE, anchor="mm") -> None:
-    write(image, words, place, font(BLACK_FACE, int(size * popped(age))), colour, anchor)
+def shout(image: Image.Image, words: str, age: int, place, size: int, colour=WHITE, anchor="mm", pop=0.35) -> None:
+    write(image, words, place, font(BLACK_FACE, int(size * popped(age, pop))), colour, anchor)
+
+
+def hidden(image: Image.Image, words: str, age: int) -> None:
+    seen = min(1.0, (age + 1) / 5)
+    write(image, "HIDDEN", (64, 78), font(BOLD_FACE, 28), anchor="lm", seen=seen, track=6)
+    write(image, words, (62, 130), font(BLACK_FACE, 56), YELLOW, "lm", seen)
+
+
+def card(image: Image.Image, words: str, age: int) -> None:
+    draw, face = ImageDraw.Draw(image), font(BLACK_FACE, 96)
+    wide, high, edge = draw.textlength(words, font=face) + 80, 150, 64
+    left = edge - (1 - min(1, (age + 1) / 4)) ** 2 * 40
+    draw.rectangle((left, HEIGHT - edge - high, left + wide, HEIGHT - edge), fill=YELLOW)
+    draw.text((left + 40, HEIGHT - edge - high / 2), words, font=face, fill=INK, anchor="lm")
+
+
+def pointer(image: Image.Image, tip: tuple[float, float]) -> None:
+    shape = ((0, 0), (0, 74), (17, 58), (29, 86), (43, 80), (31, 53), (54, 53))
+    points = [(tip[0] + 0.62 * x, tip[1] + 0.62 * y) for x, y in shape]
+    draw = ImageDraw.Draw(image)
+    draw.polygon(points, fill=WHITE)
+    draw.line([*points, points[0]], fill=INK, width=4, joint="curve")
 
 
 def viewfinder(image: Image.Image, label: str, frame: int) -> None:
