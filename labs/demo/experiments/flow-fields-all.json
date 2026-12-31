@@ -12,7 +12,7 @@
     {"metric": "legs_per_min", "rule": "not_worse", "floor": 0, "relative": 0.05, "scenarios": "each"}
   ],
   "variants": {
-    "routes": {},
-    "fields": {"paths": {"flowFields": true}}
+    "routes": {"paths": {"slotAssignment": false}},
+    "fields": {"paths": {"flowFields": true, "slotAssignment": false}}
   }
 }

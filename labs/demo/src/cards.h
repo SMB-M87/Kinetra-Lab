@@ -187,7 +187,7 @@ inline kinetra::ui::CardCatalog demo_cards() {
             "Showcase",
             "Where the showcase script sends its agents: stops, lures and formation slots.",
             "A showcase repeats without input; these points are what its agents steer for.",
-            "Turn it on in Fleet and watch the agents trail their slots behind the lures.",
+            "Turn it on in Fleet and watch the agents hold their slots behind the lures.",
             "labs/demo/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{

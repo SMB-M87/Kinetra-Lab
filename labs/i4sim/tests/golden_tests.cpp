@@ -159,8 +159,8 @@ TEST_CASE(
         "factory default motion over changes",
         summary_with_events(recorder, simulation, {EventKind::stall_started, EventKind::floor_changed}),
         "ticks=16000 completed=8 collisions=0 contact_ticks=0 interactions=75 "
-        "distance_mm=123229.203 trajectory=eb7347aa39f757b0 stall_started=7 "
-        "floor_changed=6 events=20 log=b857b0493d9381c5");
+        "distance_mm=121566.100 trajectory=2a98d8fc29940ae6 stall_started=6 "
+        "floor_changed=6 events=17 log=fc14444c1dd3b443");
 }
 
 TEST_CASE("the coordinated factory reproduces its recorded summary" * doctest::test_suite("long")) {
