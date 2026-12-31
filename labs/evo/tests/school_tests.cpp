@@ -240,6 +240,18 @@ TEST_CASE("i4sim keeps lessons from movers waiting for a turn in the corridor") 
     }));
 }
 
+TEST_CASE("i4sim's h-crossing shows movers that reach their corner at every speed a cell can draw") {
+    constexpr std::size_t movers = 4, lessons_per_second = 10;
+    const double seconds = evo::school::cell_seconds(evo::school::i4sim_seconds, 2);
+    const auto lessons_without_an_arrival = movers * lessons_per_second * static_cast<std::size_t>(seconds);
+    for (const float speed : evo::school::variation_factors) {
+        CAPTURE(speed);
+        const auto lessons = evo::school::watch_i4sim({"showcase/h-crossing.json", 1, seconds, speed});
+        CHECK(!lessons.empty());
+        CHECK_MESSAGE(lessons.size() < lessons_without_an_arrival, "No mover ever stood in its corner");
+    }
+}
+
 TEST_CASE("a pupil of i4sim's movers reduces its error on an unseen showcase") {
     using evo::school::I4simShowcase;
     evo::Lessons lessons;

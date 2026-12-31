@@ -26,10 +26,10 @@ using namespace detail;
 
 namespace {
 
-constexpr std::string_view state_heading = "i4sim-state 6", changed_state_heading = "i4sim-state 7",
-                           planning_state_heading = "i4sim-state 8",
-                           reservations_state_heading = "i4sim-state 9",
-                           parking_state_heading = "i4sim-state 10";
+constexpr std::string_view state_heading = "i4sim-state 11", changed_state_heading = "i4sim-state 12",
+                           planning_state_heading = "i4sim-state 13",
+                           reservations_state_heading = "i4sim-state 14",
+                           parking_state_heading = "i4sim-state 15";
 
 bool plans(const MotionSettings &motion) {
     return motion.planning.wait_for_graph || motion.planning.detour_clearance ||
@@ -102,9 +102,9 @@ void write_motion(kinetra::StateWriter &out, const MotionSettings &motion) {
                        << motion.parking_traffic << motion.junction_traffic << motion.corridor_traffic
                        << motion.predictive_passing << motion.speed << motion.acceleration_limit
                        << motion.horizon << motion.steps_per_second << motion.make_way
-                       << motion.departure_check << motion.right_of_way << motion.safety_stop
-                       << motion.geometry.exact_predicates << motion.geometry.guaranteed_avoidance
-                       << motion.geometry.guarantee_mutation << motion.numerics.route_ties_by_travel;
+                       << motion.departure_check << motion.right_of_way << motion.geometry.exact_predicates
+                       << motion.geometry.guaranteed_avoidance << motion.geometry.guarantee_mutation
+                       << motion.numerics.route_ties_by_travel;
 }
 
 MotionSettings read_motion(kinetra::StateReader &in) {
@@ -113,7 +113,7 @@ MotionSettings read_motion(kinetra::StateReader &in) {
         motion.parking_traffic >> motion.junction_traffic >> motion.corridor_traffic >>
         motion.predictive_passing >> motion.speed >> motion.acceleration_limit >> motion.horizon >>
         motion.steps_per_second >> motion.make_way >> motion.departure_check >> motion.right_of_way >>
-        motion.safety_stop >> motion.geometry.exact_predicates >> motion.geometry.guaranteed_avoidance;
+        motion.geometry.exact_predicates >> motion.geometry.guaranteed_avoidance;
     motion.geometry.guarantee_mutation = in.choice(kinetra::GuaranteeMutation::minimax_relaxation);
     in >> motion.numerics.route_ties_by_travel;
     in.end_line();
@@ -249,7 +249,7 @@ Simulation Simulation::restored(std::istream &in) {
     if (!std::getline(in, heading) ||
         (heading != state_heading && heading != changed_state_heading && heading != planning_state_heading &&
          heading != reservations_state_heading && heading != parking_state_heading))
-        throw std::runtime_error("Not an i4sim state of version 6 to 10: '" + heading + "'");
+        throw std::runtime_error("Not an i4sim state of version 11 to 15: '" + heading + "'");
     kinetra::StateReader state(in);
     const auto seed = state.line("seed").value<std::uint32_t>();
     auto blueprint = read_blueprint(state);

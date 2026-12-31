@@ -419,7 +419,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Contacts",
             "How many times two movers, or a mover and a wall, started touching.",
             "A contact counts once when it starts; SAFETY STOP cuts moves so that none should start.",
-            "Switch SAFETY STOP off on a busy floor and watch this count.",
+            "Run a busy floor for a while and see this count stay at 0.",
             "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
@@ -443,7 +443,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Contact duration",
             "How long movers were in contact, summed over every contact, in seconds.",
             "A long contact is a jam; a short one a graze.",
-            "Compare it with CONTACTS after switching SAFETY STOP off.",
+            "Look at it next to CONTACTS: both stay 0 as long as SAFETY STOP can prevent it.",
             "labs/i4sim/docs/cards.md#the-hud",
         },
         kinetra::ui::ExplainCard{
@@ -659,7 +659,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Contact shapes",
             "The outline of each mover's collision box.",
             "Contacts are counted where these boxes touch.",
-            "Switch SAFETY STOP off and look for outlines that overlap.",
+            "Zoom in on two movers that pass and see the gap between the outlines.",
             "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
@@ -929,9 +929,9 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
         kinetra::ui::ExplainCard{
             "i4sim.menu.profile",
             "Profile",
-            "How a mover avoids others: Improved, Original, RVO experiment or Reciprocal.",
-            "Each is another steering rule; none alone prevents contacts.",
-            "Switch to Reciprocal and turn on AIDS.",
+            "How a mover avoids others: Reciprocal or Original.",
+            "Each is another steering rule; neither alone prevents contacts.",
+            "Turn on AIDS, switch to Original and compare.",
             "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
@@ -955,7 +955,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Resolve contacts",
             "Counts contacts that started and pushes touching movers apart.",
             "Off, touching movers are neither counted nor pushed apart.",
-            "Switch SAFETY STOP and this off, then look at CONTACT SHAPES.",
+            "Switch it off and see that nothing changes as long as CONTACTS stays 0.",
             "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
@@ -971,7 +971,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Right of way",
             "Under Reciprocal, a pushed-back mover gets a window in which the others give way.",
             "Two movers nose to nose otherwise lock; COORDINATION in the inspector shows it.",
-            "Switch PROFILE to Reciprocal and watch a head-on pair.",
+            "Switch it on and watch a head-on pair.",
             "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{
@@ -980,14 +980,6 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Whether the simulation runs; off pauses it.",
             "A pause stops the ticks, not the drawing: you can still zoom, select and inspect.",
             "Pause while two movers meet and look at their FORCES.",
-            "labs/i4sim/docs/cards.md#the-debug-menu",
-        },
-        kinetra::ui::ExplainCard{
-            "i4sim.menu.safety_stop",
-            "Safety stop",
-            "Cuts every move where it would touch a neighbor or cross a wall.",
-            "Movers then never touch unless they start touching; each stop is counted.",
-            "Switch it off and watch CONTACTS rise.",
             "labs/i4sim/docs/cards.md#the-debug-menu",
         },
         kinetra::ui::ExplainCard{

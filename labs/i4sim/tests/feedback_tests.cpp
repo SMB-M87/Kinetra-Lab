@@ -55,8 +55,8 @@ Simulation head_on() {
     return simulation;
 }
 
-Simulation factory(std::uint32_t seed = 42) {
-    Simulation simulation(load_blueprint(test::blueprint_directory() / "1680x960+.json"), seed);
+Simulation factory(std::uint32_t seed = 42, std::string_view floor = "1680x960+") {
+    Simulation simulation(load_blueprint(test::blueprint_directory() / (std::string(floor) + ".json")), seed);
     simulation.run();
     return simulation;
 }
@@ -253,7 +253,7 @@ TEST_CASE("in calm a ring stands still for its time and is gone after, and else 
 }
 
 TEST_CASE("every stall of a busy run pulses at its mover in the tick it starts and in the tick it ends") {
-    auto simulation = factory();
+    auto simulation = factory(42, "3840x2400");
     Feedback feedback;
     feedback.advance(frame, simulation, 1);
     std::size_t begun = 0, ended = 0;

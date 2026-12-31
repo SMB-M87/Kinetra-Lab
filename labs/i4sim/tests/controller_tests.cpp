@@ -1,5 +1,6 @@
 #include "i4sim/control/picking.h"
 #include "i4sim/controller.h"
+#include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/showcase.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/testing/menu_ids.h"
@@ -15,9 +16,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -1298,9 +1301,8 @@ TEST_CASE("the motion section lists the profile, the planner and the parameters"
     REQUIRE(controller.load(factory));
     open_section(controller, "MOTION");
     CHECK(labels(controller) == std::vector<std::string>{"SIMULATION", "LAYERS", "MOTION", "PROFILE",
-                                                         "PLANNER", "RECOVERY", "SAFETY STOP", "SPEED",
-                                                         "FORCE", "HORIZON", "STEP", "RESET PARAMETERS",
-                                                         "TRAFFIC", "SYSTEMS"});
+                                                         "PLANNER", "RECOVERY", "SPEED", "FORCE", "HORIZON",
+                                                         "STEP", "RESET PARAMETERS", "TRAFFIC", "SYSTEMS"});
     CHECK_MESSAGE(!entry(controller, "SPEED").action, "a number row changes only with its buttons");
 }
 
@@ -1360,11 +1362,11 @@ TEST_CASE("the run entries pause, resume and step a single tick through the run'
     CHECK(controller.simulation().state() == RunState::paused);
 }
 
-TEST_CASE("the profile list shows the four profiles and closes on a choice") {
+TEST_CASE("the profile list shows the two profiles and closes on a choice") {
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));
     open_section(controller, "MOTION");
-    CHECK(entry(controller, "PROFILE").value() == "IMPROVED");
+    CHECK(entry(controller, "PROFILE").value() == "RECIPROCAL");
     CHECK_FALSE(entry(controller, "PROFILE").active());
     choose(controller, "PROFILE");
     CHECK(entry(controller, "PROFILE").active());
@@ -1374,21 +1376,21 @@ TEST_CASE("the profile list shows the four profiles and closes on a choice") {
         if (row.kind == kinetra::DebugEntryKind::choice) {
             values.emplace_back(row.label);
             CHECK(row.depth == 2);
-            CHECK(row.active() == (row.label == "IMPROVED"));
+            CHECK(row.active() == (row.label == "RECIPROCAL"));
         }
-    CHECK(values == std::vector<std::string>{"IMPROVED", "ORIGINAL", "RVO EXPERIMENT", "RECIPROCAL"});
-    choose(controller, "RECIPROCAL");
-    CHECK(controller.simulation().motion_settings().profile == i4sim::SteeringProfile::reciprocal);
-    CHECK(entry(controller, "PROFILE").value() == "RECIPROCAL");
+    CHECK(values == std::vector<std::string>{"RECIPROCAL", "ORIGINAL"});
+    choose(controller, "ORIGINAL");
+    CHECK(controller.simulation().motion_settings().profile == i4sim::SteeringProfile::original);
+    CHECK(entry(controller, "PROFILE").value() == "ORIGINAL");
     CHECK_MESSAGE(!entry(controller, "PROFILE").active(), "choosing a value closes the list");
-    CHECK(labels(controller).size() == 14);
+    CHECK(labels(controller).size() == 13);
 }
 
 TEST_CASE("choosing the current value only closes the list") {
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));
     controller.report_error("KEEP");
-    choose_value(controller, "PROFILE", "IMPROVED");
+    choose_value(controller, "PROFILE", "RECIPROCAL");
     choose_value(controller, "PLANNER", "HEAT A*");
     CHECK(controller.message() == "KEEP");
     CHECK_FALSE(entry(controller, "PLANNER").active());
@@ -1461,6 +1463,102 @@ TEST_CASE("the number rows show their value and step it while the blueprint runs
     CHECK(controller.simulation().updates_per_second() == 200);
     CHECK(controller.simulation().running());
     CHECK(controller.message().empty());
+}
+
+namespace {
+const auto h_crossing = i4sim::test::showcase_blueprint("h-crossing");
+
+int legs_completed(i4sim::Simulation run, int wanted, double seconds) {
+    const double end = run.time() + seconds;
+    int legs = 0;
+    bool under_way = true;
+    while (legs < wanted && run.time() < end) {
+        run.tick();
+        const bool idle = std::ranges::all_of(run.fleet().movers, [](const i4sim::Mover &mover) {
+            return mover.lifecycle == i4sim::MoverLifecycle::idle;
+        });
+        legs += under_way && idle;
+        under_way = !idle;
+    }
+    CHECK(run.motion().collisions() == 0);
+    return legs;
+}
+}
+
+TEST_CASE("one press of a motion number leaves the h-crossing scene swapping its corners" *
+          doctest::test_suite("long")) {
+    for (const std::string label : {"SPEED", "FORCE", "HORIZON", "STEP"})
+        for (const bool up : {true, false}) {
+            CAPTURE(label);
+            CAPTURE(up);
+            FactoryController controller(42, true, 200);
+            REQUIRE(controller.load(h_crossing));
+            REQUIRE(controller.simulation().ticks() == 0);
+            open_section(controller, "MOTION");
+            const auto numbers = [&] {
+                const auto &motion = controller.simulation().motion_settings();
+                return std::tuple(motion.speed, motion.acceleration_limit, motion.horizon,
+                                  motion.steps_per_second);
+            };
+            const auto before = numbers();
+            step(controller, label, up);
+            REQUIRE(numbers() != before);
+            CHECK_MESSAGE(legs_completed(controller.simulation(), 2, 40) == 2, "The movers locked");
+        }
+}
+
+TEST_CASE("a finer STEP while the h-crossing scene runs leaves its movers swapping" *
+          doctest::test_suite("long")) {
+    for (std::uint64_t at = 100; at <= 700; at += 100) {
+        CAPTURE(at);
+        FactoryController controller(42, true, 200);
+        REQUIRE(controller.load(h_crossing));
+        open_section(controller, "MOTION");
+        auto run = controller.simulation();
+        run.run();
+        while (run.ticks() < at)
+            run.tick();
+        auto motion = run.motion_settings();
+        step(controller, "STEP");
+        motion.steps_per_second = controller.simulation().motion_settings().steps_per_second;
+        REQUIRE(motion.steps_per_second == 400);
+        run.configure_motion(motion);
+        CHECK_MESSAGE(legs_completed(run, 2, 40) == 2, "The movers locked");
+    }
+}
+
+TEST_CASE("the h-crossing scene refuses a STEP its horizon is too long for, and runs on as it was") {
+    FactoryController controller(42, true, 200);
+    REQUIRE(controller.load(h_crossing));
+    open_section(controller, "MOTION");
+    step(controller, "STEP");
+    REQUIRE(controller.simulation().motion_settings().steps_per_second == 400);
+    REQUIRE(controller.message().empty());
+    const auto state = [](const i4sim::Simulation &simulation) {
+        std::ostringstream out;
+        i4sim::store_snapshot(out, simulation);
+        return out.str();
+    };
+    auto run = controller.simulation();
+    run.run();
+    while (run.ticks() < 300)
+        run.tick();
+    const auto under_way = state(run);
+    const auto shown = state(controller.simulation());
+    const unsigned ups = controller.simulation().updates_per_second();
+    step(controller, "STEP");
+    CHECK(controller.message() == "HORIZON TOO LONG FOR THIS STEP: AT MOST 1024 STEPS");
+    CHECK(entry(controller, "STEP").value() == "400/S");
+    CHECK(controller.simulation().updates_per_second() == ups);
+    CHECK_MESSAGE(state(controller.simulation()) == shown, "The refused press changed the run");
+    for (const unsigned rate : {800U, 1600U, 3200U}) {
+        CAPTURE(rate);
+        auto motion = run.motion_settings();
+        motion.steps_per_second = rate;
+        CHECK_THROWS_AS(run.configure_motion(motion), std::invalid_argument);
+        CHECK_MESSAGE(state(run) == under_way, "The refused step changed the run");
+    }
+    CHECK_MESSAGE(legs_completed(run, 2, 40) == 2, "The movers locked");
 }
 
 TEST_CASE("reset parameters restores the default speed, force, horizon and step") {
@@ -1554,11 +1652,6 @@ TEST_CASE("the recovery and traffic entries are check boxes on the motion settin
     choose(controller, "RECOVERY");
     CHECK(motion.route_recovery);
     CHECK(entry(controller, "RECOVERY").active());
-    CHECK(entry(controller, "SAFETY STOP").kind == kinetra::DebugEntryKind::check);
-    CHECK_MESSAGE(entry(controller, "SAFETY STOP").active(), "SAFETY STOP is on by default");
-    choose(controller, "SAFETY STOP");
-    CHECK_FALSE(motion.safety_stop);
-    CHECK_FALSE(entry(controller, "SAFETY STOP").active());
     choose_value(controller, "PROFILE", "ORIGINAL");
     open_section(controller, "TRAFFIC");
     CHECK(entry(controller, "PREDICTIVE PASS").value() == "LEGACY");

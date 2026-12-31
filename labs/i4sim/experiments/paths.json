@@ -16,7 +16,7 @@
     {"metric": "products_per_hour", "rule": "not_worse", "floor": 0, "relative": 0.01}
   ],
   "variants": {
-    "grid": {},
-    "smoothed": {}
+    "grid": {"profile": "reciprocal"},
+    "smoothed": {"profile": "reciprocal"}
   }
 }

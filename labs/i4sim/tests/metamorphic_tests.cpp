@@ -294,41 +294,35 @@ using i4sim::test::narrow_aisle_scenario;
 using i4sim::test::simultaneous_scenario;
 using i4sim::test::three_oncoming_scenario;
 
-constexpr SteeringProfile profiles[] = {SteeringProfile::reciprocal, SteeringProfile::improved};
 constexpr NumericsSettings ties_by_travel{.route_ties_by_travel = true};
 }
 
 TEST_CASE("a quarter turn keeps three oncoming movers and two simultaneous pairs") {
-    for (const auto profile : profiles)
-        check_each("quarter turn", {three_oncoming_scenario(), simultaneous_scenario()}, profile, turned(1));
+    check_each("quarter turn", {three_oncoming_scenario(), simultaneous_scenario()},
+               SteeringProfile::reciprocal, turned(1));
 }
 
 TEST_CASE("a half turn keeps three oncoming movers, two simultaneous pairs and the narrow aisle") {
-    for (const auto profile : profiles)
-        check_each("half turn", {three_oncoming_scenario(), simultaneous_scenario(), narrow_aisle_scenario()},
-                   profile, turned(2));
+    check_each("half turn", {three_oncoming_scenario(), simultaneous_scenario(), narrow_aisle_scenario()},
+               SteeringProfile::reciprocal, turned(2));
 }
 
 TEST_CASE("three quarter turns keep every pressure scenario of square movers") {
-    for (const auto profile : profiles)
-        check_each("three quarter turns",
-                   {three_oncoming_scenario(), lane_intrusion_scenario(), lane_stop_scenario(),
-                    simultaneous_scenario()},
-                   profile, turned(3), divergence_mm);
+    check_each(
+        "three quarter turns",
+        {three_oncoming_scenario(), lane_intrusion_scenario(), lane_stop_scenario(), simultaneous_scenario()},
+        SteeringProfile::reciprocal, turned(3), divergence_mm);
 }
 
 TEST_CASE("with ties by travel a quarter or a half turn keeps the path of every head-on pair") {
-    for (const auto profile : profiles)
-        for (const int quarters : {1, 2})
-            check_each("turned, by path, ties by travel",
-                       {three_oncoming_scenario(), simultaneous_scenario()}, profile, turned(quarters),
-                       divergence_mm, ties_by_travel);
+    for (const int quarters : {1, 2})
+        check_each("turned, by path, ties by travel", {three_oncoming_scenario(), simultaneous_scenario()},
+                   SteeringProfile::reciprocal, turned(quarters), divergence_mm, ties_by_travel);
 }
 
 TEST_CASE("with ties by travel a quarter turn keeps how the lane intrusion and lane stop scenarios end") {
-    for (const auto profile : profiles)
-        check_each("quarter turn, ties by travel", {lane_intrusion_scenario(), lane_stop_scenario()}, profile,
-                   turned(1), std::nullopt, ties_by_travel);
+    check_each("quarter turn, ties by travel", {lane_intrusion_scenario(), lane_stop_scenario()},
+               SteeringProfile::reciprocal, turned(1), std::nullopt, ties_by_travel);
 }
 
 TEST_CASE("with ties by travel a half or three quarter turns keep how lane intrusion under Reciprocal and "
@@ -336,9 +330,8 @@ TEST_CASE("with ties by travel a half or three quarter turns keep how lane intru
     for (const int quarters : {2, 3}) {
         check_each("turned, ties by travel", {lane_intrusion_scenario()}, SteeringProfile::reciprocal,
                    turned(quarters), std::nullopt, ties_by_travel);
-        for (const auto profile : profiles)
-            check_each("turned, ties by travel", {lane_stop_scenario()}, profile, turned(quarters),
-                       std::nullopt, ties_by_travel);
+        check_each("turned, ties by travel", {lane_stop_scenario()}, SteeringProfile::reciprocal,
+                   turned(quarters), std::nullopt, ties_by_travel);
     }
 }
 
@@ -803,10 +796,9 @@ TEST_CASE("with ties by travel the routes of 8640x4800 turn with the floor under
 }
 
 TEST_CASE("with ties by travel three quarter turns keep the path of every head-on pair") {
-    for (const auto profile : profiles)
-        check_each("three quarter turns, by path, ties by travel",
-                   {three_oncoming_scenario(), simultaneous_scenario()}, profile, turned(3), divergence_mm,
-                   ties_by_travel);
+    check_each("three quarter turns, by path, ties by travel",
+               {three_oncoming_scenario(), simultaneous_scenario()}, SteeringProfile::reciprocal, turned(3),
+               divergence_mm, ties_by_travel);
 }
 
 namespace {
@@ -1003,42 +995,37 @@ TEST_CASE("with ties by travel a parked mover makes way into the turned bay on e
 }
 
 TEST_CASE("a move by five and three cells keeps every pressure scenario") {
-    for (const auto profile : profiles)
-        check_each("near move",
-                   {three_oncoming_scenario(), lane_intrusion_scenario(), lane_stop_scenario(),
-                    simultaneous_scenario(), narrow_aisle_scenario()},
-                   profile, moved({1000, 600}), divergence_mm);
+    check_each("near move",
+               {three_oncoming_scenario(), lane_intrusion_scenario(), lane_stop_scenario(),
+                simultaneous_scenario(), narrow_aisle_scenario()},
+               SteeringProfile::reciprocal, moved({1000, 600}), divergence_mm);
 }
 
 TEST_CASE("a move by 2^20 mm along x or y keeps every pressure scenario") {
-    for (const auto profile : profiles)
-        for (const auto offset : {Vec2{far_mm, 0}, Vec2{0, far_mm}})
-            check_each("far move",
-                       {three_oncoming_scenario(), lane_intrusion_scenario(), lane_stop_scenario(),
-                        simultaneous_scenario(), narrow_aisle_scenario()},
-                       profile, moved(offset), divergence_mm);
+    for (const auto offset : {Vec2{far_mm, 0}, Vec2{0, far_mm}})
+        check_each("far move",
+                   {three_oncoming_scenario(), lane_intrusion_scenario(), lane_stop_scenario(),
+                    simultaneous_scenario(), narrow_aisle_scenario()},
+                   SteeringProfile::reciprocal, moved(offset), divergence_mm);
 }
 
 TEST_CASE("a moved floor runs bit for bit as the unmoved one") {
-    for (const auto profile : profiles)
-        for (const auto &scenario : {lane_stop_scenario(), narrow_aisle_scenario()})
-            for (const auto offset : {Vec2{1000, 600}, Vec2{far_mm, far_mm}}) {
-                CAPTURE(profile);
-                CAPTURE(scenario.fixture);
-                const auto base = run(scenario, profile, FloorTransform{});
-                const auto other = run(scenario, profile, moved(offset));
-                CHECK(other.centers == base.centers);
-                CHECK(other.arrival_ticks == base.arrival_ticks);
-                CHECK(other.plans == base.plans);
-            }
+    for (const auto &scenario : {lane_stop_scenario(), narrow_aisle_scenario()})
+        for (const auto offset : {Vec2{1000, 600}, Vec2{far_mm, far_mm}}) {
+            CAPTURE(scenario.fixture);
+            const auto base = run(scenario, SteeringProfile::reciprocal, FloorTransform{});
+            const auto other = run(scenario, SteeringProfile::reciprocal, moved(offset));
+            CHECK(other.centers == base.centers);
+            CHECK(other.arrival_ticks == base.arrival_ticks);
+            CHECK(other.plans == base.plans);
+        }
 }
 
 TEST_CASE("movers in reverse order keep every pressure scenario") {
-    for (const auto profile : profiles)
-        for (const auto &scenario : {three_oncoming_scenario(), lane_intrusion_scenario(),
-                                     lane_stop_scenario(), simultaneous_scenario(), narrow_aisle_scenario()})
-            check_relation("reverse order", scenario, profile, reversed(scenario.goals.size()),
-                           divergence_mm);
+    for (const auto &scenario : {three_oncoming_scenario(), lane_intrusion_scenario(), lane_stop_scenario(),
+                                 simultaneous_scenario(), narrow_aisle_scenario()})
+        check_relation("reverse order", scenario, SteeringProfile::reciprocal,
+                       reversed(scenario.goals.size()), divergence_mm);
 }
 
 namespace {
@@ -1218,8 +1205,7 @@ MotionSettings factory_motion(SteeringProfile profile) {
     motion.profile = profile;
     motion.route_recovery = motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic = true;
     motion.make_way = motion.departure_check = motion.right_of_way = true;
-    motion.predictive_passing =
-        profile == SteeringProfile::improved || profile == SteeringProfile::reciprocal;
+    motion.predictive_passing = profile == SteeringProfile::reciprocal;
     return motion;
 }
 
@@ -1253,8 +1239,7 @@ ScaledPlans plan_scaled(const Blueprint &blueprint, unsigned seconds, float fact
     return result;
 }
 
-constexpr SteeringProfile every_profile[] = {SteeringProfile::improved, SteeringProfile::original,
-                                             SteeringProfile::experimental_rvo, SteeringProfile::reciprocal};
+constexpr SteeringProfile every_profile[] = {SteeringProfile::reciprocal, SteeringProfile::original};
 
 }
 
@@ -1266,14 +1251,13 @@ TEST_CASE("a pressure scenario scaled by a power of two runs bit for bit scaled"
 TEST_CASE(
     "with ties by travel a pressure scenario and a factory scaled by a power of two run bit for bit scaled") {
     const auto factory = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
-    for (const auto profile : profiles) {
-        auto pressure = pressure_motion(profile);
-        pressure.numerics = ties_by_travel;
-        check_pressure_scaling(pressure);
-        auto motion = factory_motion(profile);
-        motion.numerics = ties_by_travel;
-        check_scaling("3840x2400 with ties by travel", factory, motion, {}, 60);
-    }
+    const auto profile = SteeringProfile::reciprocal;
+    auto pressure = pressure_motion(profile);
+    pressure.numerics = ties_by_travel;
+    check_pressure_scaling(pressure);
+    auto motion = factory_motion(profile);
+    motion.numerics = ties_by_travel;
+    check_scaling("3840x2400 with ties by travel", factory, motion, {}, 60);
 }
 
 TEST_CASE("a factory with its workload and every policy, scaled by a power of two, runs bit for bit scaled") {
@@ -1395,31 +1379,21 @@ TEST_CASE("movers that yield to each other in a corridor, scaled by a power of t
                   load_blueprint(i4sim::test::showcase_blueprint("corridor-passing")), motion, goals, 20);
 }
 
-TEST_CASE(
-    "finding: with ties by travel a half or three quarter turns change how lane intrusion under Improved "
-    "ends (#546)" *
-    doctest::should_fail()) {
-    for (const int quarters : {2, 3})
-        check_each("turned, ties by travel", {lane_intrusion_scenario()}, SteeringProfile::improved,
-                   turned(quarters), std::nullopt, ties_by_travel);
-}
-
 TEST_CASE("finding: a quarter or a half turn passes a head-on pair on the other side" *
           doctest::should_fail()) {
-    for (const auto profile : profiles)
-        for (const int quarters : {1, 2})
-            check_each("turned, by path", {three_oncoming_scenario(), simultaneous_scenario()}, profile,
-                       turned(quarters), divergence_mm);
+    for (const int quarters : {1, 2})
+        check_each("turned, by path", {three_oncoming_scenario(), simultaneous_scenario()},
+                   SteeringProfile::reciprocal, turned(quarters), divergence_mm);
 }
 
 TEST_CASE("finding: a quarter turn changes how the lane intrusion and lane stop scenarios end" *
           doctest::should_fail()) {
-    for (const auto profile : profiles)
-        check_each("quarter turn", {lane_intrusion_scenario(), lane_stop_scenario()}, profile, turned(1));
+    check_each("quarter turn", {lane_intrusion_scenario(), lane_stop_scenario()}, SteeringProfile::reciprocal,
+               turned(1));
 }
 
 TEST_CASE("finding: a half turn changes how the lane intrusion and lane stop scenarios end" *
           doctest::should_fail()) {
-    for (const auto profile : profiles)
-        check_each("half turn", {lane_intrusion_scenario(), lane_stop_scenario()}, profile, turned(2));
+    check_each("half turn", {lane_intrusion_scenario(), lane_stop_scenario()}, SteeringProfile::reciprocal,
+               turned(2));
 }

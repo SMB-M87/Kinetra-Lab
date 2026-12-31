@@ -62,9 +62,9 @@ class Repo(unittest.TestCase):
 
     def i4sim(self, name: str, sha: str, products: tuple[str, str] = ("100", "200"),
               elapsed: str = "50", **kwargs) -> Path:
-        rows = [f"improved,floor-a,1,10,{products[0]},,{elapsed},1000,kinetra_bench run x",
-                f"improved,floor-a,2,12,{products[1]},,{elapsed},1000,kinetra_bench run x",
-                "rvo,floor-a,1,4,50,,70,900,kinetra_bench run x"]
+        rows = [f"original,floor-a,1,10,{products[0]},,{elapsed},1000,kinetra_bench run x",
+                f"original,floor-a,2,12,{products[1]},,{elapsed},1000,kinetra_bench run x",
+                "reciprocal,floor-a,1,4,50,,70,900,kinetra_bench run x"]
         return output(self.root / name, "i4sim", sha, I4SIM, rows, **kwargs)
 
     def demo(self, name: str, sha: str) -> Path:
@@ -81,7 +81,7 @@ class RecordPoint(Repo):
         self.assertEqual(made["run"], 7)
         self.assertEqual([e["lab"] for e in made["experiments"]], ["demo", "i4sim"])
         i4sim = made["experiments"][1]
-        cell = i4sim["variants"]["improved"]["scenarios"]["floor-a"]
+        cell = i4sim["variants"]["original"]["scenarios"]["floor-a"]
         self.assertEqual(cell["runs"], 2)
         self.assertEqual(cell["means"], {"completed": 11.0, "products_per_hour": 150.0})
         demo = made["experiments"][0]["variants"]["reciprocal"]["scenarios"]
@@ -95,11 +95,11 @@ class RecordPoint(Repo):
         other = r.point([self.i4sim("c", self.first, products=("100", "201"))], self.repo, None)
 
         def digest(point):
-            return point["experiments"][0]["variants"]["improved"]["digest"]
+            return point["experiments"][0]["variants"]["original"]["digest"]
         self.assertEqual(digest(base), digest(slower))
         self.assertNotEqual(digest(base), digest(other))
-        self.assertEqual(base["experiments"][0]["variants"]["rvo"]["digest"],
-                         other["experiments"][0]["variants"]["rvo"]["digest"])
+        self.assertEqual(base["experiments"][0]["variants"]["reciprocal"]["digest"],
+                         other["experiments"][0]["variants"]["reciprocal"]["digest"])
 
     def test_only_a_release_build_unless_asked(self):
         out = self.i4sim("a", self.first)
@@ -167,7 +167,7 @@ class AppendPoint(Repo):
         self.refused(changed(lambda q: q.update(date="yesterday")))
         self.refused(changed(lambda q: q["experiments"][0].update(file="../../etc/passwd")))
         self.refused(changed(lambda q: q["experiments"][0]["variants"].update({"<b>": {}})))
-        self.refused(changed(lambda q: q["experiments"][0]["variants"]["improved"]["scenarios"]
+        self.refused(changed(lambda q: q["experiments"][0]["variants"]["original"]["scenarios"]
                              ["floor-a"]["means"].update(products_per_hour=True)))
         self.refused(changed(lambda q: q["experiments"].append(q["experiments"][0])))
         self.refused([1, 2])
@@ -236,7 +236,7 @@ class BuildPage(Repo):
         self.assertIn(f"compare/{b}...{d}", text)
         self.assertIn("/pull/12\">#12</a>, <a href=\"https://github.com/SMB-M87/Kinetra-Lab/pull/13\">#13</a>", text)
         self.assertNotIn("/pull/11\"", text)
-        self.assertIn("improved: Products per hour 150 → 145 (-3.3 %) worse.", text)
+        self.assertIn("original: Products per hour 150 → 145 (-3.3 %) worse.", text)
         self.assertIn("No results yet", text)
         self.assertNotIn("<script", text)
 
@@ -246,10 +246,10 @@ class BuildPage(Repo):
         data = self.history([(self.first, {}), (b, {}), (c, {"fingerprint": "ffffffff00000000"})])
         text = self.build(data)
         self.assertIn("The experiment&#x27;s file changed: a new line starts.", text)
-        improved = text.split('<td class="variant">improved</td>')[1].split("</td>")[0]
-        self.assertEqual(improved.count("<polyline"), 1)
-        self.assertEqual(improved.count('points="'), 1)
-        self.assertEqual(improved.split('points="')[1].split('"')[0].count(","), 2)
+        original = text.split('<td class="variant">original</td>')[1].split("</td>")[0]
+        self.assertEqual(original.count("<polyline"), 1)
+        self.assertEqual(original.count('points="'), 1)
+        self.assertEqual(original.split('points="')[1].split('"')[0].count(","), 2)
 
     def test_points_are_drawn_in_commit_order_and_escaped(self):
         b = commit(self.repo, "Merge pull request #11 from x/one", "2026-12-02T10:00:00Z")

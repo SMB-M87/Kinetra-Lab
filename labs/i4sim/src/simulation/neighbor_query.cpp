@@ -73,7 +73,6 @@ void NeighborQuery::run(MoverStep &step) {
     const auto &m = fleet.movers[i];
     around.neighbors.clear();
     around.neighbor_ids.clear();
-    around.neighbor_goals.clear();
     around.agents.clear();
     around.edges.clear();
     around.border_ids.clear();
@@ -91,12 +90,6 @@ void NeighborQuery::run(MoverStep &step) {
             }
             around.neighbors.push_back(valid);
             around.neighbor_ids.push_back(id);
-            const auto &other_mover = fleet.movers[id];
-            const auto &route = other_mover.route.route();
-            around.neighbor_goals.push_back(!other_mover.moving() || other_mover.operator_held
-                                                ? snapshot[id].position
-                                            : route.empty() ? other_mover.destination
-                                                            : route.front());
             if (motion.settings.profile == SteeringProfile::reciprocal) {
                 const auto &other = snapshot[id];
                 around.agents.push_back({id, other.position, other.velocity, bounding_radius(other),

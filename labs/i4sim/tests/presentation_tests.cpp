@@ -593,11 +593,11 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     click_step("SPEED", false);
     CHECK_MESSAGE(statistics_pixels() == before_motion, "Inverse Motion edit did not restore speed");
     click_row("PROFILE");
-    click_row("RECIPROCAL");
-    CHECK_MESSAGE(statistics_pixels() != before_motion, "Reciprocal profile did not expose avoidance limits");
+    click_row("ORIGINAL");
+    CHECK_MESSAGE(statistics_pixels() != before_motion, "Original profile still shows avoidance limits");
     click_row("PROFILE");
-    click_row("IMPROVED");
-    CHECK_MESSAGE(statistics_pixels() == before_motion, "Profile list did not restore Improved");
+    click_row("RECIPROCAL");
+    CHECK_MESSAGE(statistics_pixels() == before_motion, "Profile list did not restore Reciprocal");
     click_row("TRAFFIC");
     click_row("PARKING TRAFFIC");
     CHECK_MESSAGE(statistics_pixels() != before_motion, "Parking traffic did not expose wait statistics");
@@ -1285,9 +1285,6 @@ TEST_CASE("the aids of a mover draw its encounter, wanted velocity, trail and se
     runtime.reader().read_back(true);
     const auto environment = i4sim::load_blueprint(i4sim::test::fixture_blueprint("test-environment"));
     i4sim::Simulation simulation(environment, 42);
-    auto motion = simulation.motion_settings();
-    motion.safety_stop = false;
-    simulation.configure_motion(motion);
     simulation.run();
     simulation.record_aids(kinetra::AidedBodies::all);
     std::optional<std::size_t> aided;
@@ -1305,28 +1302,28 @@ TEST_CASE("the aids of a mover draw its encounter, wanted velocity, trail and se
     trail.add(2, mover.body.position);
     runtime.camera.pixels_per_unit = 0.25f;
     runtime.camera.position = kinetra::flip_y(mover.body.position);
-    auto layers = i4sim::ViewLayers::none();
-    for (const auto layer : {i4sim::Layer::aids, i4sim::Layer::encounter, i4sim::Layer::wanted,
-                             i4sim::Layer::trail, i4sim::Layer::sensing})
-        layers.toggle(layer);
-    const auto colors =
-        std::array{*i4sim::layer_color(i4sim::Layer::encounter), *i4sim::layer_color(i4sim::Layer::wanted),
-                   *i4sim::layer_color(i4sim::Layer::trail), *i4sim::layer_color(i4sim::Layer::sensing)};
+    const std::array drawn{i4sim::Layer::encounter, i4sim::Layer::wanted, i4sim::Layer::trail,
+                           i4sim::Layer::sensing};
     const auto counts = [&](const i4sim::ViewLayers &shown) {
         runtime.begin(i4sim::world_background);
         i4sim::draw_world(runtime, simulation, shown, aided,
                           [&](std::size_t i) { return i == *aided ? &trail : nullptr; });
         runtime.end();
-        std::array<int, 4> result{};
-        for (std::size_t i = 0; i < colors.size(); ++i)
-            result[i] = pixels_of(runtime, colors[i]);
+        std::array<int, drawn.size()> result{};
+        for (std::size_t i = 0; i < drawn.size(); ++i)
+            result[i] = pixels_of(runtime, *i4sim::layer_color(drawn[i]));
         return result;
     };
-    const auto with = counts(layers);
     const auto without = counts(i4sim::ViewLayers::none());
-    for (std::size_t i = 0; i < colors.size(); ++i) {
+    auto layers = i4sim::ViewLayers::none();
+    layers.toggle(i4sim::Layer::aids);
+    for (std::size_t i = 0; i < drawn.size(); ++i) {
         CAPTURE(i);
-        CHECK(with[i] > without[i] + 30);
+        auto alone = i4sim::ViewLayers::none();
+        alone.toggle(i4sim::Layer::aids);
+        alone.toggle(drawn[i]);
+        CHECK_MESSAGE(counts(alone)[i] > without[i] + 30, "the layer drawn alone adds too few pixels");
+        layers.toggle(drawn[i]);
     }
     layers.toggle(i4sim::Layer::encounter);
     CHECK(counts(layers)[0] <= without[0]);
@@ -1756,7 +1753,7 @@ DescriptionArea description_area(Vec2 viewport, const i4sim::Simulation &simulat
 }
 }
 
-TEST_CASE("every shipped showcase's description reads whole in a small window, clear of the toolbar, RUN "
+TEST_CASE("every shipped showcase's description reads whole in a small window, clear of the toolbar "
           "and the statistics (#1292)") {
     std::size_t showcases = 0;
     for (const auto &card : i4sim::catalog_cards(i4sim::default_blueprint_directory())) {
@@ -1764,10 +1761,11 @@ TEST_CASE("every shipped showcase's description reads whole in a small window, c
             continue;
         ++showcases;
         CAPTURE(card.name);
-        const i4sim::Simulation simulation(i4sim::load_blueprint(card.path), 42);
+        i4sim::Simulation simulation(i4sim::load_blueprint(card.path), 42);
         const auto scenario = i4sim::load_scenario(card.path);
         REQUIRE(scenario);
         REQUIRE_FALSE(scenario->description.empty());
+        i4sim::apply_scenario(*scenario, simulation);
         for (const Vec2 viewport : {Vec2{320, 568}, Vec2{360, 640}, Vec2{390, 844}, Vec2{480, 360}}) {
             CAPTURE(viewport.x);
             auto controls = i4sim::touch_controls();
@@ -1780,8 +1778,6 @@ TEST_CASE("every shipped showcase's description reads whole in a small window, c
             CHECK(area.rect.left() >= hud::margin);
             CHECK(area.rect.right() <= viewport.x - hud::margin);
             CHECK(area.rect.top() >= SettingsOverlay::toolbar_height);
-            const auto run = i4sim::start_button(viewport);
-            CHECK_FALSE(overlap(area.rect, {run.min, run.max - run.min}));
             for (const auto &item : explained(viewport, simulation, content, "i4sim.hud."))
                 if (item.corner != area.rect.corner)
                     CHECK_FALSE(overlap(area.rect, item));
@@ -3510,6 +3506,64 @@ TEST_CASE("a ring that still pulses when its blueprint closes is not drawn over 
         CHECK(count == shown.back());
 }
 
+namespace {
+void open_by_touch(kinetra_lab::Session &session, SyntheticInput &input, Camera2D &camera,
+                   std::size_t scene) {
+    constexpr std::size_t page = kinetra::MenuLayout::page_size;
+    const std::size_t card = before_the_floors + scene;
+    const kinetra::MenuLayout shelf(camera.viewport, 2 * page);
+    session.advance(0, input.next_frame(), camera);
+    for (std::size_t turned = 0; turned < card / page; ++turned)
+        tap(session, input, camera, shelf.next_page.center(), 1);
+    tap(session, input, camera, shelf.card(card % page).center(), 1);
+    const auto run = card_rect(session, "i4sim.floor.run");
+    REQUIRE(run);
+    tap(session, input, camera, run->center(), 1);
+}
+
+void showcases_start_without_run(bool touch) {
+    std::size_t showcases = 0;
+    for (std::size_t scene = 0; scene <= showcase_scenes(); ++scene) {
+        CAPTURE(scene);
+        const bool showcase = scene < showcase_scenes();
+        showcases += showcase ? 1 : 0;
+        Camera2D camera;
+        camera.viewport = {480, 360};
+        auto session = i4sim::create_session();
+        SyntheticInput input;
+        if (touch) {
+            open_by_touch(*session, input, camera, scene);
+        } else {
+            session->advance(0, open_card(*session, input, camera, scene), camera);
+            session->advance(0, input.tap(Key::enter).next_frame(), camera);
+        }
+        const auto check = [&] {
+            if (touch)
+                tap(*session, input, camera, {240, 80}, 1);
+            session->advance(0, input.next_frame(), camera);
+            CHECK(card_rect(*session, "i4sim.hud.run").has_value() == !showcase);
+            CHECK(card_rect(*session, "i4sim.hud.description").has_value() == showcase);
+        };
+        check();
+        session->advance(0, input.tap(Key::r).next_frame(), camera);
+        check();
+        session->advance(0, input.tap(Key::space).next_frame(), camera);
+        session->advance(0, input.tap(Key::r).next_frame(), camera);
+        check();
+    }
+    CHECK(showcases > 0);
+}
+}
+
+TEST_CASE(
+    "a showcase never shows RUN beside its description with a mouse: it starts by itself, also after R") {
+    showcases_start_without_run(false);
+}
+
+TEST_CASE("a showcase never shows RUN beside its description with touch: it starts by itself, also after R") {
+    showcases_start_without_run(true);
+}
+
 TEST_CASE(
     "while a comparison waits for start, a tap where side A's own start button would be does not start it") {
     for (const Vec2 viewport : {Vec2{390, 844}, Vec2{844, 390}, Vec2{1280, 800}}) {
@@ -3572,14 +3626,14 @@ TEST_CASE("the recovery panel and the end report name a closed aisle and a rushe
         s.tick();
     const auto lines = i4sim::recovery_lines(s);
     REQUIRE(lines.size() >= 3);
-    CHECK(lines[1] == "ORDER 4 RUSHED AT 0:00:25, FINISHED AT 0:01:09");
-    CHECK(lines[2] == "LEAD TIME 0:01:09");
+    CHECK(lines[1] == "ORDER 4 RUSHED AT 0:00:25, FINISHED AT 0:01:10");
+    CHECK(lines[2] == "LEAD TIME 0:01:10");
     CHECK(lines.back() == "OVERTOOK 1");
     const auto report = i4sim::end_report_screen(i4sim::run_report(s));
     const auto *notes = std::get_if<kinetra::ui::EndNotes>(&report.sections.back());
     REQUIRE(notes);
     REQUIRE(notes->lines.size() == 3);
-    CHECK(notes->lines[1] == "0:00:25  ORDER 4 rushed, finished at 0:01:09 · lead 0:01:09");
+    CHECK(notes->lines[1] == "0:00:25  ORDER 4 rushed, finished at 0:01:10 · lead 0:01:10");
     CHECK(notes->lines[2] == "0:00:20  AISLE 4,0 closed, opened at 0:00:50");
 }
 

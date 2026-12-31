@@ -13,7 +13,7 @@ struct PerTickSettings {
     float stop_speed{};
     float response_time{}, border_lookahead{};
     float reaction{};
-    float travel_speed{}, border_strength{};
+    float border_strength{};
     float push_acceleration{};
     float negligible_cut{};
     float passing_progress{};

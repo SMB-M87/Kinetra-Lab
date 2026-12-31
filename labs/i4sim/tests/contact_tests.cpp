@@ -145,8 +145,7 @@ TEST_CASE("8640x4800 never touches under the fullest motion configuration") {
 }
 
 TEST_CASE("every steering profile with its defaults never touches") {
-    for (const auto profile : {SteeringProfile::improved, SteeringProfile::original,
-                               SteeringProfile::experimental_rvo, SteeringProfile::reciprocal})
+    for (const auto profile : {SteeringProfile::reciprocal, SteeringProfile::original})
         for (const std::string name : {"test-environment", "1680x960+"}) {
             const std::string profile_label = profile_name(profile);
             CAPTURE(profile_label);

@@ -80,21 +80,23 @@ TEST_CASE("two runs of one seed side by side are the same as two separate runs" 
           doctest::test_suite("long")) {
     for (const auto &path : {i4sim::test::showcase_blueprint("junction-crossing"), factory()}) {
         CAPTURE(path.filename().string());
-        for (const auto choice :
-             {CompareChoice::guarantee, CompareChoice::steering, CompareChoice::safety_stop}) {
+        for (const auto choice : {CompareChoice::guarantee, CompareChoice::steering}) {
             CAPTURE(std::string(i4sim::compare_name(choice)));
             BlueprintSession leader(seed, true, ups);
             REQUIRE(leader.load(path));
             ComparedRun run(leader, choice);
-            play(leader, run, uneven_frames(240));
+            for (int part = 0; part < 5; ++part) {
+                play(leader, run, uneven_frames(240));
+                if (run.simulation().fingerprint() != leader.simulation().fingerprint())
+                    break;
+            }
             const auto ticks = leader.simulation().ticks();
             REQUIRE(ticks > 0);
             CHECK(leader.simulation().fingerprint() == separate(path, std::nullopt, ticks).fingerprint());
             CHECK(run.simulation().fingerprint() == separate(path, choice, ticks).fingerprint());
             CHECK(i4sim::compare_value(choice, run.simulation().motion_settings()) !=
                   i4sim::compare_value(choice, leader.simulation().motion_settings()));
-            if (choice != CompareChoice::safety_stop)
-                CHECK(run.simulation().fingerprint() != leader.simulation().fingerprint());
+            CHECK(run.simulation().fingerprint() != leader.simulation().fingerprint());
         }
     }
 }
@@ -153,25 +155,28 @@ TEST_CASE("an edit of the leader's motion reaches the compared run with its one 
 }
 
 TEST_CASE("each choice turns exactly its own setting the other way") {
-    const MotionSettings base;
-    for (const auto choice : i4sim::compare_choices) {
-        CAPTURE(std::string(i4sim::compare_name(choice)));
-        const auto b = i4sim::compared(base, choice);
-        const auto changed = [&](CompareChoice which) { return choice == which; };
-        CHECK((b.junction_traffic != base.junction_traffic) == changed(CompareChoice::junction_traffic));
-        CHECK((b.corridor_traffic != base.corridor_traffic) == changed(CompareChoice::corridor_traffic));
-        CHECK((b.predictive_passing != base.predictive_passing) ==
-              changed(CompareChoice::predictive_passing));
-        CHECK((b.make_way != base.make_way) == changed(CompareChoice::make_way));
-        CHECK((b.safety_stop != base.safety_stop) == changed(CompareChoice::safety_stop));
-        CHECK((i4sim::guaranteed_avoidance(b) != i4sim::guaranteed_avoidance(base)) ==
-              changed(CompareChoice::guarantee));
-        CHECK((b.profile != base.profile) ==
-              (changed(CompareChoice::steering) || changed(CompareChoice::guarantee)));
-        CHECK(i4sim::compare_value(choice, b) != i4sim::compare_value(choice, base));
-        const auto back = i4sim::compared(b, choice);
-        CHECK(i4sim::compare_value(choice, back) == i4sim::compare_value(choice, base));
-    }
+    MotionSettings original;
+    original.profile = i4sim::SteeringProfile::original;
+    for (const MotionSettings &base : {MotionSettings{}, original})
+        for (const auto choice : i4sim::compare_choices) {
+            CAPTURE(int(base.profile));
+            CAPTURE(std::string(i4sim::compare_name(choice)));
+            const auto b = i4sim::compared(base, choice);
+            const auto changed = [&](CompareChoice which) { return choice == which; };
+            CHECK((b.junction_traffic != base.junction_traffic) == changed(CompareChoice::junction_traffic));
+            CHECK((b.corridor_traffic != base.corridor_traffic) == changed(CompareChoice::corridor_traffic));
+            CHECK((b.predictive_passing != base.predictive_passing) ==
+                  changed(CompareChoice::predictive_passing));
+            CHECK((b.make_way != base.make_way) == changed(CompareChoice::make_way));
+            CHECK((i4sim::guaranteed_avoidance(b) != i4sim::guaranteed_avoidance(base)) ==
+                  changed(CompareChoice::guarantee));
+            CHECK((b.profile != base.profile) ==
+                  (changed(CompareChoice::steering) ||
+                   (changed(CompareChoice::guarantee) && base.profile == i4sim::SteeringProfile::original)));
+            CHECK(i4sim::compare_value(choice, b) != i4sim::compare_value(choice, base));
+            const auto back = i4sim::compared(b, choice);
+            CHECK(i4sim::compare_value(choice, back) == i4sim::compare_value(choice, base));
+        }
 }
 
 TEST_CASE("turning the guarantee off keeps the reciprocal steering it ran with") {
@@ -224,10 +229,9 @@ TEST_CASE("the chooser's value for B is the other one for every choice, whatever
     starts[1].profile = i4sim::SteeringProfile::original;
     starts[2].profile = i4sim::SteeringProfile::reciprocal;
     starts[2].geometry.guaranteed_avoidance = true;
-    starts[3].profile = i4sim::SteeringProfile::improved;
+    starts[3].profile = i4sim::SteeringProfile::original;
     starts[3].geometry.guaranteed_avoidance = true;
     starts[3].junction_traffic = !starts[3].junction_traffic;
-    starts[3].safety_stop = !starts[3].safety_stop;
     for (std::size_t start = 0; start < starts.size(); ++start)
         for (const auto choice : i4sim::compare_choices) {
             CAPTURE(start);
@@ -246,8 +250,7 @@ TEST_CASE("the differences between two settings name every choice whose value di
     CHECK(i4sim::compare_differences(a, b) ==
           std::vector<CompareChoice>{CompareChoice::guarantee, CompareChoice::steering});
     CHECK(i4sim::compare_differences(a, a).empty());
-    for (const auto choice :
-         {CompareChoice::junction_traffic, CompareChoice::make_way, CompareChoice::safety_stop})
+    for (const auto choice : {CompareChoice::junction_traffic, CompareChoice::make_way})
         CHECK(i4sim::compare_differences(a, i4sim::compared(a, choice)) ==
               std::vector<CompareChoice>{choice});
 }
@@ -278,7 +281,7 @@ struct Disrupted {
 Disrupted disrupt_both() {
     BlueprintSession leader(seed, true, ups);
     REQUIRE(leader.load(factory()));
-    ComparedRun run(leader, CompareChoice::guarantee);
+    ComparedRun run(leader, CompareChoice::steering);
     play(leader, run, uneven_frames(120));
     const auto aisle = open_aisle(leader.simulation());
     REQUIRE(leader.simulation().disrupt({DisruptionKind::aisle_block, aisle, true}));

@@ -9,7 +9,7 @@
   "baseline": "floor",
   "gates": [{"metric": "products_per_hour", "margin": 0.01}],
   "variants": {
-    "floor": {"numerics": {"routeTiesByTravel": true}},
-    "half-turn": {"numerics": {"routeTiesByTravel": true}, "transform": {"rotate": 180}}
+    "floor": {"profile": "reciprocal", "numerics": {"routeTiesByTravel": true}},
+    "half-turn": {"profile": "reciprocal", "numerics": {"routeTiesByTravel": true}, "transform": {"rotate": 180}}
   }
 }

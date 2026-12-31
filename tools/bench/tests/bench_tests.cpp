@@ -20,7 +20,7 @@
 namespace {
 const std::filesystem::path experiments = KINETRA_BENCH_EXPERIMENT_DIR;
 
-std::string experiment_text(const std::string &variants = R"({"improved": {}})",
+std::string experiment_text(const std::string &variants = R"({"reciprocal": {}})",
                             const std::string &extra = "") {
     return R"({"lab": "i4sim", "seconds": 1.5, "scenarios": ["test-environment"], "seeds": [1, 2], "variants": )" +
            variants + extra + "}";
@@ -291,13 +291,10 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
                              "comparison-smoke.json",
                              "original-reciprocal.json",
                              "departure-check.json",
-                             "departure-check-improved.json",
                              "standard.json",
                              "head-on.json",
                              "make-way.json",
-                             "convergence.json",
                              "convergence-reciprocal.json",
-                             "convergence-200.json",
                              "convergence-reciprocal-200.json",
                              "convergence-smoke.json",
                              "convergence-profiles.json",
@@ -319,9 +316,8 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         CHECK_NOTHROW(load(name));
     }
     for (const char *name :
-         {"original-reciprocal.json", "departure-check.json", "departure-check-improved.json",
-          "metamorphic.json", "metamorphic-quarter.json", "metamorphic-ties.json", "convergence.json",
-          "convergence-reciprocal.json", "convergence-200.json", "convergence-reciprocal-200.json",
+         {"original-reciprocal.json", "departure-check.json", "metamorphic.json", "metamorphic-quarter.json",
+          "metamorphic-ties.json", "convergence-reciprocal.json", "convergence-reciprocal-200.json",
           "guarantee.json", "guarantee-1600.json"}) {
         CAPTURE(name);
         const auto file = bench::load_experiment_file(experiments / name);
@@ -335,7 +331,7 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         CHECK(file.gates[0].metric == "products_per_hour");
         CHECK(file.gates[0].margin == 0.01);
     }
-    for (const char *name : {"convergence.json", "convergence-reciprocal.json", "convergence-smoke.json"}) {
+    for (const char *name : {"convergence-reciprocal.json", "convergence-smoke.json"}) {
         CAPTURE(name);
         const auto file = bench::load_experiment_file(experiments / name);
         REQUIRE(file.gates.size() == 3);
@@ -510,8 +506,8 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         CHECK(verdict.warmup_seconds == planning.warmup_seconds);
         REQUIRE(verdict.baseline);
         CHECK(verdict.matrix.variants ==
-              std::vector<std::string>{"improved", "new-default", "astar", "heat"});
-        CHECK(verdict.variant_settings[*verdict.baseline] == "{}");
+              std::vector<std::string>{"reciprocal", "new-default", "astar", "heat"});
+        CHECK(verdict.variant_settings[*verdict.baseline] == R"({"profile":"reciprocal"})");
         const auto &chosen = verdict_adapter.variants()[1].settings;
         CHECK(i4sim::guaranteed_avoidance(chosen));
         CHECK_FALSE(chosen.heatmap);
@@ -529,7 +525,7 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
             CHECK(other.seconds == verdict.seconds);
             CHECK(other.warmup_seconds == verdict.warmup_seconds);
             REQUIRE(other.baseline);
-            CHECK(other.matrix.variants == std::vector<std::string>{"improved", "new-default"});
+            CHECK(other.matrix.variants == std::vector<std::string>{"reciprocal", "new-default"});
             for (std::size_t v = 0; v < other.matrix.variants.size(); ++v) {
                 const auto parts = i4sim::test::split_variant(other.variant_settings[v]);
                 const auto plain = i4sim::test::split_variant(verdict.variant_settings[v]);
@@ -635,7 +631,7 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
             i4sim::test::BenchAdapter::columns, line + '\n',
             bench::recording_header(i4sim::test::BenchAdapter::columns) + '\n', true));
         const auto runs = kinetra::experiment_runs(standard.matrix);
-        CHECK(runs.size() == 400);
+        CHECK(runs.size() == 200);
         for (const auto &run : runs) {
             REQUIRE(next());
             CHECK(line.starts_with(standard.matrix.variants[run.variant] + ',' +
@@ -648,28 +644,27 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
     CHECK(paths.matrix.scenarios == standard.matrix.scenarios);
     CHECK(paths.matrix.seeds.size() == 30);
     CHECK(paths.gates.size() == 7);
-    const auto [convergence_file, convergence] = load("convergence.json");
+    const auto [convergence_file, convergence] = load("convergence-reciprocal.json");
     CHECK(convergence_file.matrix.scenarios == standard.matrix.scenarios);
     std::vector<unsigned> steps;
     for (const auto &variant : convergence.variants()) {
         CAPTURE(variant.name);
         const auto &m = variant.settings;
         const i4sim::MotionSettings d;
-        CHECK(m.profile == d.profile);
+        CHECK(m.profile == i4sim::SteeringProfile::reciprocal);
         CHECK(std::tuple(m.speed, m.acceleration_limit, m.horizon) ==
               std::tuple(d.speed, d.acceleration_limit, d.horizon));
         CHECK(std::tuple(m.path_planning, m.heatmap, m.route_recovery, m.parking_traffic, m.junction_traffic,
                          m.corridor_traffic, m.predictive_passing, m.make_way, m.departure_check,
-                         m.right_of_way, m.safety_stop) ==
-              std::tuple(d.path_planning, d.heatmap, d.route_recovery, d.parking_traffic, d.junction_traffic,
-                         d.corridor_traffic, d.predictive_passing, d.make_way, d.departure_check,
-                         d.right_of_way, d.safety_stop));
+                         m.right_of_way) == std::tuple(d.path_planning, d.heatmap, d.route_recovery,
+                                                       d.parking_traffic, d.junction_traffic,
+                                                       d.corridor_traffic, d.predictive_passing, d.make_way,
+                                                       d.departure_check, d.right_of_way));
         steps.push_back(m.steps_per_second);
     }
     CHECK(steps == std::vector<unsigned>{400, 800, 1600});
-    for (const char *name : {"convergence-200.json", "convergence-reciprocal-200.json"}) {
-        CAPTURE(name);
-        const auto [report_file, report] = load(name);
+    {
+        const auto [report_file, report] = load("convergence-reciprocal-200.json");
         CHECK(report_file.gates.empty());
         CHECK(report_file.matrix.scenarios == standard.matrix.scenarios);
         CHECK(report_file.matrix.seeds.size() == 30);
@@ -679,22 +674,11 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         REQUIRE(report_file.baseline);
         CHECK(report_file.matrix.variants[*report_file.baseline] == "step-1600");
     }
-    const auto [reciprocal_file, reciprocal] = load("convergence-reciprocal.json");
-    CHECK(reciprocal_file.matrix.scenarios == standard.matrix.scenarios);
-    REQUIRE(reciprocal.variants().size() == steps.size());
-    for (std::size_t v = 0; v < steps.size(); ++v) {
-        auto settings = reciprocal.variants()[v].settings;
-        CHECK(settings.profile == i4sim::SteeringProfile::reciprocal);
-        CHECK(settings.steps_per_second == steps[v]);
-        settings.profile = convergence.variants()[v].settings.profile;
-        CHECK(settings.safety_stop == convergence.variants()[v].settings.safety_stop);
-        CHECK(settings.speed == convergence.variants()[v].settings.speed);
-    }
     const std::vector<unsigned> report_steps{200, 400, 800, 1600};
     const auto [profiles_file, profiles] = load("convergence-profiles.json");
     CHECK(profiles_file.matrix.scenarios == standard.matrix.scenarios);
     const auto &variants = profiles.variants();
-    REQUIRE(variants.size() == 6 * report_steps.size());
+    REQUIRE(variants.size() == 3 * report_steps.size());
     for (std::size_t v = 0; v < variants.size(); ++v) {
         CAPTURE(variants[v].name);
         auto variant = variants[v].settings;
@@ -706,16 +690,16 @@ TEST_CASE("every bundled experiment loads, and the convergence experiments run t
         CHECK(std::tuple(variant.path_planning, variant.heatmap, variant.route_recovery,
                          variant.parking_traffic, variant.junction_traffic, variant.corridor_traffic,
                          variant.predictive_passing, variant.make_way, variant.departure_check,
-                         variant.right_of_way, variant.safety_stop) ==
+                         variant.right_of_way) ==
               std::tuple(first.path_planning, first.heatmap, first.route_recovery, first.parking_traffic,
                          first.junction_traffic, first.corridor_traffic, first.predictive_passing,
-                         first.make_way, first.departure_check, first.right_of_way, first.safety_stop));
+                         first.make_way, first.departure_check, first.right_of_way));
     }
-    const i4sim::MotionSettings defaults;
-    for (std::size_t v = 0; v < variants.size(); v += steps.size()) {
-        const auto &first = variants[v].settings;
-        CHECK((first.profile != defaults.profile || first.predictive_passing || !first.safety_stop));
-    }
+    CHECK(variants[0].settings.profile == i4sim::SteeringProfile::original);
+    CHECK(variants[4].settings.profile == i4sim::SteeringProfile::reciprocal);
+    CHECK_FALSE(variants[4].settings.junction_traffic);
+    CHECK(variants[8].settings.profile == i4sim::SteeringProfile::reciprocal);
+    CHECK(variants[8].settings.junction_traffic);
 }
 
 TEST_CASE("a comparison finds every changed column and missing run, and ignores the times") {

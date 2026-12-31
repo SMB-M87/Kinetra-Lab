@@ -101,8 +101,7 @@ int main(int argc, char **argv) {
         using namespace i4sim;
         bool recovery = false, parking_traffic = false, junction_traffic = false, corridor_traffic = false;
         bool predictive_passing = false, make_way = false, departure_check = false, right_of_way = false;
-        bool safety_stop = true;
-        auto profile = SteeringProfile::improved;
+        auto profile = SteeringProfile::reciprocal;
         bool path_planning = true, heatmap = true;
         std::optional<std::uint64_t> chosen_ticks;
         std::optional<FloorSize> walled, cut_off;
@@ -143,10 +142,6 @@ int main(int argc, char **argv) {
                 right_of_way = true;
                 continue;
             }
-            if (option == "--no-safety-stop") {
-                safety_stop = false;
-                continue;
-            }
             if (option == "--recovery") {
                 recovery = true;
                 continue;
@@ -155,12 +150,8 @@ int main(int argc, char **argv) {
                 throw std::invalid_argument("Missing benchmark argument for " + option);
             const std::string value = argv[++i];
             if (option == "--profile") {
-                if (value == "improved")
-                    profile = SteeringProfile::improved;
-                else if (value == "original")
+                if (value == "original")
                     profile = SteeringProfile::original;
-                else if (value == "rvo")
-                    profile = SteeringProfile::experimental_rvo;
                 else if (value == "reciprocal")
                     profile = SteeringProfile::reciprocal;
                 else
@@ -200,8 +191,8 @@ int main(int argc, char **argv) {
                 throw std::invalid_argument("Usage: kinetra_i4sim_motion_benchmark [--recovery] "
                                             "[--parking-traffic] [--junction-traffic] [--corridor-traffic] "
                                             "[--predictive-passing|--no-predictive-passing] [--make-way] "
-                                            "[--departure-check] [--right-of-way] [--no-safety-stop] "
-                                            "[--profile improved|original|rvo|reciprocal] "
+                                            "[--departure-check] [--right-of-way] "
+                                            "[--profile original|reciprocal] "
                                             "[--planner heat|astar|off] [--ticks N] "
                                             "[--events DIRECTORY] [--blueprint FILE ...] [--seed N ...] "
                                             "[--walled MOVERSxSTATIONS] [--cut-off MOVERSxSTATIONS]");
@@ -217,7 +208,6 @@ int main(int argc, char **argv) {
         settings.junction_traffic = junction_traffic;
         settings.corridor_traffic = corridor_traffic;
         settings.profile = profile;
-        settings.safety_stop = safety_stop;
         settings.path_planning = path_planning;
         settings.heatmap = heatmap;
         if (cut_off) {

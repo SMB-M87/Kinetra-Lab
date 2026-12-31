@@ -19,9 +19,7 @@ struct ChooseTarget {
     void run(MoverStep &step) const;
 };
 
-struct ImprovedSteering {};
 struct OriginalSteering {};
-struct ExperimentalRvoSteering {};
 struct ReciprocalSteering {};
 kinetra::AvoidanceSettings reciprocal_avoidance(const PerTickSettings &motion);
 std::optional<Vec2> resting_place(const FloorPlan &floor, const PerTickSettings &motion,
@@ -30,8 +28,7 @@ Vec2 trip_end(const FloorPlan &floor, const PerTickSettings &motion, const kinet
               Vec2 destination);
 bool cooperates(const Fleet &fleet, const kinetra::Body &body, std::size_t id);
 
-using ProfileSteering =
-    std::variant<ImprovedSteering, OriginalSteering, ExperimentalRvoSteering, ReciprocalSteering>;
+using ProfileSteering = std::variant<OriginalSteering, ReciprocalSteering>;
 ProfileSteering profile_steering(SteeringProfile profile);
 
 class MoverSteering {
@@ -84,9 +81,7 @@ class MoverSteering {
     };
     Steered steer(std::size_t index, Mover &m, const SteeringRead &read);
     struct Call;
-    bool steer_as(const ImprovedSteering &, Call &call);
     bool steer_as(const OriginalSteering &, Call &call);
-    bool steer_as(const ExperimentalRvoSteering &, Call &call);
     bool steer_as(const ReciprocalSteering &, Call &call);
     void collision_force(Call &call);
     void constrain(Call &call);
@@ -99,8 +94,6 @@ class MoverSteering {
     std::vector<Kept> kept_;
     std::vector<kinetra::DirectedEdge> bound_by_;
     std::vector<kinetra::ValidBody> valid_agents_;
-    std::vector<kinetra::Body> plain_neighbors_;
-    const std::vector<kinetra::Body> &plain_neighbors(const Surroundings &around);
     std::vector<kinetra::AvoidanceAgent> guarded_agents_;
     std::span<const kinetra::AvoidanceAgent> guarded_agents(const Surroundings &around,
                                                             const PerTickSettings &motion);

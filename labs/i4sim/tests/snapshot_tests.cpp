@@ -155,7 +155,7 @@ TEST_CASE("an i4sim snapshot restores the simulation, which goes on with the sam
         drive(simulation);
         const auto text = snapshot_of(simulation);
         CHECK(
-            text.starts_with("kinetra-snapshot 1 i4sim 5 tick " + std::to_string(simulation.ticks()) + " "));
+            text.starts_with("kinetra-snapshot 1 i4sim 7 tick " + std::to_string(simulation.ticks()) + " "));
         auto again = restored(text);
         REQUIRE(again.fingerprint() == simulation.fingerprint());
         CHECK(again.ticks() == simulation.ticks());
@@ -315,7 +315,7 @@ TEST_CASE("an i4sim snapshot of an older version is refused by its version") {
     const std::string version = " i4sim " + std::to_string(i4sim::snapshot_version) + ' ';
     const auto at = text.find(version);
     REQUIRE(at != std::string::npos);
-    for (const std::string older : {"3", "4"}) {
+    for (const std::string older : {"3", "4", "5", "6"}) {
         CAPTURE(older);
         auto changed = text;
         changed.replace(at, version.size(), " i4sim " + older + ' ');
@@ -326,7 +326,8 @@ TEST_CASE("an i4sim snapshot of an older version is refused by its version") {
 
     const auto state = pinned_state();
     const auto heading = state.substr(0, state.find('\n'));
-    for (const std::string older : {"i4sim-state 4", "i4sim-state 5"}) {
+    for (const std::string older : {"i4sim-state 4", "i4sim-state 5", "i4sim-state 6", "i4sim-state 7",
+                                    "i4sim-state 8", "i4sim-state 9", "i4sim-state 10"}) {
         CAPTURE(older);
         auto changed = state;
         changed.replace(0, heading.size(), older);
@@ -379,14 +380,14 @@ TEST_CASE("an i4sim snapshot refuses what is not one, and a state that does not 
         REQUIRE(at != std::string::npos);
         return changed.replace(at, from.size(), to);
     };
-    CHECK_THROWS_WITH_AS(restored(replaced(" i4sim 5 ", " evo 5 ")), doctest::Contains("not of i4sim"),
+    CHECK_THROWS_WITH_AS(restored(replaced(" i4sim 7 ", " evo 7 ")), doctest::Contains("not of i4sim"),
                          std::runtime_error);
-    CHECK_THROWS_WITH_AS(restored(replaced(" i4sim 5 ", " i4sim 1 ")), doctest::Contains("version 1"),
+    CHECK_THROWS_WITH_AS(restored(replaced(" i4sim 7 ", " i4sim 1 ")), doctest::Contains("version 1"),
                          std::runtime_error);
-    CHECK_THROWS_WITH_AS(restored(replaced("i4sim-state 6", "i4sim-state 11")),
+    CHECK_THROWS_WITH_AS(restored(replaced("i4sim-state 11", "i4sim-state 16")),
                          doctest::Contains("i4sim state"), std::runtime_error);
-    CHECK_THROWS_WITH_AS(restored(replaced("i4sim-state 6", "i4sim-state 10")), doctest::Contains("planning"),
-                         std::runtime_error);
+    CHECK_THROWS_WITH_AS(restored(replaced("i4sim-state 11", "i4sim-state 15")),
+                         doctest::Contains("planning"), std::runtime_error);
     CHECK_THROWS_WITH_AS(restored(replaced("\nend\n", "\n")), doctest::Contains("end"), std::runtime_error);
     CHECK_THROWS_WITH_AS(restored(replaced("\nseed 7\n", "\nseed seven\n")), doctest::Contains("seed"),
                          std::runtime_error);
@@ -660,7 +661,7 @@ TEST_CASE("an i4sim snapshot refuses a blueprint or motion line that does not fi
         {" 5\nmovers", "\nmovers"},           {" 5\nmovers", " 5 5\nmovers"},
         {" 1 0 2 1\nrun", " 1 0 3 1\nrun"},   {" 1 0 2 1\nrun", " 1 0 2 1 0\nrun"},
         {" 1 0 2 1\nrun", " 1 2 2 1\nrun"},   {" 1 0 2 1\nrun", " 1 0 2\nrun"},
-        {" 1 0 2 1\nrun", " 1 0 2 2\nrun"},   {"\nmotion 3 ", "\nmotion -1 "}};
+        {" 1 0 2 1\nrun", " 1 0 2 2\nrun"},   {"\nmotion 1 ", "\nmotion -1 "}};
     for (const auto &[from, to] : changes) {
         CAPTURE(to);
         auto changed = text;
@@ -668,6 +669,26 @@ TEST_CASE("an i4sim snapshot refuses a blueprint or motion line that does not fi
         REQUIRE(at != std::string::npos);
         changed.replace(at, from.size(), to);
         CHECK_THROWS_AS(restored(changed), std::runtime_error);
+    }
+}
+
+TEST_CASE(
+    "an i4sim snapshot numbers Original 0 and Reciprocal 1 and refuses the numbers of removed profiles") {
+    using i4sim::SteeringProfile;
+    const auto numbered = [](const std::string &number) {
+        auto text = pinned_snapshot();
+        const std::string line = "\nmotion ";
+        const auto at = text.find(line);
+        REQUIRE(at != std::string::npos);
+        const auto from = at + line.size();
+        text.replace(from, text.find(' ', from) - from, number);
+        return text;
+    };
+    CHECK(restored(numbered("0")).motion_settings().profile == SteeringProfile::original);
+    CHECK(restored(numbered("1")).motion_settings().profile == SteeringProfile::reciprocal);
+    for (const std::string number : {"2", "3", "4"}) {
+        CAPTURE(number);
+        CHECK_THROWS_AS(restored(numbered(number)), std::runtime_error);
     }
 }
 
@@ -684,13 +705,12 @@ TEST_CASE("each motion switch keeps its own place in an i4sim snapshot") {
         {13, [](i4sim::MotionSettings &motion) -> bool & { return motion.make_way; }},
         {14, [](i4sim::MotionSettings &motion) -> bool & { return motion.departure_check; }},
         {15, [](i4sim::MotionSettings &motion) -> bool & { return motion.right_of_way; }},
-        {16, [](i4sim::MotionSettings &motion) -> bool & { return motion.safety_stop; }},
-        {17, [](i4sim::MotionSettings &motion) -> bool & { return motion.geometry.exact_predicates; }},
-        {18, [](i4sim::MotionSettings &motion) -> bool & { return motion.geometry.guaranteed_avoidance; }},
-        {20, [](i4sim::MotionSettings &motion) -> bool & { return motion.numerics.route_ties_by_travel; }}};
+        {16, [](i4sim::MotionSettings &motion) -> bool & { return motion.geometry.exact_predicates; }},
+        {17, [](i4sim::MotionSettings &motion) -> bool & { return motion.geometry.guaranteed_avoidance; }},
+        {19, [](i4sim::MotionSettings &motion) -> bool & { return motion.numerics.route_ties_by_travel; }}};
     const auto simulation = showcase("h-crossing");
     const auto before = words_of_line(snapshot_of(simulation), "motion");
-    REQUIRE(before.size() == 21);
+    REQUIRE(before.size() == 20);
     for (const auto &[place, at] : switches) {
         CAPTURE(place);
         auto changed = simulation;
@@ -740,7 +760,7 @@ TEST_CASE("an i4sim snapshot refuses a word too many or too few on any line of i
 TEST_CASE("an i4sim snapshot taken while a mover yields to a cycle goes on as the run does") {
     const auto simulation = yielding_pair();
     const auto text = snapshot_of(simulation);
-    CHECK(text.find("\ni4sim-state 8\n") != std::string::npos);
+    CHECK(text.find("\ni4sim-state 13\n") != std::string::npos);
     CHECK(words_of_line(text, "planning") == std::vector<std::string>{"planning", "1", "0", "0"});
     auto going = simulation, back = restored(text);
     CHECK(back.motion_settings().planning.wait_for_graph);
@@ -802,7 +822,7 @@ TEST_CASE("an i4sim snapshot taken right after the wait-for graph goes off under
     motion.planning.wait_for_graph = false;
     simulation.configure_motion(motion);
     const auto text = snapshot_of(simulation);
-    CHECK(text.find("\ni4sim-state 6\n") != std::string::npos);
+    CHECK(text.find("\ni4sim-state 11\n") != std::string::npos);
     auto back = restored(text);
     CHECK(snapshot_of(back) == text);
     for (int tick = 0; tick < 2000; ++tick) {
@@ -876,7 +896,7 @@ TEST_CASE("an i4sim snapshot refuses a number of yields that is not its number o
 TEST_CASE("the planning switches stand in an i4sim snapshot only when one is on") {
     auto simulation = showcase("h-crossing");
     const auto off = snapshot_of(simulation);
-    CHECK(off.find("\ni4sim-state 6\n") != std::string::npos);
+    CHECK(off.find("\ni4sim-state 11\n") != std::string::npos);
     CHECK(off.find("\nplanning ") == std::string::npos);
     auto motion = simulation.motion_settings();
     motion.planning.detour_clearance = true;

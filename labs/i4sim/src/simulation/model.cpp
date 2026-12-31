@@ -5,12 +5,8 @@ const char *profile_name(SteeringProfile profile) {
     switch (profile) {
     case SteeringProfile::original:
         return "ORIGINAL";
-    case SteeringProfile::experimental_rvo:
-        return "RVO EXPERIMENT";
-    case SteeringProfile::reciprocal:
-        return "RECIPROCAL";
     default:
-        return "IMPROVED";
+        return "RECIPROCAL";
     }
 }
 

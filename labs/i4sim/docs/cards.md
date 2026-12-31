@@ -115,14 +115,14 @@ try: Press E a few times and see where the first number stops following.
 title: Contacts
 what: How many times two movers, or a mover and a wall, started touching.
 why: A contact counts once when it starts; SAFETY STOP cuts moves so that none should start.
-try: Switch SAFETY STOP off on a busy floor and watch this count.
+try: Run a busy floor for a while and see this count stay at 0.
 ```
 
 ```card id=i4sim.hud.duration
 title: Contact duration
 what: How long movers were in contact, summed over every contact, in seconds.
 why: A long contact is a jam; a short one a graze.
-try: Compare it with CONTACTS after switching SAFETY STOP off.
+try: Look at it next to CONTACTS: both stay 0 as long as SAFETY STOP can prevent it.
 ```
 
 ```card id=i4sim.hud.pass
@@ -413,7 +413,7 @@ try: Change HORIZON and watch the circles.
 title: Contact shapes
 what: The outline of each mover's collision box.
 why: Contacts are counted where these boxes touch.
-try: Switch SAFETY STOP off and look for outlines that overlap.
+try: Zoom in on two movers that pass and see the gap between the outlines.
 ```
 
 ## The debug menu
@@ -424,7 +424,7 @@ The debug menu ([Controls](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim#con
 | --- | --- |
 | SIMULATION | RUNNING, SINGLE TICK, RESTART FLOOR, UPS, FPS, WORKLOAD, ZOOM, FRAME SCENE |
 | LAYERS | GRID, HEATMAP, PATHS, VELOCITY, FORCES, AIDS, BORDERS, DETECTION, CONTACT SHAPES, each with its parts below it while on; arrows are a share of SPEED or FORCE |
-| MOTION | PROFILE, PLANNER (HEAT A*, A*, OFF), RECOVERY, SAFETY STOP, SPEED, FORCE, HORIZON, STEP, RESET PARAMETERS |
+| MOTION | PROFILE, PLANNER (HEAT A*, A*, OFF), RECOVERY, SPEED, FORCE, HORIZON, STEP, RESET PARAMETERS |
 | TRAFFIC | CORRIDOR, JUNCTION and PARKING TRAFFIC, PREDICTIVE PASS, MAKE WAY, DEPARTURE CHECK, RIGHT OF WAY |
 | SYSTEMS | PREPARE ROUTES, RESOLVE CONTACTS: the [motion systems](https://github.com/SMB-M87/Kinetra-Lab/wiki/I4sim#a-motion-tick) that may be switched off, a debug function |
 
@@ -500,9 +500,9 @@ try: Switch PROFILE on a busy floor and compare CONTACTS.
 
 ```card id=i4sim.menu.profile
 title: Profile
-what: How a mover avoids others: Improved, Original, RVO experiment or Reciprocal.
-why: Each is another steering rule; none alone prevents contacts.
-try: Switch to Reciprocal and turn on AIDS.
+what: How a mover avoids others: Reciprocal or Original.
+why: Each is another steering rule; neither alone prevents contacts.
+try: Turn on AIDS, switch to Original and compare.
 ```
 
 ```card id=i4sim.menu.planner
@@ -517,13 +517,6 @@ title: Recovery
 what: Plans a route around blocked cells for a mover without progress.
 why: A mover pressed against a corner finds a way out instead of waiting.
 try: Switch it off and look for movers stuck at corners.
-```
-
-```card id=i4sim.menu.safety_stop
-title: Safety stop
-what: Cuts every move where it would touch a neighbor or cross a wall.
-why: Movers then never touch unless they start touching; each stop is counted.
-try: Switch it off and watch CONTACTS rise.
 ```
 
 ```card id=i4sim.menu.speed
@@ -614,7 +607,7 @@ try: Compare TOTAL WAIT in the inspector with it on and off.
 title: Right of way
 what: Under Reciprocal, a pushed-back mover gets a window in which the others give way.
 why: Two movers nose to nose otherwise lock; COORDINATION in the inspector shows it.
-try: Switch PROFILE to Reciprocal and watch a head-on pair.
+try: Switch it on and watch a head-on pair.
 ```
 
 ```card id=i4sim.menu.systems
@@ -635,7 +628,7 @@ try: Switch it off with JUNCTION TRAFFIC on.
 title: Resolve contacts
 what: Counts contacts that started and pushes touching movers apart.
 why: Off, touching movers are neither counted nor pushed apart.
-try: Switch SAFETY STOP and this off, then look at CONTACT SHAPES.
+try: Switch it off and see that nothing changes as long as CONTACTS stays 0.
 ```
 
 ```card id=i4sim.menu.zoom

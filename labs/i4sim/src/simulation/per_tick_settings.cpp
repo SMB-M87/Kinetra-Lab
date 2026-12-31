@@ -41,7 +41,6 @@ PerTickSettings per_tick_settings(const MotionSettings &settings, float length_s
             .response_time = float(response_seconds * rate),
             .border_lookahead = float(border_lookahead_seconds * rate),
             .reaction = float(reaction_seconds * rate),
-            .travel_speed = float(travel_speed_mm_s * length_scale / rate),
             .border_strength = float(border_strength_mm_s * length_scale / rate),
             .push_acceleration = float(push_acceleration_mm_s2 * length_scale / (rate * rate)),
             .negligible_cut = float(negligible_cut_mm_s * length_scale / rate),
