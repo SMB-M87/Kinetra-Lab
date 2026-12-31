@@ -56,23 +56,23 @@ Each take is a scene of [the capture tool](Tools-capture-scenes) at 30 pictures 
 
 | Take | From | What is filmed |
 | --- | --- | --- |
-| `dive` | Evo, seed 54, at 29:07 | From the whole land down into creature 822, in one curve |
+| `dive` | Evo, seed 54, at 29:09 | From the whole land into creature 822, in one curve. Time slows to a fifth, and its brain comes to rest |
 | `four`, `five`, `take-six` | Skatepark, seed 1 | Tries 20, 21 and 59 of the riders' first minute. `four` ends before the head sinks into a step, and the film holds its last picture |
 | `other-jump` | The same minute, at 11.7 s | A ride of another rider |
 | `tile-…`, 33 of them | The same minute | Every fall, from beside the place where it ends |
 | `world-…`, six | All six labs | A glimpse of 0.7 s, with one slow push of the camera |
 | `wrong-guess` | Reversi against STRATEGIST, seed 42 | The game after seven moves |
 | `chase` | Dotio on HARD, seed 36, at 2:47 | One shot, from the bow to the player. The tool steers the player, who can be hit only from picture 38 on, once time has slowed |
-| `closed-machine` | i4sim, seed 49, at 1:15 | The machine closes after six seconds, and both robots on their way turn round |
-| `hand` | Evo, seed 54, at 29:17 | 22 seconds without a cut: creature 822 again, its brain, its home, and what the hand does |
+| `closed-machine` | i4sim, seed 49, at 1:15 | The machine closes after six seconds, and a robot on its way there turns round |
+| `hand` | Evo, seed 54, at 29:17 | 21 seconds without a cut: creature 822 again, its brain, its home, and what the hand does |
 | `left-alone` | The launcher | It stands still; the edit moves a little nearer |
 | `alone-…`, three | Evo, i4sim and Demo | A birth, a finished piece of work and a closing circle, 1.5 s each, without any input |
 
-**Slow motion is the game's own clock, run slower.** The picture is then drawn between two ticks, as in the game, so it moves on evenly.
+**Slow motion is the game's own clock, run slower.** The picture is drawn between two ticks, as in the game, and moves on evenly.
 
-**Evo is filmed in [calm mode](Shared-look#calm-mode).** At night the light round a fire switches every six ticks, like a fault. Calm mode holds it still and changes nothing else.
+**Evo is filmed in [calm mode](Shared-look#calm-mode).** At night the light round a fire switches every six ticks, like a fault. Calm mode holds it still, nothing more.
 
-Two patches of its own are put on the copy only, never on the labs. `skater.patch` writes down what the riders rehearse and plays one try back, from a camera of its own. `clean.patch` takes the names, rings and plates out of Evo's picture, and the names off i4sim's floor. A capture has no mouse pointer, so the film draws one where the take says it was. It also draws the dots between the hand and a creature that is taken up, because the game moves it in one tick.
+Two patches of its own are put on the copy only, never on the labs. `skater.patch` writes down what the riders rehearse and plays one try back, from a camera of its own. `clean.patch` takes the names, rings and plates out of Evo's picture, and the names off i4sim's floor. A capture has no mouse pointer, so the film draws one where the take says it was. The dots between the hand and a creature that is taken up are drawn too: the game moves it in one tick.
 
 ## What stops the film
 
@@ -81,7 +81,7 @@ Two patches of its own are put on the copy only, never on the labs. `skater.patc
 - **A take** with more or fewer pictures than the timeline asks for.
 - **The voice:** a line that takes longer than planned, or lies less than 12 dB above the other sound.
 
-Tests check the rest. `test_hidden_film.py` reads the timeline: each line falls inside its shot, cuts fall on the beat, and the numbers that are said are those that are shown. `film_takes_tests.cpp` plays Reversi, Dotio and i4sim without a window and counts what the lines say. `film_motion_tests.cpp` needs a `graphics` build. It films the takes, and checks the dive, the firelight, the birth and every line about Evo's creature in the pictures over which it is spoken. Run them after a change to a lab.
+`test_hidden_film.py` reads the timeline: each line falls inside its shot, cuts fall on the beat, every shot seen in Dotio is heard, and the numbers said are those shown. `film_takes_tests.cpp` plays Reversi, Dotio and i4sim without a window and counts what the lines say. `film_motion_tests.cpp`, in a `graphics` build, films the takes and checks the dive, the firelight, the birth and every line about Evo's creature in the pictures over which it is spoken. Run these after a change to a lab.
 
 ## Change the film
 
