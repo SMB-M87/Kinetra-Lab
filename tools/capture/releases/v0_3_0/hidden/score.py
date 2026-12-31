@@ -5,7 +5,7 @@ import numpy as np
 from . import rhythm, timeline
 from .footage import WORK
 from .instruments import (RATE, bass, bell, broken, bullet, crash, disc, fire, hat, kick, machine_hum, machine_stops,
-                          pad, pluck, power_chord, snare, tape_rewind, thud, tick, wheels, whoosh)
+                          pad, pluck, power_chord, riser, snare, tape_rewind, thud, tick, wheels, whoosh)
 from .mixer import Bus, mixed, save
 from .timeline import FALLS, SECONDS, SHOTS, SHOTS_FIRED, at, ends, spoken, when
 
@@ -94,8 +94,13 @@ def played(piece: rhythm.Piece) -> Bus:
     return before
 
 
-def clean_jump(music: Bus, effects: Bus) -> None:
-    effects.play(whoosh(1.4, 700, 5000), 0.8, 0.3)
+def dive(_: Bus, effects: Bus) -> None:
+    effects.play(riser(at("freeze") - at("dive")), at("dive"), 0.6)
+    effects.play(fire(2.4), at("dive"), 0.4)
+
+
+def clean_jump(_: Bus, effects: Bus) -> None:
+    effects.play(kick(), at("hero", SHOTS["hero"].hit * FRAME), 0.9)
     effects.play(tape_rewind(), ends("freeze") - 0.45)
     begin, hit = at("take-4"), at("take-4", SHOTS["take-4"].hit * FRAME)
     effects.play(tick(1800, 0.03, 160), begin, 0.5)
@@ -103,14 +108,10 @@ def clean_jump(music: Bus, effects: Bus) -> None:
 
 
 def all_the_falls(_: Bus, effects: Bus) -> None:
-    for fall in range(1, 5):
-        effects.play(thud(), at(f"fall-{fall}", SHOTS[f"fall-{fall}"].hit * FRAME), 0.6)
     for place in range(len(FALLS)):
         shown, side = at("grid", place * timeline.GRID_FULL / (len(FALLS) - 1) * FRAME), (place % 7 - 3) * 0.25
         effects.play(tick(900 + 22 * place), shown, 0.33, side)
         effects.play(thud(), shown + 0.35, 0.16, side)
-    for place, late in enumerate((0, 0.09, 0.17, 0.3, 0.42)):
-        effects.play(thud(), at("six", SHOTS["six"].hit * FRAME + 0.017 + late), 0.75, (place - 2) * 0.2)
 
 
 def bells(music: Bus, begin: float) -> None:
@@ -126,11 +127,10 @@ def title(music: Bus, effects: Bus) -> None:
 
 def reversi(_: Bus, effects: Bus) -> None:
     effects.play(disc(), when("your-turn", timeline.WHITE_DISC_LANDS), 0.9)
-    effects.play(tick(1320, 0.12, 40), when("first-guess", timeline.FIRST_GUESS_SHOWN), 0.35)
-    effects.play(tick(1100, 0.12, 40), when("second-guess", timeline.SECOND_GUESS_SHOWN), 0.35)
+    effects.play(tick(1320, 0.12, 40), when("your-turn", timeline.GUESS_SHOWN), 0.35)
     effects.play(disc(), when("wrong-guess", timeline.PLAYER_DISC_LANDS), 1.2)
     effects.play(disc(), when("wrong-guess", timeline.PLAYER_DISC_LANDS) + 0.3, 0.3, 0.2)
-    effects.play(disc(), when("wrong-guess", timeline.WHITE_ANSWERS), 0.4, -0.2)
+    effects.play(disc(), when("wrong-guess", timeline.WHITE_TAKES_IT), 1.1, -0.2)
 
 
 def dotio(_: Bus, effects: Bus) -> None:
@@ -155,14 +155,14 @@ def evo(_: Bus, effects: Bus) -> None:
     effects.play(tick(900, 0.08, 60), when("night", timeline.HAND_LETS_GO), 0.3, 0.2)
 
 
-def jump_again(_: Bus, effects: Bus) -> None:
-    begin, leaves = at("whole-jump"), when("whole-jump", timeline.JUMP_LEAVES)
-    lands = begin + SHOTS["whole-jump"].hit * FRAME
+def other_jump(_: Bus, effects: Bus) -> None:
+    begin, leaves = at("other-jump"), when("other-jump", timeline.JUMP_LEAVES)
+    lands = begin + SHOTS["other-jump"].hit * FRAME
     effects.play(wheels(leaves - begin), begin, 0.5)
     effects.play(tick(420, 0.08, 50), leaves, 0.8)
     effects.play(whoosh(lands - leaves, 700, 3000), leaves, 0.3)
     effects.play(kick(), lands, 0.9)
-    effects.play(wheels(ends("whole-jump") - lands), lands, 0.5)
+    effects.play(wheels(ends("other-jump") - lands), lands, 0.5)
 
 
 def left_alone(music: Bus, effects: Bus) -> None:
@@ -181,7 +181,7 @@ def main() -> None:
     music, effects = Bus(), Bus()
     for piece in rhythm.PIECES:
         music.add(played(piece))
-    for part in (clean_jump, all_the_falls, title, reversi, dotio, i4sim, evo, jump_again, left_alone):
+    for part in (dive, clean_jump, all_the_falls, title, reversi, dotio, i4sim, evo, other_jump, left_alone):
         part(music, effects)
     sound, over = mixed(music, effects)
     for key, distance in over.items():

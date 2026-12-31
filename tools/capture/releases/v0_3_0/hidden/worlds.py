@@ -6,23 +6,19 @@ from . import timeline
 from .footage import picture_of, places
 from .motion import eased
 from .opening import signature, title_ground, title_words
-from .paint import (BLACK_FACE, BOLD_FACE, INK, RED, YELLOW, blank, font, grade, hidden, pointer, rejected, shout,
-                    viewfinder, write, zoom)
+from .paint import (BLACK_FACE, BOLD_FACE, INK, RED, YELLOW, as_seen, blank, font, grade, hidden, pointer, popped,
+                    rejected, shout, sign, viewfinder, write, zoom)
 from .timeline import HEIGHT, LINES, RATE, SHOTS, START, WIDTH, Shot
 
-NEUTRAL = (1, 1, 1)
 LIST_LEFT, LIST_RIGHT, LIST_TOP = 1548, 1888, 96
 SPOKEN_AT = {line.key: round(line.after * RATE) for line in LINES}
 SQUARES, SQUARES_HIGH = 8, 9.2
 SQUARE = HEIGHT / SQUARES_HIGH
 BOARD_LEFT, BOARD_TOP = WIDTH / 2 - 4 * SQUARE, HEIGHT / 2 - 4 * SQUARE
 BOARD_COLOUR = (196, 206, 214)
+SAME_RING = 40
 CLOSER, CLOSER_FROM, CLOSER_UNTIL = 0.08, 20, 140
 BRIGHTER = tuple(round(255 * (value / 255) ** 0.72) for value in range(256)) * 3
-
-
-def as_seen(image: Image.Image) -> Image.Image:
-    return grade(image, 1.12, 1.05, NEUTRAL)
 
 
 def since(shot: Shot, age: int, picture: int) -> int:
@@ -34,17 +30,20 @@ def list_entry(image: Image.Image, words: str, age: int, top: int, colour) -> No
 
 
 def list_of_moves(image: Image.Image, picture: int) -> None:
-    middle = (LIST_LEFT + LIST_RIGHT) / 2
-    lowest = (440, 600, 910)[(picture >= timeline.SECOND_GUESS_SHOWN) + (picture >= timeline.PLAYER_DISC_LANDS)]
-    ImageDraw.Draw(image).rounded_rectangle((LIST_LEFT, LIST_TOP, LIST_RIGHT, lowest), 18, fill=INK)
-    write(image, "YOUR", (middle, 160), font(BLACK_FACE, 44), anchor="mm")
-    write(image, "NEXT MOVES", (middle, 212), font(BLACK_FACE, 44), anchor="mm")
-    list_entry(image, "E2", picture - timeline.FIRST_GUESS_SHOWN, 350, YELLOW)
-    if picture >= timeline.SECOND_GUESS_SHOWN:
-        list_entry(image, "E1", picture - timeline.SECOND_GUESS_SHOWN, 510, YELLOW)
+    middle, draw = (LIST_LEFT + LIST_RIGHT) / 2, ImageDraw.Draw(image)
+    lowest = 750 if picture >= timeline.PLAYER_DISC_LANDS else 440
+    draw.rounded_rectangle((LIST_LEFT, LIST_TOP, LIST_RIGHT, lowest), 18, fill=INK)
+    write(image, "YOUR", (middle, 160), font(BLACK_FACE, 44))
+    write(image, "NEXT MOVE", (middle, 212), font(BLACK_FACE, 44))
+    taken = picture - timeline.WHITE_TAKES_IT
+    if taken >= 0:
+        draw.rounded_rectangle((LIST_LEFT + 26, 258, LIST_RIGHT - 26, 424), 14, fill=YELLOW)
+        draw.text((middle, 341), "E2", font=font(BLACK_FACE, int(150 * popped(taken, 0.2))), fill=INK, anchor="mm")
+    else:
+        list_entry(image, "E2", picture - timeline.GUESS_SHOWN, 341, YELLOW)
     if picture >= timeline.PLAYER_DISC_LANDS:
-        write(image, "YOU PLAYED", (middle, 700), font(BLACK_FACE, 44))
-        list_entry(image, "F3", picture - timeline.PLAYER_DISC_LANDS, 820, RED)
+        write(image, "YOU PLAYED", (middle, 530), font(BLACK_FACE, 44))
+        list_entry(image, "F3", picture - timeline.PLAYER_DISC_LANDS, 650, RED)
 
 
 def lettered(image: Image.Image) -> Image.Image:
@@ -60,23 +59,31 @@ def board(shot: Shot, age: int) -> Image.Image:
     seen = START[shot.name] + age - START["your-turn"]
     nearer = eased((seen - CLOSER_FROM) / (CLOSER_UNTIL - CLOSER_FROM))
     image = zoom(lettered(as_seen(picture_of(shot, age))), 1 + CLOSER * nearer, (0.5, 0))
-    planned = since(shot, age, timeline.FIRST_GUESS_SHOWN)
+    planned = since(shot, age, timeline.GUESS_SHOWN)
     if planned >= 0:
         hidden(image, "THE PLAN", planned)
         list_of_moves(image, shot.begin + age)
     return image
 
 
+def aimed_since(picture: int) -> int:
+    ring, first = places("chase", "ring.txt"), picture
+    while first > 0 and ring[first - 1][0] >= 0 and abs(ring[first][0] - ring[first - 1][0]) < SAME_RING:
+        first -= 1
+    return picture - first
+
+
 def dotio(shot: Shot, age: int) -> Image.Image:
-    image = as_seen(picture_of(shot, age))
-    x, y = places("chase")[shot.begin + age]
+    image, picture = as_seen(picture_of(shot, age)), shot.begin + age
+    x, y = places("chase")[picture]
     seen = START[shot.name] + age - START["chase"]
     shout(image, "YOU", seen, (x, y + 88), 60)
     if shot.name == "aim":
-        hidden(image, "THE AIM", age)
-        spoken = age - SPOKEN_AT["where-you-will-be"]
-        if spoken >= 0:
-            shout(image, "WHERE YOU'LL BE", spoken, (x + 345, y + 4), 64, YELLOW, "lm", pop=0.06)
+        hidden(image, "THE AIM", age, on_the_right=True)
+        ring, spoken = places("chase", "ring.txt")[picture], age - SPOKEN_AT["where-you-will-be"]
+        if spoken >= 0 and ring[0] >= 0:
+            shout(image, "WHERE YOU'LL BE", min(spoken, aimed_since(picture)), (ring[0] + 66, ring[1]), 64, YELLOW,
+                  "lm", pop=0.06)
     return image
 
 
@@ -95,7 +102,7 @@ def closed(shot: Shot, age: int) -> Image.Image:
     late, turned = since(shot, age, timeline.MACHINE_CLOSES), since(shot, age, timeline.DETOUR_SHOWN)
     if late >= 0:
         x, y = places("closed-machine")[shot.begin + age]
-        shout(image, "CLOSED", late, (x, y - 150), 58, RED, pop=0.15)
+        sign(image, "CLOSED", late, (x, y - 190), 58)
     if turned >= 0:
         hidden(image, "THE DETOUR", turned)
     return image
@@ -109,7 +116,7 @@ def night(shot: Shot, age: int) -> Image.Image:
     return image
 
 
-def whole_jump(shot: Shot, age: int) -> Image.Image:
+def other_jump(shot: Shot, age: int) -> Image.Image:
     return zoom(grade(picture_of(shot, age)), 1.0 + 0.05 * age / shot.frames)
 
 
@@ -139,6 +146,11 @@ def black(_: Shot, __: int) -> Image.Image:
     return blank()
 
 
-DRAWN = {"your-turn": board, "first-guess": board, "second-guess": board, "wrong-guess": board, "chase": dotio,
-         "aim": dotio, "floor": floor, "closed": closed, "night": night, "whole-jump": whole_jump, "cards": as_filmed,
-         **{lab: as_filmed for lab in timeline.LABS}, "end-card": end_card, "take-6": sixth_take, "black": black}
+def left_alone(shot: Shot, age: int) -> Image.Image:
+    return as_seen(picture_of(shot, age))
+
+
+DRAWN = {"your-turn": board, "wrong-guess": board, "chase": dotio, "aim": dotio, "floor": floor, "closed": closed,
+         "night": night, "other-jump": other_jump, "cards": as_filmed,
+         **{f"alone-{name}": left_alone for name in timeline.LEFT_ALONE},
+         "end-card": end_card, "take-6": sixth_take, "black": black}

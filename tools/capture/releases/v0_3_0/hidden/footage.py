@@ -27,8 +27,8 @@ def open_picture(take: str, picture: int) -> Image.Image:
 
 
 @lru_cache(None)
-def places(take: str) -> tuple[tuple[int, int], ...]:
-    lines = (folder(take) / "places.txt").read_text(encoding="utf-8").splitlines()
+def places(take: str, file: str = "places.txt") -> tuple[tuple[int, int], ...]:
+    lines = (folder(take) / file).read_text(encoding="utf-8").splitlines()
     return tuple((int(x), int(y)) for x, y in (line.split() for line in lines))
 
 

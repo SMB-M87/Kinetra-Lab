@@ -17,11 +17,10 @@ from hidden import captions, rhythm, timeline  # noqa: E402
 
 NUMBER_WORDS = {"twenty-nine": timeline.ROBOTS, "thirty-three": len(timeline.FALLS)}
 DRAWN_WITHOUT_A_TAKE = {"grid", "end-card", "black"}
-LONGEST_REST = 6.5
-ONE_MOVING_PICTURE = (("your-turn", "first-guess", "second-guess", "wrong-guess"), ("chase", "aim"),
-                      ("floor", "closed"))
-SILENCE_BEFORE = {"not-on-the-list": 0.6, "not-at-you": 0.6, "where-you-will-be": 0.6, "sorry": 0.6, "i-wont": 0.6,
-                  "what-i-cut": 0.6}
+LONGEST_REST = 6
+ONE_MOVING_PICTURE = (("your-turn", "wrong-guess"), ("chase", "aim"), ("floor", "closed"))
+SILENCE_BEFORE = {"not-on-the-list": 0.6, "took-yours": 0.6, "not-at-you": 0.6, "where-you-will-be": 0.6,
+                  "sorry": 0.6, "i-wont": 0.6, "what-i-cut": 0.6}
 CREDIT_READ_FOR = 1.5
 LONGEST_STOP = 2.5
 
@@ -88,9 +87,9 @@ class HiddenFilm(unittest.TestCase):
                     self.assertEqual(shot.last_picture() + 1, timeline.TAKES[shot.takes[0]].pictures)
 
     def test_every_moment_on_the_timeline_is_in_its_shot(self) -> None:
-        moments = [("your-turn", timeline.WHITE_DISC_LANDS), ("first-guess", timeline.FIRST_GUESS_SHOWN),
-                   ("second-guess", timeline.SECOND_GUESS_SHOWN), ("wrong-guess", timeline.PLAYER_DISC_LANDS),
-                   ("wrong-guess", timeline.WHITE_ANSWERS), ("closed", timeline.MACHINE_CLOSES),
+        moments = [("your-turn", timeline.WHITE_DISC_LANDS), ("your-turn", timeline.GUESS_SHOWN),
+                   ("wrong-guess", timeline.PLAYER_DISC_LANDS), ("wrong-guess", timeline.WHITE_TAKES_IT),
+                   ("closed", timeline.MACHINE_CLOSES),
                    ("closed", timeline.DETOUR_SHOWN), ("night", timeline.HAND_OPENS),
                    ("night", timeline.HAND_CHANGES), ("night", timeline.HAND_LETS_GO),
                    *((shot, picture) for shot, pictures in timeline.SHOTS_FIRED.items() for picture in pictures)]
@@ -155,9 +154,20 @@ class HiddenFilm(unittest.TestCase):
     def test_the_film_is_no_longer_than_agreed(self) -> None:
         self.assertLessEqual(timeline.SECONDS, 155)
 
-    def test_the_skater_patch_applies(self) -> None:
-        subprocess.run(["git", "apply", "--check", str(HIDDEN / "skater.patch")], cwd=CAPTURE.parents[1], check=True,
-                       capture_output=True)
+    def test_the_patches_apply(self) -> None:
+        for patch in ("skater.patch", "clean.patch"):
+            with self.subTest(patch=patch):
+                subprocess.run(["git", "apply", "--check", str(HIDDEN / patch)], cwd=CAPTURE.parents[1], check=True,
+                               capture_output=True)
+
+    def test_the_wall_and_the_six_worlds_come_early(self) -> None:
+        self.assertTrue(10 <= timeline.at("grid") <= 12)
+        self.assertEqual({timeline.SHOTS[f"world-{name}"].frames for name in timeline.WORLDS}, {22})
+
+    def test_the_grid_is_full_when_its_number_is_said(self) -> None:
+        full = timeline.at("grid", timeline.GRID_FULL / timeline.RATE)
+        line = next(line for line in timeline.LINES if line.key == "thirty-three")
+        self.assertLessEqual(full, timeline.spoken(line)[1])
 
 
 if __name__ == "__main__":

@@ -8,7 +8,6 @@ from .timeline import ACTS, LINES, RATE, SHOTS, Act, at, ends, span, spoken, whe
 
 BAR = 4
 RESTS_AFTER_THE_MACHINE = 3
-SOFT = frozenset({"pulse", "bass", "pad", "motif"})
 LOUD = frozenset({"pulse", "bass", "drums", "guitar"})
 THIN = frozenset({"pulse", "pad"})
 OPENING, WORLDS, HAND, END = ACTS
@@ -56,10 +55,13 @@ def machine_stop() -> tuple[float, float]:
 
 PIECES = (
     Piece(OPENING, 0, (
-        Part(at("hero"), SOFT),
-        Part(at("fall-1"), LOUD, lands=True),
-        Part(at("six"), frozenset({"pulse", "bass", "pad"}), lands=True),
-        Part(at("world-1"), LOUD),
+        Part(at("dive"), THIN, lands=True),
+        Part(at("dive", 4 * OPENING.beat / RATE), THIN | {"bass"}),
+        Part(at("dive", 8 * OPENING.beat / RATE), THIN | {"bass", "hats", "quick"}),
+        Part(at("hero"), LOUD, lands=True),
+        Part(at("take-4"), frozenset({"pulse", "bass"})),
+        Part(at("grid"), LOUD, lands=True),
+        Part(at("world-demo"), LOUD | {"hats"}, lands=True),
         Part(at("title"), THIN, lands=True),
     ), (at("freeze"), ends("freeze"))),
     Piece(WORLDS, 3, (
@@ -72,9 +74,9 @@ PIECES = (
     ), machine_stop()),
     Piece(HAND, -5, (Part(at("night"), THIN | {"bass", "motif"}),), no_stop(HAND)),
     Piece(END, 0, (
-        Part(at("whole-jump"), SOFT),
+        Part(at("other-jump"), THIN | {"bass", "motif"}),
         Part(at("cards"), THIN),
-        Part(at("lab-1"), frozenset({"pulse", "bass", "hats", "quick"})),
+        Part(at("alone-demo"), frozenset({"pulse", "bass", "hats", "quick"})),
         Part(at("end-card"), THIN | {"bass"}, lands=True),
         Part(at("take-6"), frozenset({"pulse", "bass"})),
     ), (at("take-6", SHOTS["take-6"].hit / RATE), ends("black"))),

@@ -115,6 +115,13 @@ def whoosh(seconds: float, low: float, high: float) -> Sound:
     return rising * np.sin(np.pi * passed) ** 2 * 0.55
 
 
+def riser(seconds: float) -> Sound:
+    time = clock(seconds)
+    air, passed = noise(time), time / seconds
+    climbing = (1 - passed) * band(air, 200, 900) + passed * band(air, 900, 6000)
+    return climbing * passed ** 2 * np.minimum(1, (seconds - time) / 0.02) * 0.5
+
+
 def tick(frequency: float, seconds: float = 0.05, fade: float = 90) -> Sound:
     time = clock(seconds)
     return sine(frequency, time) * np.exp(-time * fade)

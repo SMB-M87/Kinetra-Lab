@@ -6,45 +6,51 @@ from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 from . import timeline
 from .footage import open_picture, picture_of
-from .paint import (BLACK_FACE, BOLD_FACE, INK, MIDDLE, RED, YELLOW, blank, font, grade, rejected, rejected_tile,
-                    shout, viewfinder, white_flash, write, zoom)
+from .paint import (BLACK_FACE, BOLD_FACE, INK, MIDDLE, RED, YELLOW, as_seen, blank, font, grade, rejected,
+                    rejected_tile, shout, viewfinder, white_flash, write, zoom)
 from .timeline import FALLS, HEIGHT, SHOTS, START, TILES, WIDTH, Shot
 
 CUT = "CUT FROM THE FILM"
+NEARER, NEARER_ROUND = 1.12, (0.45, 0.5)
+FLASH = (0.22, 0.12, 0.05)
 GRID_COLUMNS, GRID_ROWS, GRID_GAP = 7, 5, 5
 TILE_BEGINS, TILE_REPEATS = 8, 46
-WORLDS = {"world-1": ("DOTIO", 1.15, (0.55, 0.45)), "world-2": ("I4SIM", 1.3, (0.6, 0.35)),
-          "world-3": ("REVERSI", 1.0, (0.5, 0.5))}
+NAME = 170
+NAMED_AT = {"demo": (96, HEIGHT - 150, "lm"), "dotio": (96, 150, "lm"), "i4sim": (96, HEIGHT - 345, "lm"),
+            "reversi": (60, HEIGHT / 2, "lm"), "skatepark": (96, HEIGHT - 150, "lm"), "evo": (WIDTH - 96, 150, "rm")}
+SMALLER = {"reversi": 140}
 SIGNED = 36
 
 
+def dive(shot: Shot, age: int) -> Image.Image:
+    return as_seen(picture_of(shot, age))
+
+
+def closer(shot: Shot, age: int) -> Image.Image:
+    return zoom(picture_of(shot, age), NEARER + 0.05 * age / SHOTS["hero"].frames, NEARER_ROUND)
+
+
 def hero(shot: Shot, age: int) -> Image.Image:
-    return zoom(grade(picture_of(shot, age)), 1.0 + 0.05 * age / shot.frames)
+    return grade(closer(shot, age))
 
 
 def freeze(shot: Shot, age: int) -> Image.Image:
-    image = zoom(grade(picture_of(shot, age)), 1.05 + 0.035 * min(1, age / 6) + 0.0004 * age)
+    image = zoom(grade(picture_of(shot, age)), NEARER + 0.05 + 0.035 * min(1, age / 6) + 0.0004 * age, NEARER_ROUND)
     image = ImageEnhance.Brightness(ImageEnhance.Color(image).enhance(max(0.0, 1 - age / 5))).enhance(0.72)
-    if age == 0:
-        image = white_flash(image, 0.7)
+    if age < len(FLASH):
+        image = white_flash(image, FLASH[age])
     if age >= timeline.TAKE_FIVE_SHOWN:
         shout(image, "TAKE 5", age - timeline.TAKE_FIVE_SHOWN, (WIDTH / 2, HEIGHT - 190), 300, YELLOW)
     return image
 
 
-def one_fall(shot: Shot, age: int) -> Image.Image:
+def fourth_take(shot: Shot, age: int) -> Image.Image:
     fallen = age - shot.hit
-    image = zoom(rejected(picture_of(shot, age)), 1.06)
+    image = rejected(closer(shot, age))
     viewfinder(image, CUT, START[shot.name] + age)
-    shout(image, f"TAKE {shot.name[-1]}", age, (WIDTH - 130, 180), 140, anchor="rm")
+    shout(image, "TAKE 4", age, (WIDTH - 130, 180), 140, anchor="rm")
     if fallen >= 2:
         shout(image, "FELL", fallen - 2, (WIDTH - 130, HEIGHT - 170), 170, RED, "rm")
-    return image
-
-
-def short_fall(shot: Shot, age: int) -> Image.Image:
-    image = zoom(rejected(picture_of(shot, age)), 1.1)
-    viewfinder(image, CUT, START[shot.name] + age)
     return image
 
 
@@ -62,10 +68,8 @@ def count_of_falls(image: Image.Image, age: int, cell: tuple[float, float]) -> N
     draw, half = ImageDraw.Draw(image), GRID_GAP / 2
     left, top = 5 * cell[0] + half, 4 * cell[1] + half
     middle = top + cell[1] / 2
-    late = age - timeline.GRID_FULL
-    size = int(150 * (1 + 0.12 * max(0, 1 - late / 5))) if late >= 0 else 150
     draw.rectangle((left, top, WIDTH - half, HEIGHT - half), fill=YELLOW)
-    number = font(BLACK_FACE, size)
+    number = font(BLACK_FACE, 150)
     draw.text((left + 30, middle - 4), str(falls_shown(age)), font=number, fill=INK, anchor="lm")
     draw.text((left + 252, middle - 34), "HIDDEN FALLS", font=font(BLACK_FACE, 33), fill=INK, anchor="lm")
     draw.text((left + 252, middle + 10), "IN ONE MINUTE", font=font(BLACK_FACE, 33), fill=INK, anchor="lm")
@@ -85,19 +89,11 @@ def grid(_: Shot, age: int) -> Image.Image:
     return image
 
 
-def six_at_once(shot: Shot, age: int) -> Image.Image:
-    image = zoom(rejected(picture_of(shot, age)), 1.04 + 0.10 * age / shot.frames, (0.45, 0.6))
-    viewfinder(image, "SAME SKATER, SIX TRIES AT ONCE", START[shot.name] + age)
-    if age >= timeline.NONE_SHOWN:
-        shout(image, "0", age - timeline.NONE_SHOWN, (WIDTH - 96, HEIGHT - 235), 250, YELLOW, "rm")
-        write(image, "SHOWN IN THE GAME", (WIDTH - 100, HEIGHT - 82), font(BOLD_FACE, 36), anchor="rm", track=3)
-    return image
-
-
 def one_world(shot: Shot, age: int) -> Image.Image:
-    name, by, centre = WORLDS[shot.name]
-    image = grade(zoom(picture_of(shot, age), by + 0.05 * age / shot.frames, centre), 1.15, 1.05, (1, 1, 1))
-    shout(image, name, age, (96, HEIGHT - 150), 170, anchor="lm")
+    name = shot.name.removeprefix("world-")
+    image = as_seen(picture_of(shot, age))
+    x, y, anchor = NAMED_AT[name]
+    shout(image, name.upper(), age, (x, y), SMALLER.get(name, NAME), anchor=anchor, pop=0.12)
     return image
 
 
@@ -133,6 +129,5 @@ def title(shot: Shot, age: int) -> Image.Image:
     return Image.blend(image, blank(), min(1, (19 - left) / 15)) if left <= 18 else image
 
 
-DRAWN = {"hero": hero, "freeze": freeze, "take-4": one_fall, "fall-1": short_fall, "fall-2": short_fall,
-         "fall-3": short_fall, "fall-4": short_fall, "grid": grid, "six": six_at_once, "world-1": one_world,
-         "world-2": one_world, "world-3": one_world, "title": title}
+DRAWN = {"dive": dive, "hero": hero, "freeze": freeze, "take-4": fourth_take, "grid": grid,
+         **{f"world-{name}": one_world for name in timeline.WORLDS}, "title": title}

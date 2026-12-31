@@ -12,6 +12,7 @@ MIDDLE = (WIDTH / 2, HEIGHT / 2)
 FONTS = "/usr/share/fonts/opentype/inter/"
 BLACK_FACE, BOLD_FACE = "InterDisplay-Black", "InterDisplay-Bold"
 YELLOW, RED, INK, WHITE = (255, 205, 40), (255, 59, 48), (12, 13, 18), (255, 255, 255)
+NEUTRAL = (1, 1, 1)
 
 
 @lru_cache(None)
@@ -34,6 +35,10 @@ def grade(image: Image.Image, colour=1.12, contrast=1.1, tint=(1.03, 1.0, 0.96))
     image = ImageEnhance.Contrast(ImageEnhance.Color(image).enhance(colour)).enhance(contrast)
     lit = np.asarray(image, float) * vignette() * np.array(tint)
     return Image.fromarray(np.clip(lit, 0, 255).astype("u1"))
+
+
+def as_seen(image: Image.Image) -> Image.Image:
+    return grade(image, 1.12, 1.05, NEUTRAL)
 
 
 def rejected(image: Image.Image) -> Image.Image:
@@ -92,10 +97,19 @@ def shout(image: Image.Image, words: str, age: int, place, size: int, colour=WHI
     write(image, words, place, font(BLACK_FACE, int(size * popped(age, pop))), colour, anchor)
 
 
-def hidden(image: Image.Image, words: str, age: int) -> None:
+def hidden(image: Image.Image, words: str, age: int, on_the_right: bool = False) -> None:
     seen = min(1.0, (age + 1) / 5)
-    write(image, "HIDDEN", (64, 78), font(BOLD_FACE, 28), anchor="lm", seen=seen, track=6)
-    write(image, words, (62, 130), font(BLACK_FACE, 56), YELLOW, "lm", seen)
+    x, anchor = (WIDTH - 64, "rm") if on_the_right else (64, "lm")
+    write(image, "HIDDEN", (x, 78), font(BOLD_FACE, 28), anchor=anchor, seen=seen, track=6)
+    write(image, words, (x, 130), font(BLACK_FACE, 56), YELLOW, anchor, seen)
+
+
+def sign(image: Image.Image, words: str, age: int, place: tuple[float, float], size: int) -> None:
+    face = font(BLACK_FACE, int(size * popped(age, 0.15)))
+    draw = ImageDraw.Draw(image)
+    left, top, right, bottom = draw.textbbox(place, words, font=face, anchor="mm")
+    draw.rounded_rectangle((left - 20, top - 16, right + 20, bottom + 16), 10, fill=RED)
+    draw.text(place, words, font=face, fill=WHITE, anchor="mm")
 
 
 def pointer(image: Image.Image, tip: tuple[float, float]) -> None:
