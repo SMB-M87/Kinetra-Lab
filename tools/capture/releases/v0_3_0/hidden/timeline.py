@@ -112,7 +112,7 @@ ACTS = (
         ("left alone", (
             Shot("cards", 44, ("left-alone",)),
             *(Shot(f"alone-{name}", 44, (f"alone-{name}",)) for name in LEFT_ALONE),
-            Shot("end-card", 77),
+            Shot("end-card", 55),
             Shot("take-6", 77, ("take-six",), begin=7, hit=44),
             Shot("black", 22),
         )),
