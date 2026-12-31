@@ -376,8 +376,9 @@ TEST_CASE("movers sent around narrow floors make room a bounded number of times,
         CAPTURE(seed);
         std::mt19937 random(seed);
         std::vector<Vec2> places;
-        for (int i = 0; i < columns * rows; ++i)
-            places.push_back(Vec2{float(i % columns), float(i / columns)} * cell + Vec2{cell, cell} / 2);
+        for (int row = 0; row < rows; ++row)
+            for (int column = 0; column < columns; ++column)
+                places.push_back(Vec2{float(column), float(row)} * cell + Vec2{cell, cell} / 2);
         std::ranges::shuffle(places, random);
         auto floor = open_floor({columns * cell, rows * cell}, Model::apm4330,
                                 {places[2], places[3], places[4], places[5], places[6]});
