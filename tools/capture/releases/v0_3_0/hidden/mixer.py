@@ -7,10 +7,12 @@ import numpy as np
 
 from .footage import WORK
 from .instruments import RATE, Sound, band
-from .timeline import LINES, SECONDS, spoken
+from .timeline import LINES, SECONDS, Line, spoken
 
 LENGTH = round(RATE * SECONDS)
 VOICE_LEVEL = 0.115
+LEAST_OVER_THE_REST, SPARE = 12.0, 1.5
+ROOM_LEVEL = -48.0
 
 
 class Bus:
@@ -73,10 +75,42 @@ def voices() -> tuple[Sound, Sound]:
     return voice, np.convolve(talking, np.ones(ramp) / ramp, "same")
 
 
-def mixed(music: Bus, effects: Bus) -> Sound:
+def room_tone() -> Sound:
+    grain = np.random.default_rng(644).normal(size=(LENGTH, 2))
+    tone = np.stack([band(grain[:, side], 260) for side in (0, 1)], 1)
+    return tone / np.sqrt(np.mean(tone ** 2)) * 10 ** (ROOM_LEVEL / 20)
+
+
+def decibels(sound: Sound) -> float:
+    return float(10 * np.log10(np.mean(sound ** 2) + 1e-12))
+
+
+def spoken_part(line: Line) -> slice:
+    begin, end = spoken(line)
+    return slice(int(begin * RATE), int(end * RATE))
+
+
+def under_the_voice(rest: Sound, voice: Sound) -> Sound:
+    room = np.ones(LENGTH)
+    for line in LINES:
+        part = spoken_part(line)
+        missing = LEAST_OVER_THE_REST + SPARE - (decibels(voice[part]) - decibels(rest[part]))
+        if missing > 0:
+            wide = slice(max(0, part.start - int(0.1 * RATE)), part.stop + int(0.1 * RATE))
+            room[wide] = np.minimum(room[wide], 10 ** (-missing / 20))
+    ramp = int(0.08 * RATE)
+    return rest * np.convolve(np.pad(room, ramp, "edge"), np.ones(ramp) / ramp, "same")[ramp:-ramp, None]
+
+
+def mixed(music: Bus, effects: Bus) -> tuple[Sound, dict[str, float]]:
     voice, talking = voices()
-    under = music.sound * (1 - 0.62 * talking)[:, None] * 0.62 + effects.sound * (1 - 0.3 * talking)[:, None] * 0.7
-    return np.tanh((under + voice[:, None] * 1.25) * 0.9)
+    voice = voice * 1.25
+    rest = music.sound * (1 - 0.62 * talking)[:, None] * 0.62 + effects.sound * (1 - 0.3 * talking)[:, None] * 0.7
+    rest = under_the_voice(rest, voice) + room_tone()
+    over = {line.key: decibels(voice[spoken_part(line)]) - decibels(rest[spoken_part(line)]) for line in LINES}
+    if quiet := [key for key, distance in over.items() if distance < LEAST_OVER_THE_REST]:
+        raise SystemExit(f"hidden: the voice is less than {LEAST_OVER_THE_REST} dB over the rest in {quiet}")
+    return np.tanh((rest + voice[:, None]) * 0.9), over
 
 
 def save(sound: Sound, path: Path) -> None:

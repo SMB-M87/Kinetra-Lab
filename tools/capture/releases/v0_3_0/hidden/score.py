@@ -168,38 +168,42 @@ def i4sim(music: Bus, effects: Bus) -> None:
 
 
 def evo(music: Bus, effects: Bus) -> None:
-    begin, stop = at("night"), at("stuck")
+    begin, stop = at("night"), at("stop")
     effects.play(fire(stop - begin), begin, 0.5)
-    music.play(pad((45, 57), stop - begin + 0.5), begin, 0.25)
-    music.silence_after(stop)
+    music.play(pad((45, 57), stop - begin + 0.5), begin, 0.45)
+    slowed_to_a_stop(music, stop)
     effects.silence_after(stop)
-    effects.play(broken(0.17), stop, 0.5)
+    effects.play(tick(1500, 0.06, 70), when("night", timeline.HAND_OPENS), 0.35, 0.2)
+    effects.play(tick(1800, 0.05, 80), when("night", timeline.HAND_CHANGES), 0.3, 0.2)
+    effects.play(tick(900, 0.08, 60), when("night", timeline.HAND_LETS_GO), 0.3, 0.2)
 
 
 def earlier_versions(music: Bus, effects: Bus) -> None:
-    for name, root in (("flash-1", 45), ("flash-2", 48)):
+    begin = at("wall-close")
+    music.play(kick(), begin, 0.7)
+    music.play(pad(FIRST_CHORD, ends("wall-close") - begin), begin, 0.4)
+    play_motif(music, begin + 0.1, ends("wall-close"), 0.16, step=STEP * 2)
+    for name, root in (("version-1", 45), ("version-2", 48)):
         effects.play(broken(0.06), at(name), 0.4)
         music.play(kick(), at(name), 0.9)
         music.play(power_chord(root, SHOTS[name].frames * FRAME), at(name), 0.5)
-    music.silence_after(ends("flash-2"))
+    music.silence_after(ends("version-2"))
 
 
 def thrown_away(music: Bus, effects: Bus) -> None:
     begin = at("wall")
     dims = begin + timeline.WALL_DIMS * FRAME
     music.play(crash(), begin, 0.6)
-    drums(music, begin, 16)
+    drums(music, begin, round(timeline.WALL_DIMS * FRAME / BEAT))
     music.play(crash(), begin + timeline.WALL_ALL_SEEN * FRAME, 0.5)
     last_beat(music, dims)
-    moving = timeline.WALL_ALL_SEEN - timeline.WALL_BEGINS_TO_MOVE
     before = 0
-    for age in range(moving + 1):
-        seen = int(eased(age / moving) * 60)
+    for age in range(timeline.WALL_ALL_SEEN + 1):
+        seen = int(eased(age / timeline.WALL_ALL_SEEN) * 60)
         if seen > before:
-            effects.play(tick(900 + 14 * seen), begin + (timeline.WALL_BEGINS_TO_MOVE + age) * FRAME, 0.26,
-                         (seen % 7 - 3) * 0.25)
+            effects.play(tick(900 + 14 * seen), begin + age * FRAME, 0.26, (seen % 7 - 3) * 0.25)
         before = seen
-    music.play(bell(88), dims + 0.75, 0.3)
+    music.play(bell(88), dims + 0.5, 0.3)
 
 
 def jump_again(music: Bus, effects: Bus) -> None:
@@ -216,20 +220,23 @@ def jump_again(music: Bus, effects: Bus) -> None:
 
 def left_alone(music: Bus, _: Bus) -> None:
     music.play(pad((57, 64), 3.0), at("cards"), 0.22)
-    play_motif(music, at("demo"), ends("demo"), 0.42, lift=12, step=STEP / 2)
-    for beat in range(4):
-        music.play(kick(), at("demo") + beat * STEP * 1.5, 0.4)
-    for place in range(7):
-        music.play(bass(33, 0.14), at("glimpse") + place * STEP / 2, 0.5)
+    last = ends(timeline.LABS[-1])
+    play_motif(music, at(timeline.LABS[0]), last, 0.42, lift=12, step=STEP / 2)
+    for lab, root in zip(timeline.LABS, ROOTS, strict=True):
+        music.play(kick(), at(lab), 0.7)
+        for half in range(4):
+            music.play(bass(root - 12, 0.14), at(lab) + half * BEAT / 2, 0.5)
     music.silence_after(at("end-card"))
     title_chord(music, at("end-card"), 0.6, 0.9)
     music.fade_out(ends("end-card") - 0.4, ends("end-card"))
 
 
 def sixth_take(_: Bus, effects: Bus) -> None:
-    effects.play(tick(1800, 0.03, 160), at("take-6"), 0.5)
-    effects.play(wheels(SHOTS["take-6"].frames * FRAME), at("take-6"), 0.55)
-    effects.play(thud(), at("black"), 1.1)
+    begin, hit = at("take-6"), at("take-6", SHOTS["take-6"].hit * FRAME)
+    effects.play(tick(1800, 0.03, 160), begin, 0.5)
+    effects.play(wheels(hit - begin), begin, 0.55)
+    effects.play(thud(), hit, 1.1)
+    effects.play(broken(0.06), at("black"), 0.3)
 
 
 def main() -> None:
@@ -237,7 +244,10 @@ def main() -> None:
     for part in (clean_jump, first_four_takes, all_the_falls, three_worlds, title, reversi, dotio, i4sim, evo,
                  earlier_versions, thrown_away, jump_again, left_alone, sixth_take):
         part(music, effects)
-    save(mixed(music, effects), WORK / "mix.wav")
+    sound, over = mixed(music, effects)
+    for key, distance in over.items():
+        print(f"{key:18} {distance:5.1f} dB over the rest")
+    save(sound, WORK / "mix.wav")
 
 
 if __name__ == "__main__":
