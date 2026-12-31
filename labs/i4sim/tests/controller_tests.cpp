@@ -1,6 +1,7 @@
 #include "i4sim/control/picking.h"
 #include "i4sim/controller.h"
 #include "i4sim/simulation/snapshot.h"
+#include "i4sim/testing/planned_run.h"
 #include "i4sim/testing/showcase.h"
 #include "kinetra_lab/input.h"
 #include "kinetra_lab/testing/menu_ids.h"
@@ -36,14 +37,17 @@ using kinetra::flip_y;
 namespace i4sim::test {
 struct SessionAccess {
     static Scenario &scenario(FactoryController &controller) { return *controller.blueprint_.scenario_; }
+    static Simulation &simulation(FactoryController &controller) {
+        return controller.blueprint_.simulation();
+    }
 };
 }
 
 namespace {
 const auto factory = i4sim::test::fixture_blueprint("test-environment");
 const auto open_floor = i4sim::test::showcase_blueprint("predictive-passing");
-const Layer top_layers[]{Layer::grid,    Layer::heatmap,   Layer::paths,         Layer::forces,
-                         Layer::borders, Layer::detection, Layer::contact_shapes};
+const Layer top_layers[]{Layer::grid,    Layer::reservations, Layer::paths,         Layer::forces,
+                         Layer::borders, Layer::detection,    Layer::contact_shapes};
 
 Camera2D camera_for(FactoryController &controller) {
     Camera2D camera;
@@ -453,15 +457,15 @@ TEST_CASE("g toggles the workload") {
     CHECK(controller.simulation().workload());
 }
 
-TEST_CASE("a session starts with every layer and part but the heatmap, contact shapes and aids") {
+TEST_CASE("a session starts with every layer and part but the reservations, contact shapes and aids") {
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));
     const auto &layers = controller.layers();
     for (std::size_t i = 0; i < i4sim::layer_count; ++i) {
         const auto layer = static_cast<Layer>(i);
         CAPTURE(i);
-        const bool off = layer == Layer::heatmap || layer == Layer::contact_shapes || layer == Layer::aids ||
-                         layer == Layer::all_movers;
+        const bool off = layer == Layer::reservations || layer == Layer::contact_shapes ||
+                         layer == Layer::aids || layer == Layer::all_movers;
         CHECK(layers.selected(layer) == !off);
         CHECK(layers.shows(layer) == (!off && i4sim::parent_layer(layer) != Layer::aids));
     }
@@ -475,8 +479,8 @@ TEST_CASE("the keys one to six toggle their layers") {
     const auto &layers = controller.layers();
     frame(controller, camera, tap(input, FactoryAction::grid));
     CHECK_FALSE(layers.selected(Layer::grid));
-    frame(controller, camera, tap(input, FactoryAction::heatmap));
-    CHECK_MESSAGE(layers.selected(Layer::heatmap), "key two turns on the heatmap, which starts off");
+    frame(controller, camera, tap(input, FactoryAction::reservations));
+    CHECK_MESSAGE(layers.selected(Layer::reservations), "key two turns on the reservations, which start off");
     frame(controller, camera, tap(input, FactoryAction::paths));
     CHECK_FALSE(layers.selected(Layer::paths));
     frame(controller, camera, tap(input, FactoryAction::forces));
@@ -801,7 +805,7 @@ TEST_CASE("i4sim's bindings keep today's keys") {
     using Chords = std::vector<std::vector<Key>>;
     for (const auto action :
          {FactoryAction::restart, FactoryAction::workload, FactoryAction::fit, FactoryAction::slower,
-          FactoryAction::faster, FactoryAction::shift, FactoryAction::grid, FactoryAction::heatmap,
+          FactoryAction::faster, FactoryAction::shift, FactoryAction::grid, FactoryAction::reservations,
           FactoryAction::paths, FactoryAction::forces, FactoryAction::borders, FactoryAction::detection})
         for (const auto &chord : keys(action))
             for (const Key key : {Key::space, Key::t, Key::v, Key::p})
@@ -815,7 +819,7 @@ TEST_CASE("i4sim's bindings keep today's keys") {
     CHECK(keys(FactoryAction::hold).empty());
     CHECK(bindings[FactoryAction::hold].buttons == std::vector<MouseButton>{MouseButton::right});
     const std::pair<FactoryAction, Key> layers[]{
-        {FactoryAction::grid, Key::one},     {FactoryAction::heatmap, Key::two},
+        {FactoryAction::grid, Key::one},     {FactoryAction::reservations, Key::two},
         {FactoryAction::paths, Key::three},  {FactoryAction::forces, Key::four},
         {FactoryAction::borders, Key::five}, {FactoryAction::detection, Key::six}};
     for (const auto &[action, key] : layers)
@@ -1197,10 +1201,10 @@ TEST_CASE("the layers section lists every layer as a check box, each with its pa
     open_section(controller, "LAYERS");
     CHECK(labels(controller) ==
           std::vector<std::string>{
-              "SIMULATION",      "LAYERS",          "GRID",           "HEATMAP", "PATHS",   "ROUTES",
-              "RETREAT TARGETS", "PASSING TARGETS", "VELOCITY",       "FORCES",  "SEEK",    "COLLISION",
-              "BORDER",          "PREDICTIVE",      "RESULT",         "AIDS",    "BORDERS", "WALLS",
-              "TRAFFIC ZONES",   "DETECTION",       "CONTACT SHAPES", "MOTION",  "TRAFFIC", "SYSTEMS"});
+              "SIMULATION",      "LAYERS",          "GRID",           "RESERVATIONS", "PATHS",   "ROUTES",
+              "RETREAT TARGETS", "PASSING TARGETS", "VELOCITY",       "FORCES",       "SEEK",    "COLLISION",
+              "BORDER",          "PREDICTIVE",      "RESULT",         "AIDS",         "BORDERS", "WALLS",
+              "TRAFFIC ZONES",   "DETECTION",       "CONTACT SHAPES", "MOTION",       "TRAFFIC", "SYSTEMS"});
     const auto velocity = entry(controller, "VELOCITY");
     CHECK((velocity.kind == kinetra::DebugEntryKind::check && velocity.depth == 1));
     CHECK(entry(controller, "RESULT").depth == 2);
@@ -1325,11 +1329,12 @@ TEST_CASE("the layer entries are check boxes on the layers") {
     REQUIRE(controller.load(factory));
     open_section(controller, "LAYERS");
     const auto &layers = controller.layers();
-    for (const char *label : {"GRID", "HEATMAP", "PATHS", "FORCES", "BORDERS", "DETECTION", "CONTACT SHAPES"})
+    for (const char *label :
+         {"GRID", "RESERVATIONS", "PATHS", "FORCES", "BORDERS", "DETECTION", "CONTACT SHAPES"})
         choose(controller, label);
     for (auto layer : top_layers) {
         CAPTURE(static_cast<int>(layer));
-        CHECK(layers.selected(layer) == (layer == Layer::heatmap || layer == Layer::contact_shapes));
+        CHECK(layers.selected(layer) == (layer == Layer::reservations || layer == Layer::contact_shapes));
     }
     CHECK(entry(controller, "CONTACT SHAPES").active());
     choose(controller, "CONTACT SHAPES");
@@ -1658,6 +1663,32 @@ TEST_CASE("the recovery and traffic entries are check boxes on the motion settin
     CHECK_MESSAGE(entry(controller, "PREDICTIVE PASS").active(), "the legacy profile keeps the setting");
     CHECK(entry(controller, "RIGHT OF WAY").value() == "LEGACY");
     CHECK_MESSAGE(entry(controller, "RIGHT OF WAY").active(), "the legacy profile keeps the setting");
+}
+
+TEST_CASE("the policies that do nothing while movers plan ahead say LEGACY, and only those") {
+    FactoryController controller(42, false, 200);
+    REQUIRE(controller.load(factory));
+    const auto legacy = [&] {
+        std::vector<std::string> marked;
+        for (const char *section : {"MOTION", "TRAFFIC"}) {
+            open_section(controller, section);
+            for (const auto &row : controller.menu())
+                if (row.value && row.value() == "LEGACY")
+                    marked.push_back(row.label);
+        }
+        return marked;
+    };
+    CHECK(legacy().empty());
+    auto &simulation = i4sim::test::SessionAccess::simulation(controller);
+    const auto before = simulation.motion_settings();
+    simulation.configure_motion(i4sim::test::planned_motion());
+    CHECK(legacy() == std::vector<std::string>{"RECOVERY", "CORRIDOR TRAFFIC", "JUNCTION TRAFFIC",
+                                               "PREDICTIVE PASS", "RIGHT OF WAY"});
+    choose(controller, "RIGHT OF WAY");
+    CHECK_MESSAGE(entry(controller, "RIGHT OF WAY").active(), "the row keeps the setting");
+    CHECK(entry(controller, "RIGHT OF WAY").value() == "LEGACY");
+    simulation.configure_motion(before);
+    CHECK(legacy().empty());
 }
 
 TEST_CASE("the systems section switches each motion system that may be off, in tick order") {

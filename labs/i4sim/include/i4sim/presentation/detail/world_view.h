@@ -6,6 +6,7 @@
 
 #include <kinetra/runtime/engine.h>
 #include <kinetra/runtime/ui/frame.h>
+#include <kinetra/simulation/geometry.h>
 #include <kinetra/view/scene_camera.h>
 #include <kinetra/view/trail.h>
 #include <kinetra/view/ui/theme.h>
@@ -14,6 +15,7 @@
 #include <cstddef>
 #include <functional>
 #include <optional>
+#include <vector>
 
 namespace i4sim {
 inline constexpr kinetra::Color world_background{0.045f, 0.055f, 0.07f};
@@ -67,6 +69,27 @@ inline constexpr kinetra::Color blocked = mover_color::alert, freed = mover_colo
                                 order_done = theme().colors.accent;
 inline constexpr std::array all{blocked, freed, order_done};
 }
+
+struct ReservedStretch {
+    std::size_t mover{};
+    float ahead{};
+    kinetra::Vec2 from, to;
+};
+
+struct ReservedEnd {
+    std::size_t mover{};
+    kinetra::Vec2 position;
+};
+
+struct ReservationBands {
+    std::vector<ReservedStretch> stretches;
+    std::vector<ReservedEnd> ends;
+};
+
+ReservationBands reservation_bands(const Simulation &simulation);
+kinetra::ConvexShape reserved_outline(const Simulation &simulation, const ReservedStretch &stretch);
+kinetra::Color reservation_color(std::size_t mover);
+kinetra::Color reservation_color(std::size_t mover, float ahead);
 
 kinetra::Color heatmap_color(float share);
 kinetra::Color station_color(Model model);

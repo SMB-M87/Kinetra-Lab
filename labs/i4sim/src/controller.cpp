@@ -38,7 +38,7 @@ const kinetra::Bindings<FactoryAction> &bindings() {
         result[FactoryAction::shift] = {{{Key::shift}}, {}};
         result[FactoryAction::hold] = {{}, {kinetra::MouseButton::right}};
         result[FactoryAction::grid] = {{{Key::one}}, {}};
-        result[FactoryAction::heatmap] = {{{Key::two}}, {}};
+        result[FactoryAction::reservations] = {{{Key::two}}, {}};
         result[FactoryAction::paths] = {{{Key::three}}, {}};
         result[FactoryAction::forces] = {{{Key::four}}, {}};
         result[FactoryAction::borders] = {{{Key::five}}, {}};
@@ -160,7 +160,7 @@ void FactoryController::handle_keys(const FactoryActions &actions, Camera2D &cam
         if (const auto next = selected_rush())
             disrupt(*next);
     const std::pair<FactoryAction, Layer> layer_actions[]{
-        {FactoryAction::grid, Layer::grid},       {FactoryAction::heatmap, Layer::heatmap},
+        {FactoryAction::grid, Layer::grid},       {FactoryAction::reservations, Layer::reservations},
         {FactoryAction::paths, Layer::paths},     {FactoryAction::forces, Layer::forces},
         {FactoryAction::borders, Layer::borders}, {FactoryAction::detection, Layer::detection}};
     for (const auto &[action, layer] : layer_actions)

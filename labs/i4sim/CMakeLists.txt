@@ -141,6 +141,8 @@ if(BUILD_TESTING AND KINETRA_BUILD_RUNTIME)
     kinetra_lab_label_long(kinetra_i4sim_explain_tests kinetra_i4sim_explain --test-suite=long)
     kinetra_add_doctest(kinetra_i4sim_feedback_tests PREFIX kinetra_i4sim_feedback
         SOURCES tests/feedback_tests.cpp LIBRARIES kinetra_i4sim_presentation kinetra_i4sim_testing)
+    kinetra_add_doctest(kinetra_i4sim_reservation_view_tests PREFIX kinetra_i4sim_reservation_view
+        SOURCES tests/reservation_view_tests.cpp LIBRARIES kinetra_i4sim_presentation kinetra_i4sim_testing)
 endif()
 if(BUILD_TESTING)
     add_test(NAME kinetra_i4sim_inspector_trace COMMAND ${CMAKE_COMMAND}

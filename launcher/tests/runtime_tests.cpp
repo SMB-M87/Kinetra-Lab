@@ -280,7 +280,7 @@ TEST_CASE("demo and i4sim start with their default debug layers on") {
             for (const auto &[index, row] : layers) {
                 CAPTURE(row.label);
                 const bool off =
-                    row.label == "HEATMAP" || row.label == "AIDS" || row.label == "CONTACT SHAPES";
+                    row.label == "RESERVATIONS" || row.label == "AIDS" || row.label == "CONTACT SHAPES";
                 CHECK_MESSAGE(checked(runtime, index, row.depth) == !off,
                               "a debug layer or part did not start as i4sim's defaults say");
             }

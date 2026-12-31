@@ -10,6 +10,7 @@
 #include "i4sim/presentation/session.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/drawn_solids.h"
+#include "i4sim/testing/planned_run.h"
 #include "i4sim/testing/showcase.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/session.h"
@@ -225,6 +226,11 @@ TEST_CASE("every debug layer draws in every view, alone and together, over a dis
         if (mover.product)
             simulation.disrupt({DisruptionKind::rush_order, std::size_t(*mover.product), true});
     feedback.advance(0.01, simulation, 1);
+    auto planned = i4sim::test::busy_planned_run("1680x960+", 4);
+    for (int tick = 0; tick < 100; ++tick)
+        planned.tick();
+    auto reservations = i4sim::ViewLayers::none();
+    reservations.toggle(i4sim::Layer::reservations);
     for (const Vec2 window : {desktop, phone}) {
         Runtime runtime("i4sim layers", int(window.x), int(window.y));
         runtime.reader().read_back(true);
@@ -252,13 +258,70 @@ TEST_CASE("every debug layer draws in every view, alone and together, over a dis
                     one.toggle(i4sim::parent_layer(layer));
                 CHECK_NOTHROW(drawn(one));
             }
-            for (const auto layer : {i4sim::Layer::grid, i4sim::Layer::heatmap, i4sim::Layer::detection,
-                                     i4sim::Layer::contact_shapes}) {
+            for (const auto layer :
+                 {i4sim::Layer::grid, i4sim::Layer::detection, i4sim::Layer::contact_shapes}) {
                 auto one = i4sim::ViewLayers::none();
                 one.toggle(layer);
                 CHECK(drawn(one) != bare);
             }
             CHECK(drawn(every_layer()) != bare);
+            const auto planned_picture = [&](const i4sim::ViewLayers &layers) {
+                runtime.begin(i4sim::world_background);
+                i4sim::draw_world(runtime, planned, layers, 0, 1, {}, view);
+                runtime.end();
+                return runtime.reader().frame().rgba;
+            };
+            CHECK(planned_picture(reservations) != planned_picture(i4sim::ViewLayers::none()));
+        }
+    }
+}
+
+TEST_CASE("the reservations paint each band in its mover's color and leave the run alone, in every view") {
+    auto bare = i4sim::test::busy_planned_run(), layered = i4sim::test::busy_planned_run();
+    auto on = i4sim::ViewLayers::none();
+    on.toggle(i4sim::Layer::reservations);
+    for (const Vec2 window : {desktop, phone}) {
+        CAPTURE(window.x);
+        Runtime runtime("i4sim reservations", int(window.x), int(window.y));
+        runtime.reader().read_back(true);
+        runtime.poll(false);
+        runtime.camera.viewport = window;
+        frame_floor(runtime.camera, layered);
+        std::array<int, scene_views.size()> painted{};
+        for (int tick = 1; tick <= 400; ++tick) {
+            bare.tick();
+            layered.tick();
+            if (tick % 40 != 0)
+                continue;
+            CAPTURE(tick);
+            const auto bands = i4sim::reservation_bands(layered);
+            for (std::size_t i = 0; i < scene_views.size(); ++i) {
+                const auto &[name, view] = scene_views[i];
+                CAPTURE(name);
+                const auto ends_drawn = [&](const i4sim::Simulation &simulation,
+                                            const i4sim::ViewLayers &layers) {
+                    runtime.begin(i4sim::world_background);
+                    i4sim::draw_world(runtime, simulation, layers, std::nullopt, 1, {}, view);
+                    runtime.end();
+                    std::vector<Pixel> pixels;
+                    for (const auto &stretch : bands.stretches)
+                        pixels.push_back(
+                            drawn_at(runtime, pixel_at(runtime.camera, view, flip_y(stretch.to))));
+                    return pixels;
+                };
+                const auto before = ends_drawn(bare, i4sim::ViewLayers::none());
+                const auto after = ends_drawn(layered, on);
+                for (std::size_t at = 0; at < bands.stretches.size(); ++at) {
+                    const auto &stretch = bands.stretches[at];
+                    painted[i] += after[at] != before[at] &&
+                                  shows(after[at], i4sim::reservation_color(stretch.mover, stretch.ahead));
+                }
+                CHECK(bare.fingerprint() == layered.fingerprint());
+            }
+        }
+        for (std::size_t i = 0; i < painted.size(); ++i) {
+            CAPTURE(scene_views[i].name);
+            CHECK(painted[i] > 50);
         }
     }
 }

@@ -695,14 +695,6 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
-            "i4sim.layer.heatmap",
-            "Heatmap",
-            "Free cells tinted by how busy they are.",
-            "Under HEAT A* a busy cell costs more, so routes spread over the floor.",
-            "Switch PLANNER between HEAT A* and A* and watch the routes.",
-            "labs/i4sim/docs/cards.md#layers",
-        },
-        kinetra::ui::ExplainCard{
             "i4sim.layer.passing_targets",
             "Passing targets",
             "The arrow to a mover's side lane in a predictive pass.",
@@ -724,6 +716,16 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "The force toward a predictive passing lane.",
             "It shows only while a mover is in a pass that PREDICTIVE PASS agreed.",
             "Turn PREDICTIVE PASS on and watch a head-on pair.",
+            "labs/i4sim/docs/cards.md#layers",
+        },
+        kinetra::ui::ExplainCard{
+            "i4sim.layer.reservations",
+            "Reservations",
+            "The floor each moving mover has reserved, in its own color: fainter further ahead, outlined "
+            "where it ends.",
+            "Movers that plan ahead hold a place for a time, so no two take it at once; without that the "
+            "layer is empty.",
+            "Find two bands that cross and watch which mover passes first.",
             "labs/i4sim/docs/cards.md#layers",
         },
         kinetra::ui::ExplainCard{
@@ -913,7 +915,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
         kinetra::ui::ExplainCard{
             "i4sim.menu.predictive_pass",
             "Predictive pass",
-            "Pairs two head-on movers early on checked side lanes; LEGACY under profiles without it.",
+            "Pairs two head-on movers early on checked side lanes; LEGACY where it has no effect.",
             "Head-on movers on an open floor otherwise brake in front of each other.",
             "Inspect a mover in a pass: PASSING shows PARTNER and PHASE.",
             "labs/i4sim/docs/cards.md#the-debug-menu",
@@ -1123,7 +1125,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
             "Processing place",
             "The darker square where a mover stands while its producer works on the product.",
             "One mover at a time: the others wait in the queue, which is why routes bunch up here.",
-            "Turn on HEATMAP and see the cells around it warm up.",
+            "Turn on RESERVATIONS and see which mover holds this place next.",
             "labs/i4sim/docs/cards.md#the-objects",
         },
         kinetra::ui::ExplainCard{

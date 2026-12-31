@@ -11,7 +11,7 @@ inline constexpr kinetra::ZoomLimits zoom_limits{0.005f, 10};
 
 enum class Layer : std::uint8_t {
     grid,
-    heatmap,
+    reservations,
     paths,
     forces,
     borders,
@@ -68,5 +68,5 @@ struct ViewLayers : kinetra::LayerSet<Layer, layer_count, parent_layer> {
 };
 
 inline constexpr ViewLayers starting_layers{
-    ViewLayers::all_except({Layer::heatmap, Layer::contact_shapes, Layer::aids, Layer::all_movers})};
+    ViewLayers::all_except({Layer::reservations, Layer::contact_shapes, Layer::aids, Layer::all_movers})};
 }

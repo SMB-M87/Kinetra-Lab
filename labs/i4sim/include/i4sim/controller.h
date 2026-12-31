@@ -36,7 +36,7 @@ enum class FactoryAction {
     shift,
     hold,
     grid,
-    heatmap,
+    reservations,
     paths,
     forces,
     borders,
