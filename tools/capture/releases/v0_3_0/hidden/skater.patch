@@ -211,7 +211,7 @@ index 0000000..f80e605
 +}
 diff --git a/tools/capture/src/scenes/film_skater.cpp b/tools/capture/src/scenes/film_skater.cpp
 new file mode 100644
-index 0000000..4338c59
+index 0000000..a46eff5
 --- /dev/null
 +++ b/tools/capture/src/scenes/film_skater.cpp
 @@ -0,0 +1,221 @@
@@ -269,7 +269,7 @@ index 0000000..4338c59
 +};
 +
 +constexpr Eye beside_the_ledge{{-7.4f, -12.6f, 1.7f}, {-5.0f, -14.3f, 0.95f}, 0.85f, 0.55f};
-+constexpr Eye below_the_ledge{{-7.4f, -12.6f, 1.7f}, {-5.0f, -14.3f, 0.5f}, 0.95f, 0.5f};
++constexpr Eye below_the_ledge{{-7.4f, -12.6f, 1.7f}, {-5.0f, -14.3f, 0.7f}, 1.0f, 0.5f};
 +constexpr Eye below_the_stairs{{-3.2f, -21.6f, 0.9f}, {-5.7f, -19.2f, 0.7f}, 0.75f, 0.3f};
 +constexpr Eye at_the_heap{{-10.6f, -17.2f, 1.6f}, {-7.6f, -14.6f, 0.7f}, 0.85f, 0.3f};
 +

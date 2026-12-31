@@ -155,7 +155,7 @@ def end_card(shot: Shot, age: int) -> Image.Image:
 def sixth_take(shot: Shot, age: int) -> Image.Image:
     image, fallen = zoom(rejected(picture_of(shot, age)), 1.04), age - shot.hit
     viewfinder(image, "STILL FILMING", START[shot.name] + age)
-    shout(image, "TAKE 6", age, (WIDTH - 130, 180), 140, anchor="rm")
+    shout(image, "TAKE 6", age, (WIDTH - 90, 165), 112, anchor="rm")
     if fallen >= 2:
         shout(image, "FELL", fallen - 2, (130, HEIGHT - 170), 170, RED, "lm")
     return image
