@@ -239,7 +239,7 @@ class Hand {
                          real_time_in = 180, pointer_comes = 184, points_at_it = 202, opens = 207,
                          on_move = 223, takes_it = 239, over_the_far_side = 267, puts_it_down = 273,
                          back_at_the_camp = 308, opens_again = 316, on_flood = 330, floods = 342, gone = 390,
-                         turns_to_it = 400, stands_near = 504, comes_back = 486, beside_it = 518,
+                         turns_to_it = 400, stands_near = 468, comes_back = 486, beside_it = 518,
                          opens_kindly = 522, feeds = 537, lets_it_eat = 555, first_bite = 545,
                          young_one = 566;
 

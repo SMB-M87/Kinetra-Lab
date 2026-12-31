@@ -253,7 +253,7 @@ TEST_CASE("the film's hand takes the creature of its opening from its fire, sets
     constexpr Span says_hungry{44, 71}, says_others_call{107, 144}, says_home{161, 188}, says_relax{480, 517},
         says_oops{384, 399};
     constexpr int caller_in_sight = 109;
-    constexpr float rounding = 0.01f, half_a_menu = 250;
+    constexpr float rounding = 0.01f, half_a_menu = 250, lying_down = 1.6f;
     Hand hand;
     auto &land = hand.land();
     const auto &world = land.world();
@@ -271,6 +271,11 @@ TEST_CASE("the film's hand takes the creature of its opening from its fire, sets
         return land.in_the_picture({middle.x + units / 2, middle.y}).x -
                land.in_the_picture({middle.x - units / 2, middle.y}).x;
     };
+    const auto clear_of_the_picture = [&](const evo::Creature &body) {
+        const Vec2 at = land.in_the_picture(body.position);
+        const float reach = pixels(body.position, evo::body_radius(body, world.settings())) * lying_down;
+        return at.x < -reach || at.x > 1920 + reach || at.y < -reach || at.y > 1080 + reach;
+    };
     const auto to_play = evo::tools_for(evo::HandTarget::creature, false),
                in_the_lab = evo::tools_for(evo::HandTarget::creature, true);
     CHECK(std::ranges::count(to_play, evo::HandTool::move) == 0);
@@ -280,7 +285,7 @@ TEST_CASE("the film's hand takes the creature of its opening from its fire, sets
     float hunger = 0, nearness = 0;
     int words_that_switch = 0;
     std::set<std::uint32_t> heard, heard_and_seen;
-    std::map<std::uint32_t, Vec2> alive;
+    std::map<std::uint32_t, evo::Creature> alive;
     std::optional<evo::BrainAtWork> before;
     std::uint32_t eaten = 0, children = 0;
     Vec2 taken_from;
@@ -365,15 +370,17 @@ TEST_CASE("the film's hand takes the creature of its opening from its fire, sets
         if (picture >= says_relax.from) {
             for (const auto &other : world.creatures())
                 CHECK_FALSE((other.role == evo::Role::hunter && shown(other.position)));
-            for (const auto &[id, place] : alive)
-                CHECK((std::ranges::count(world.creatures(), id, &evo::Creature::id) == 1 || !shown(place)));
             REQUIRE(world.carcasses());
             for (const auto &fallen : world.carcasses()->lying())
                 CHECK_FALSE(shown(fallen.position));
         }
+        if (picture >= Hand::turns_to_it)
+            for (const auto &[id, body] : alive)
+                CHECK((std::ranges::count(world.creatures(), id, &evo::Creature::id) == 1 ||
+                       clear_of_the_picture(body)));
         alive.clear();
         for (const auto &other : world.creatures())
-            alive.emplace(other.id, other.position);
+            alive.emplace(other.id, other);
         if (picture == Hand::feeds) {
             CHECK(creature.eaten == eaten);
             CHECK(pixels(creature.position, 2 * evo::body_radius(creature, world.settings())) > 160);
