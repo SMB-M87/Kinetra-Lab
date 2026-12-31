@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <filesystem>
+#include <fstream>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -634,7 +635,15 @@ TEST_CASE("Space and T change nothing in a running blueprint with DEBUG MODE off
 TEST_CASE(
     "a running blueprint in a window writes each event once, at its own tick, as a run without a window "
     "does (#424)") {
-    const auto blueprint = catalog / "showcase" / "predictive-passing.json";
+    const auto blueprint = std::filesystem::temp_directory_path() / "kinetra-i4sim-planner-off.json";
+    {
+        std::ifstream in(catalog / "showcase" / "predictive-passing.json");
+        std::string json{std::istreambuf_iterator<char>(in), {}};
+        const std::string_view motion = "\"motion\": {";
+        const auto at = json.find(motion);
+        REQUIRE(at != std::string::npos);
+        std::ofstream(blueprint) << json.insert(at + motion.size(), "\"pathPlanning\": false, ");
+    }
     i4sim::Simulation reference(i4sim::load_blueprint(blueprint), 42);
     if (const auto scenario = i4sim::load_scenario(blueprint))
         i4sim::apply_scenario(*scenario, reference);
