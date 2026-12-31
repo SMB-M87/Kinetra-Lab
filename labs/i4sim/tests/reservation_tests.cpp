@@ -1025,7 +1025,7 @@ TEST_CASE("movers under way run on in their own lanes when FORCE falls, and neve
         }
 }
 
-TEST_CASE("a driving factory runs on when FORCE falls to 1, and its movers stay apart") {
+TEST_CASE("a driving factory runs on when FORCE falls to 1, and its movers overlap by less than 1 mm") {
     auto simulation = on_floor("1680x960-", new_default());
     for (int tick = 0; tick < 60; ++tick)
         simulation.tick();
