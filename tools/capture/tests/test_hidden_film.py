@@ -21,10 +21,12 @@ LONGEST_REST = 6
 ONE_MOVING_PICTURE = (("your-turn", "wrong-guess"), ("floor", "closed"))
 SILENCE_BEFORE = {"not-on-the-list": 0.6, "took-yours": 0.6, "not-at-you": 0.6, "where-you-will-be": 0.6,
                   "sorry": 0.6, "so-i-did": 0.6, "oops": 0.6, "yours": 0.6, "what-i-cut": 0.6}
-QUIET_AS_THE_FIRE_DIES = 2.5
+OOPS_AFTER_THE_FIRE = (0.8, 1.5)
 MOMENTS_OF_THE_HAND = {"moves_out": timeline.HOME_SEEN, "opens": timeline.HAND_OPENS, "takes_it": timeline.HAND_TAKES,
                        "puts_it_down": timeline.HAND_PUTS_DOWN, "opens_again": timeline.HAND_OPENS_AGAIN,
-                       "floods": timeline.FLOOD_CHOSEN, "pictures": timeline.TAKES["hand"].pictures}
+                       "floods": timeline.FLOOD_CHOSEN, "pointer_comes": timeline.HAND_COMES,
+                       "opens_kindly": timeline.HAND_OPENS_KINDLY, "feeds": timeline.FOOD_GIVEN,
+                       "first_bite": timeline.FIRST_BITE, "pictures": timeline.TAKES["hand"].pictures}
 MOMENTS_OF_THE_TAKES = {
     "Chase": {"pictures": timeline.TAKES["chase"].pictures, "shot_in": timeline.AIM_SHOWN,
               "arrives_in": timeline.SHOT_LANDS},
@@ -106,6 +108,8 @@ class HiddenFilm(unittest.TestCase):
                    ("closed", timeline.DETOUR_SHOWN), ("hand", timeline.HOME_SEEN),
                    ("hand", timeline.HAND_OPENS), ("hand", timeline.HAND_TAKES), ("hand", timeline.HAND_PUTS_DOWN),
                    ("hand", timeline.HAND_OPENS_AGAIN), ("hand", timeline.FLOOD_CHOSEN), ("hand", timeline.WATER_FULL),
+                   ("hand", timeline.HAND_OPENS_KINDLY), ("hand", timeline.FOOD_GIVEN),
+                   ("hand", timeline.FIRST_BITE),
                    *(("chase", picture) for picture in timeline.SHOTS_FIRED), ("chase", timeline.SHOT_LANDS),
                    ("closed", timeline.PLANS_SHOWN), ("alone-evo", timeline.CHILD_IS_BORN),
                    ("alone-i4sim", timeline.PRODUCT_IS_DONE)]
@@ -199,7 +203,8 @@ class HiddenFilm(unittest.TestCase):
 
     def test_the_lines_about_the_creature_are_checked_in_the_pictures_they_are_spoken_over(self) -> None:
         checked = (CAPTURE / "tests/film_motion_tests.cpp").read_text(encoding="utf-8")
-        for key, name in (("hungry", "says_hungry"), ("others-call", "says_others_call"), ("its-home", "says_home")):
+        for key, name in (("hungry", "says_hungry"), ("others-call", "says_others_call"), ("its-home", "says_home"),
+                          ("in-the-game", "says_relax")):
             line = next(line for line in timeline.LINES if line.key == key)
             with self.subTest(line=key):
                 first, last = map(int, re.search(rf"{name}\{{(\d+), (\d+)\}}", checked).groups())
@@ -209,12 +214,19 @@ class HiddenFilm(unittest.TestCase):
         self.assertGreaterEqual(spoken["anything"], timeline.when("hand", timeline.HAND_OPENS))
         self.assertGreater(spoken["so-i-did"], timeline.when("hand", timeline.HAND_PUTS_DOWN))
 
-    def test_nobody_speaks_while_the_fire_dies(self) -> None:
+    def test_the_hand_speaks_as_it_floods_and_is_sorry_a_second_later(self) -> None:
+        spoken = {line.key: timeline.spoken(line)[0] for line in timeline.LINES}
         dies = timeline.when("hand", timeline.FLOOD_CHOSEN)
-        for line in timeline.LINES:
-            begin, end = timeline.spoken(line)
-            with self.subTest(line=line.key):
-                self.assertTrue(end < dies or begin > dies + QUIET_AS_THE_FIRE_DIES)
+        self.assertAlmostEqual(spoken["so-i-did"], dies)
+        first, last = OOPS_AFTER_THE_FIRE
+        self.assertTrue(first <= spoken["oops"] - dies <= last)
+
+    def test_the_hand_is_yours_as_it_gives_the_food_and_the_picture_is_held(self) -> None:
+        line = next(line for line in timeline.LINES if line.key == "yours")
+        begin, end = timeline.spoken(line)
+        self.assertAlmostEqual(begin, timeline.when("hand", timeline.FOOD_GIVEN))
+        self.assertTrue(begin < timeline.when("hand", timeline.FIRST_BITE) <= end)
+        self.assertGreaterEqual(timeline.ends("hand") - end, 1)
 
     def test_the_patches_apply(self) -> None:
         for patch in ("skater.patch", "clean.patch"):

@@ -193,17 +193,25 @@ struct Birth {
 
 class Hand {
   public:
-    static constexpr double lead_seconds = 1755.2;
+    static constexpr double lead_seconds = 1757;
+    static constexpr int ticks_more = 21;
     static constexpr float larger = 1.8f;
     static constexpr WorldStaging home_and_beyond{Land::view, {18.9f, -11.8f}, 13.2f};
     static constexpr float how_deep = 3.13f;
-    static constexpr kinetra::Vec2 far_from_home{27.2f, -12}, beside_the_fire{13.4f, -13.6f};
+    static constexpr kinetra::Vec2 far_from_home{26.6f, -12.2f}, beside_the_fire{13.4f, -14.8f},
+        across_the_river{27.5f, -15};
+    static constexpr float how_near = 1;
+    static constexpr double slowest = 0.5;
     static constexpr std::size_t hunger = 2, hear = 6;
-    static constexpr int pictures = 756, moves_out = 162, stands_still = 270, points_at_it = 312, opens = 324,
-                         on_move = 348, takes_it = 360, over_the_far_side = 420, puts_it_down = 432,
-                         back_at_the_camp = 488, opens_again = 504, on_flood = 524, floods = 540, gone = 590;
+    static constexpr int pictures = 702, moves_out = 146, real_time_in = 180, stands_still = 236,
+                         pointer_comes = 196, points_at_it = 242, opens = 252, on_move = 274, takes_it = 294,
+                         over_the_far_side = 332, puts_it_down = 342, back_at_the_camp = 380,
+                         opens_again = 388, on_flood = 407, floods = 432, gone = 480, comes_back = 561,
+                         beside_it = 593, opens_kindly = 597, feeds = 612, lets_it_eat = 630,
+                         stands_near = 600, first_bite = 641;
 
     Hand();
+    static double speed(int picture);
     void play(int picture);
     void draw(kinetra::Runtime &runtime) { land_.draw(runtime); }
 
@@ -214,6 +222,7 @@ class Hand {
   private:
     kinetra::Vec2 way(int picture) const;
     kinetra::Vec2 line(std::string_view card) const;
+    WorldStaging seen_in(int picture) const;
 
     Land land_;
     kinetra::Vec2 pointer_{}, left_from_{};

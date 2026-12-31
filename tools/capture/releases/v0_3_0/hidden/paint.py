@@ -14,6 +14,7 @@ FONTS = "/usr/share/fonts/opentype/inter/"
 BLACK_FACE, BOLD_FACE = "InterDisplay-Black", "InterDisplay-Bold"
 YELLOW, RED, INK, WHITE = (255, 205, 40), (255, 59, 48), (12, 13, 18), (255, 255, 255)
 NEUTRAL = (1, 1, 1)
+WARMER = (0.22, 0.08, -0.1)
 DOT, DOT_STEP, DOTS_FROM, ARC = 6, 26, 40, 0.3
 
 
@@ -39,8 +40,8 @@ def grade(image: Image.Image, colour=1.12, contrast=1.1, tint=(1.03, 1.0, 0.96))
     return Image.fromarray(np.clip(lit, 0, 255).astype("u1"))
 
 
-def as_seen(image: Image.Image) -> Image.Image:
-    return grade(image, 1.12, 1.05, NEUTRAL)
+def as_seen(image: Image.Image, warm=0.0) -> Image.Image:
+    return grade(image, 1.12, 1.05, tuple(plain + more * warm for plain, more in zip(NEUTRAL, WARMER)))
 
 
 def rejected(image: Image.Image) -> Image.Image:

@@ -64,7 +64,7 @@ TAKES = {
     "wrong-guess": Take("film-wrong-guess-clip", 240),
     "chase": Take("film-chase-clip", 182),
     "closed-machine": Take("film-closed-machine-clip", 330),
-    "hand": Take("film-hand-clip", 756),
+    "hand": Take("film-hand-clip", 702),
     "left-alone": Take("film-left-alone-clip", 44),
 }
 TILES = tuple(f"tile-{number}" for number in FALLS)
@@ -102,7 +102,7 @@ ACTS = (
     )),
     Act("the hand", 18, (
         ("Evo", (
-            Shot("hand", 756, ("hand",)),
+            Shot("hand", 702, ("hand",)),
         )),
     )),
     Act("the end", 11, (
@@ -136,13 +136,17 @@ TIME_GOES_ON = 140
 PLANS_SHOWN = 148
 MACHINE_CLOSES = 180
 DETOUR_SHOWN = 200
-HOME_SEEN = 162
-HAND_OPENS = 324
-HAND_TAKES = 360
-HAND_PUTS_DOWN = 432
-HAND_OPENS_AGAIN = 504
-FLOOD_CHOSEN = 540
-WATER_FULL = 585
+HOME_SEEN = 146
+HAND_COMES = 196
+HAND_OPENS = 252
+HAND_TAKES = 294
+HAND_PUTS_DOWN = 342
+HAND_OPENS_AGAIN = 388
+FLOOD_CHOSEN = 432
+WATER_FULL = 477
+HAND_OPENS_KINDLY = 597
+FOOD_GIVEN = 612
+FIRST_BITE = 641
 JUMP_LEAVES = 26
 CHILD_IS_BORN = 11
 PRODUCT_IS_DONE = 17
@@ -167,15 +171,15 @@ LINES = (
     Line("no-accidents", "floor", 0.1, 2.23, "Twenty-nine robots. No accidents."),
     Line("closed-a-machine", "closed", 0.05, 1.26, "So I closed a machine."),
     Line("sorry", "closed", 2.85, 1.84, "Sorry. I wanted to see what they'd do."),
-    Line("this-one", "hand", 0.5, 0.96, "Remember this one?"),
-    Line("hungry", "hand", 2.1, 0.90, "It gets hungry."),
-    Line("others-call", "hand", 3.65, 1.26, "It hears the others call."),
-    Line("its-home", "hand", 7.9, 0.93, "This is its home."),
-    Line("anything", "hand", 10.85, 1.21, "I could change anything."),
-    Line("so-i-did", "hand", 14.9, 0.74, "So I did."),
-    Line("oops", "hand", 20.9, 0.51, "Oops."),
-    Line("in-the-game", "hand", 22.0, 1.23, "Relax. In the game..."),
-    Line("yours", "hand", 23.85, 1.18, "...that hand is yours."),
+    Line("this-one", "hand", 0.3, 0.96, "Remember this one?"),
+    Line("hungry", "hand", 1.7, 0.90, "It gets hungry."),
+    Line("others-call", "hand", 3.55, 1.26, "It hears the others call."),
+    Line("its-home", "hand", 6.9, 0.93, "This is its home."),
+    Line("anything", "hand", 8.45, 1.21, "I could change anything."),
+    Line("so-i-did", "hand", 14.4, 0.74, "So I did."),
+    Line("oops", "hand", 15.8, 0.51, "Oops."),
+    Line("in-the-game", "hand", 18.55, 1.23, "Relax. In the game..."),
+    Line("yours", "hand", 20.4, 1.18, "...that hand is yours."),
     Line("looks-effortless", "other-jump", 0.25, 1.66, "So when something looks effortless..."),
     Line("what-i-cut", "other-jump", 2.75, 1.11, "...ask me what I cut."),
     Line("go-on", "cards", 0.3, 0.99, "Go on. Leave."),

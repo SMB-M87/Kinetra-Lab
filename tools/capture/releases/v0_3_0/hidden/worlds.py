@@ -22,7 +22,8 @@ RING, RING_SPREADS = 48, 12
 LAUNCHER_NEARER = 0.05
 SIGN_WITHIN = 180
 CLOSER, CLOSER_FROM, CLOSER_UNTIL = 0.08, 20, 140
-NAMED, POINTER_COMES, LEFT_OPEN = 224, 270, 40
+NAMED, UNNAMED, FADES = 214, 474, 14
+UNDER_THE_RING, WARMS = 92, 45
 HOME_NAMED = (570, 935)
 HAND_COLOUR = (115, 230, 200)
 
@@ -120,13 +121,13 @@ def on_its_word(image: Image.Image, picture: int, key: str, file: str) -> None:
 def this_one(image: Image.Image, picture: int) -> None:
     x, y = places("hand", "creature.txt")[picture]
     put_down = picture - timeline.HAND_PUTS_DOWN
-    age = put_down if put_down >= 0 else picture - NAMED
-    if age < 0:
+    age, seen = put_down if put_down >= 0 else picture - NAMED, eased(1 - (picture - UNNAMED) / FADES)
+    if age < 0 or seen <= 0:
         return
-    if 0 <= put_down < LEFT_OPEN:
-        ringed(image, places("hand", "creature.txt")[timeline.HAND_PUTS_DOWN - 1], 56, 1, 1 - put_down / LEFT_OPEN)
-    ringed(image, (x, y), 56, popped(age, 1.2 if put_down >= 0 else 0.6), 1)
-    shout(image, "THIS ONE", age, (min(x, WIDTH - 150), y + 92), 46, YELLOW, pop=0.2)
+    ringed(image, (x, y), 56, popped(age, 1.2 if put_down >= 0 else 0.6), seen)
+    if put_down >= 0 or picture < timeline.HAND_OPENS:
+        size, below = int(46 * popped(age, 0.2)), UNDER_THE_RING if put_down >= 0 else -UNDER_THE_RING
+        write(image, "THIS ONE", (min(x, WIDTH - 150), y + below), font(BLACK_FACE, size), YELLOW, seen=seen)
 
 
 def carried(image: Image.Image, picture: int) -> None:
@@ -136,7 +137,7 @@ def carried(image: Image.Image, picture: int) -> None:
 
 def hand(shot: Shot, age: int) -> Image.Image:
     picture = shot.begin + age
-    image = as_seen(picture_of(shot, age))
+    image = as_seen(picture_of(shot, age), eased((picture - timeline.FOOD_GIVEN) / WARMS))
     on_its_word(image, picture, "hungry", "hunger.txt")
     on_its_word(image, picture, "others-call", "hear.txt")
     home = picture - SPOKEN_AT["its-home"]
@@ -144,7 +145,7 @@ def hand(shot: Shot, age: int) -> Image.Image:
         shout(image, "ITS HOME", home, HOME_NAMED, 84)
     carried(image, picture)
     this_one(image, picture)
-    if picture >= POINTER_COMES:
+    if picture >= timeline.HAND_COMES:
         pointer(image, places("hand")[picture])
     return image
 

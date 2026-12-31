@@ -19,6 +19,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -168,41 +170,63 @@ TEST_CASE(
     CHECK(working >= 5);
 }
 
-TEST_CASE("the film's hand takes the creature of its opening from its fire, sets it down across the river "
-          "and floods its camp, with a player's clicks (#644)") {
+TEST_CASE("the film's hand takes the creature of its opening from its fire, sets it down across the river, "
+          "floods its camp and gives it food that it eats, with a player's clicks (#644)") {
     using capture::Hand;
+    using kinetra::Vec2;
     struct Span {
         int from, until;
         bool holds(int picture) const { return picture >= from && picture <= until; }
     };
-    constexpr Span says_hungry{63, 90}, says_others_call{109, 148}, says_home{237, 265};
+    constexpr Span says_hungry{51, 78}, says_others_call{107, 144}, says_home{207, 235}, says_relax{557, 593};
+    constexpr float beside_its_fire = 3, rounding = 0.01f, half_a_menu = 250;
     Hand hand;
     auto &land = hand.land();
     const auto &world = land.world();
-    const auto &reach = world.settings();
     const auto home = [&]() -> const evo::Camp & {
         return *std::ranges::min_element(world.camps(), {}, [](const evo::Camp &camp) {
             return kinetra::distance(camp.center, Hand::beside_the_fire);
         });
     };
     const auto away = [&] { return kinetra::distance(land.creature().position, home().center); };
+    const auto shown = [&](Vec2 place) {
+        const Vec2 at = land.in_the_picture(place);
+        return at.x > 0 && at.x < 1920 && at.y > 0 && at.y < 1080;
+    };
+    const auto pixels = [&](Vec2 middle, float units) {
+        return land.in_the_picture({middle.x + units / 2, middle.y}).x -
+               land.in_the_picture({middle.x - units / 2, middle.y}).x;
+    };
     const auto to_play = evo::tools_for(evo::HandTarget::creature, false),
                in_the_lab = evo::tools_for(evo::HandTarget::creature, true);
     CHECK(std::ranges::count(to_play, evo::HandTool::move) == 0);
     CHECK(std::ranges::count(in_the_lab, evo::HandTool::move) == 1);
     CHECK(land.application().lab());
 
-    float hunger = 0;
+    float hunger = 0, nearness = 0;
+    int words_that_switch = 0;
     std::set<std::uint32_t> heard;
-    bool heads_home = false;
-    kinetra::Vec2 taken_from;
+    std::map<std::uint32_t, Vec2> alive;
+    std::optional<evo::BrainAtWork> before;
+    std::uint32_t eaten = 0, children = 0;
+    Vec2 taken_from;
     for (int picture = 0; picture < Hand::pictures; ++picture) {
         CAPTURE(picture);
+        if (picture == Hand::takes_it)
+            CHECK(world.attractor_of(land.creature()) == home().center);
         if (picture == Hand::puts_it_down)
             taken_from = land.creature().position;
         if (picture == Hand::floods) {
             CHECK(home().fire);
             CHECK(home().burn_left > 1);
+        }
+        if (picture == Hand::feeds) {
+            eaten = land.creature().eaten;
+            children = land.creature().children;
+            const auto food = land.on_hand("evo.hand.food");
+            REQUIRE(food);
+            CHECK(food->x > half_a_menu);
+            CHECK(food->x < 1920 - half_a_menu);
         }
         hand.play(picture);
         const auto &creature = land.creature();
@@ -211,9 +235,21 @@ TEST_CASE("the film's hand takes the creature of its opening from its fire, sets
         REQUIRE(world.night());
         CHECK(world.tally().moved == (picture >= Hand::puts_it_down));
         CHECK(world.tally().floods == (picture >= Hand::floods));
+        CHECK(world.tally().scattered == (picture >= Hand::feeds ? 12 : 0));
         CHECK(home().fire == (picture < Hand::floods));
-        if (picture <= says_others_call.until)
+        if (picture < Hand::moves_out) {
             CHECK(land.brain_input(Hand::hear));
+            const auto switched = [](const auto &now, const auto &then) {
+                int count = 0;
+                for (std::size_t word = 0; word < now.size(); ++word)
+                    count += evo::at_work(now[word]) != evo::at_work(then[word]);
+                return count;
+            };
+            if (before)
+                words_that_switch +=
+                    switched(brain.inputs, before->inputs) + switched(brain.outputs, before->outputs);
+            before = brain;
+        }
         if (says_hungry.holds(picture)) {
             CHECK(evo::at_work(brain.inputs[Hand::hunger]));
             CHECK(brain.inputs[Hand::hunger] >= hunger);
@@ -224,28 +260,49 @@ TEST_CASE("the film's hand takes the creature of its opening from its fire, sets
             REQUIRE(creature.heard_from);
             const auto caller =
                 std::ranges::find(world.creatures(), *creature.heard_from, &evo::Creature::id);
-            if (caller != world.creatures().end() && caller->role == evo::Role::grazer)
-                heard.insert(caller->id);
+            REQUIRE(caller != world.creatures().end());
+            CHECK(caller->role == evo::Role::grazer);
+            heard.insert(caller->id);
         }
         if (says_home.holds(picture))
             for (const auto &camp : world.camps())
                 CHECK(kinetra::distance(creature.position, camp.center) >= away());
-        if (picture < Hand::takes_it)
-            heads_home = heads_home || world.attractor_of(creature) == home().center;
+        if (picture >= Hand::stands_still)
+            CHECK(shown(creature.position));
         if (picture == Hand::puts_it_down) {
             REQUIRE(world.river());
-            CHECK(kinetra::distance(taken_from, home().center) < reach.camp_radius);
+            CHECK(kinetra::distance(taken_from, home().center) < beside_its_fire);
             CHECK(taken_from.x < world.river()->near_x);
             CHECK(creature.position.x > world.river()->far_x);
-            CHECK(kinetra::distance(creature.position, taken_from) > 12);
         }
-        if (picture >= Hand::floods)
+        if (picture >= Hand::floods) {
             CHECK(world.flooded(home().center));
+            CHECK(pixels(Hand::across_the_river, 1) >= nearness - rounding);
+            nearness = pixels(Hand::across_the_river, 1);
+        }
+        if (picture >= says_relax.from) {
+            for (const auto &other : world.creatures())
+                CHECK_FALSE((other.role == evo::Role::hunter && shown(other.position)));
+            for (const auto &[id, place] : alive)
+                CHECK((std::ranges::count(world.creatures(), id, &evo::Creature::id) == 1 || !shown(place)));
+            REQUIRE(world.carcasses());
+            for (const auto &fallen : world.carcasses()->lying())
+                CHECK_FALSE(shown(fallen.position));
+        }
+        alive.clear();
+        for (const auto &other : world.creatures())
+            alive.emplace(other.id, other.position);
+        if (picture == Hand::feeds) {
+            CHECK(creature.eaten == eaten + 1);
+            CHECK(pixels(creature.position, 2 * evo::body_radius(creature, world.settings())) > 160);
+        }
+        if (picture > Hand::feeds)
+            CHECK((creature.eaten > eaten + 1) == (picture >= Hand::first_bite));
     }
+    CHECK(words_that_switch <= 5);
     CHECK(heard.size() >= 2);
-    CHECK(heads_home);
-    CHECK(land.creature().position.x < world.river()->near_x);
-    CHECK(world.tally().scattered == 0);
+    CHECK(land.creature().eaten == eaten + 3);
+    CHECK(land.creature().children == children + 2);
 }
 
 TEST_CASE("the film's last Reversi moves turn a row of seven, and half of its hall's hundred robots drive at "
