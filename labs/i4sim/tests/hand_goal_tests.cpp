@@ -518,6 +518,43 @@ TEST_CASE("two movers that make room at the same time each go back to their own 
     }
 }
 
+TEST_CASE("a mover at a hand goal that makes room for another leaves the place where it stands") {
+    constexpr auto small = Model::apm4220, large = Model::apm4330;
+    auto floor = open_floor({1000, 1600}, small,
+                            {{300, 1500}, {100, 500}, {700, 1300}, {700, 1100}, {300, 500}, {300, 1100}});
+    for (const std::size_t mover : {1U, 4U}) {
+        floor.movers[mover].model = large;
+        floor.movers[mover].position -= (mover_spec(large).dimension - mover_spec(small).dimension) / 2;
+    }
+    for (const Vec2 wall : {Vec2{600, 600}, Vec2{800, 1200}, Vec2{400, 400}, Vec2{600, 800}})
+        floor.zones.push_back({"wall " + std::to_string(floor.zones.size()), wall, {cell, cell}});
+    const std::vector<std::optional<Vec2>> goals{Vec2{900, 1100}, std::nullopt, Vec2{100, 100},
+                                                 std::nullopt,    std::nullopt, Vec2{700, 300}};
+    for (unsigned start = 0; start < 3; ++start) {
+        CAPTURE(start);
+        auto simulation = by_hand(shifted(floor, start), std::span(goals).first(1));
+        const auto &movers = simulation.fleet().movers;
+        while (simulation.time() < 20) {
+            if (simulation.ticks() == 400)
+                REQUIRE(simulation.move_to(2, *goals[2]));
+            if (simulation.ticks() == 1200)
+                REQUIRE(simulation.move_to(5, *goals[5]));
+            const auto before = trips(simulation);
+            simulation.tick();
+            if (trips(simulation) == before)
+                continue;
+            for (const auto &event : simulation.event_log().events())
+                if (event.kind == EventKind::make_way_started && event.tick + 1 >= simulation.ticks()) {
+                    const auto &asked = movers[event.movers[1]];
+                    CHECK(kinetra::distance(asked.body.position, asked.destination) > 100);
+                }
+        }
+        CHECK(trips(simulation) >= 2);
+        CHECK(all_stand_on(simulation, goals));
+        CHECK(simulation.motion().contact_ticks() == 0);
+    }
+}
+
 TEST_CASE("no mover waits or parks on the hand goal that another left to make room") {
     const Vec2 left{900, 500}, refuge{1700, 100}, station{1390, 500};
     const auto blueprint = open_floor({1800, 1000}, Model::apm4220, {{100, 100}, {100, 900}, {1700, 900}});

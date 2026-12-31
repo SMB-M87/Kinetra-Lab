@@ -263,6 +263,12 @@ std::vector<Vec2> refuge_candidates(const Goals &goals, std::size_t index, Vec2 
     return candidates;
 }
 
+void leave_out_own_place(const Goals &goals, const Mover &m, std::vector<Vec2> &places) {
+    const Vec2 step = goals.floor.cell_size() / 2;
+    std::erase_if(
+        places, [&](Vec2 place) { return distance(place, m.body.position) < std::min(step.x, step.y) / 2; });
+}
+
 Vec2 travel_past(const MakeWayWorld &world, const Goals &goals, std::size_t blocker) {
     const auto &movers = goals.fleet.movers;
     const auto approach = [&](std::size_t index) {
@@ -425,6 +431,8 @@ class FactoryMakeWayWorld : public MakeWayWorld {
         auto found = refuge_candidates(
             goals_, index, at_parking(m, goals_.motion.scaled(same_point_mm)) ? m.parking : m.body.position,
             refuge_cell_radius + widened(index));
+        if (at_hand_goal(goals_, m))
+            leave_out_own_place(goals_, m, found);
         if (route_ties(goals_.motion.settings) == RouteTies::travel)
             sort_by_travel(goals_.place_order(travel_past(*this, goals_, index)), m.body.position, found);
         return found;
@@ -584,9 +592,7 @@ class CycleWorld : public MakeWayWorld {
             for (int steps = 1; steps <= 2 * radius; ++steps)
                 if (const Vec2 spot = m.body.position + way * float(steps); refuge_free(goals_, index, spot))
                     found.push_back(spot);
-        std::erase_if(found, [&](Vec2 place) {
-            return distance(place, m.body.position) < std::min(step.x, step.y) / 2;
-        });
+        leave_out_own_place(goals_, m, found);
         if (route_ties(goals_.motion.settings) == RouteTies::travel)
             sort_by_travel(goals_.place_order(travel_past(*this, goals_, index)), m.body.position, found);
         else
