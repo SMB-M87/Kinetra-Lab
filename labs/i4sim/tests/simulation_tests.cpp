@@ -3915,6 +3915,41 @@ TEST_CASE("every shuttling showcase scene repeats its traffic situation") {
     }
 }
 
+TEST_CASE("each showcase scene shows the traffic situation it is about, with the settings of its own file") {
+    struct Scene {
+        std::string_view name;
+        bool (*shows)(const Mover &);
+    };
+    const std::vector<Scene> scenes{
+        {"corridor-passing", [](const Mover &m) { return m.coordination.corridor_waiting; }},
+        {"corridor-recovery", [](const Mover &m) { return m.coordination.corridor_retreating; }},
+        {"junction-crossing", [](const Mover &m) { return m.coordination.junction_waiting; }},
+        {"make-way", [](const Mover &m) { return m.goal_source == GoalKind::making_way; }},
+        {"predictive-passing", [](const Mover &m) { return m.coordination.passing; }},
+    };
+    for (const auto &scene : scenes) {
+        CAPTURE(scene.name);
+        const auto file = i4sim::test::showcase_blueprint(scene.name);
+        const auto scenario = load_scenario(file);
+        REQUIRE(scenario);
+        Simulation s(load_blueprint(file));
+        apply_scenario(*scenario, s);
+        s.run();
+        bool shown = false, retreated = false, under_way = true;
+        while (under_way && s.ticks() < 20000) {
+            s.tick();
+            const auto &movers = s.fleet().movers;
+            shown = shown || std::ranges::any_of(movers, scene.shows);
+            retreated = retreated || s.traffic().corridor_recoveries() > 0;
+            under_way = std::ranges::any_of(movers, &Mover::moving);
+        }
+        CHECK_MESSAGE(shown, "The scene did not show its traffic situation");
+        CHECK(retreated == (scene.name == "corridor-recovery"));
+        CHECK_MESSAGE(!under_way, "The scene did not end its first leg");
+        CHECK(s.motion().collisions() == 0);
+    }
+}
+
 TEST_CASE("the h-crossing scene completes its legs without contacts when a mover starts late" *
           doctest::test_suite("long")) {
     const auto file = i4sim::test::showcase_blueprint("h-crossing");
