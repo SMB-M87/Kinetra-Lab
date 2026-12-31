@@ -92,7 +92,8 @@ def wall(_: Shot, age: int) -> Image.Image:
         count(image, back)
         return image
     image = ImageEnhance.Brightness(image).enhance(1 - 0.8 * signed)
-    write(image, "Made by Kinetra and a Karen", (WIDTH / 2, HEIGHT / 2), font(BLACK_FACE, 92), seen=signed)
+    corner = (WIDTH - 90, HEIGHT - 80)
+    write(image, "Made by Kinetra and a Karen", corner, font(BLACK_FACE, 44), anchor="rm", seen=signed)
     return image
 
 
