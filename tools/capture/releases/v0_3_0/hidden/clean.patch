@@ -1,0 +1,51 @@
+diff --git a/labs/evo/src/presentation/world_drawing.cpp b/labs/evo/src/presentation/world_drawing.cpp
+index 15aa395..40d3699 100644
+--- a/labs/evo/src/presentation/world_drawing.cpp
++++ b/labs/evo/src/presentation/world_drawing.cpp
+@@ -537,27 +537,12 @@ class WorldDrawing {
+                     if (overlays_ && application_.debug && application_.overlays.energy)
+                         draw_energy();
+                 }
+-                if (inspected_)
+-                    draw_inspected(run);
+-                if (run.over && application_.one_line())
+-                    draw_split_ring();
+             }
+         }
+         if (ground_)
+             draw_ground_numbers();
+         if (brain_)
+             draw_brain_in_place(runtime_, *brain_);
+-        if (application_.one_line())
+-            draw_names();
+-        else
+-            draw_selected_name();
+-        draw_newcomer_names();
+-        if (application_.one_line())
+-            draw_first_child();
+-        draw_tribe_names();
+-        draw_ray_words();
+-        if (plate_)
+-            draw_creature_plate(runtime_, *plate_);
+     }
+ 
+   private:
+diff --git a/labs/i4sim/src/presentation/world_view.cpp b/labs/i4sim/src/presentation/world_view.cpp
+index 323d052e1..fd657c453 100644
+--- a/labs/i4sim/src/presentation/world_view.cpp
++++ b/labs/i4sim/src/presentation/world_view.cpp
+@@ -579,14 +579,6 @@ void draw_world(Runtime &runtime, const Simulation &simulation, const ViewLayers
+                                         runtime.camera.world_length(2), border_color);
+         }
+     }
+-    const float mover_top = solid_height(simulation.blueprint(), solid_share::mover),
+-                producer_top = solid_height(simulation.blueprint(), solid_share::producer);
+-    DebugLabels labels(runtime);
+-    for (const auto &mover : simulation.fleet().movers)
+-        labels.add(mover.definition.id, eye, at_height(flip_y(shown_position(mover, blend)), mover_top));
+-    for (const auto &producer : simulation.production().producers())
+-        labels.add(producer.definition.id, eye,
+-                   at_height(flip_y(producer.definition.position), producer_top));
+ }
+ 
+ void draw_feedback(Runtime &runtime, const Simulation &simulation, const Feedback &feedback, SceneView view) {

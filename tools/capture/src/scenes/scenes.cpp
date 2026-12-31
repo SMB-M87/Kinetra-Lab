@@ -1,6 +1,7 @@
 #include "capture/scenes/scenes.h"
 
 #include "capture/scenes/busy_stretch.h"
+#include "capture/scenes/film_takes.h"
 #include "capture/scenes/reversi.h"
 #include "capture/scenes/shorts.h"
 #include "capture/scenes/showcase.h"
@@ -726,6 +727,10 @@ const std::vector<Scene> &scenes() {
         list.insert(list.end(), std::begin(study_list), std::end(study_list));
         const auto styles = style_scenes();
         list.insert(list.end(), styles.begin(), styles.end());
+        const auto takes = film_takes();
+        list.insert(list.end(), takes.begin(), takes.end());
+        const auto worlds = film_worlds();
+        list.insert(list.end(), worlds.begin(), worlds.end());
         return list;
     }();
     return all;

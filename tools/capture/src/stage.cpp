@@ -343,6 +343,14 @@ void Stage::record_until(int limit, const FrameScript &script, const std::functi
     }
 }
 
+void Stage::record_drawn(int frames, const FrameScript &draw) {
+    begin_clip();
+    for (int frame = 0; frame < frames; ++frame) {
+        draw(frame);
+        write_picture(frame + 1);
+    }
+}
+
 void Stage::record_scene(evo::World world, std::uint64_t seconds, const evo::SceneChoice &wanted) {
     evo::Application looked{evo::World(world)};
     const auto list = evo::list_scenes(looked, seconds, wanted);
