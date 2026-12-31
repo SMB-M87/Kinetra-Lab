@@ -24,7 +24,7 @@ SILENCE_BEFORE = {"not-on-the-list": 0.6, "took-yours": 0.6, "not-at-you": 0.6, 
 OOPS_AFTER_THE_FIRE = (0.8, 1.5)
 MOMENTS_OF_THE_HAND = {"moves_out": timeline.HOME_SEEN, "opens": timeline.HAND_OPENS, "takes_it": timeline.HAND_TAKES,
                        "puts_it_down": timeline.HAND_PUTS_DOWN, "opens_again": timeline.HAND_OPENS_AGAIN,
-                       "floods": timeline.FLOOD_CHOSEN, "pointer_comes": timeline.HAND_COMES,
+                       "floods": timeline.FLOOD_CHOSEN, "turns_to_it": timeline.HAND_TURNS_TO_IT, "pointer_comes": timeline.HAND_COMES,
                        "opens_kindly": timeline.HAND_OPENS_KINDLY, "feeds": timeline.FOOD_GIVEN,
                        "first_bite": timeline.FIRST_BITE, "young_one": timeline.YOUNG_ONE_COMES,
                        "pictures": timeline.TAKES["hand"].pictures}
@@ -221,6 +221,10 @@ class HiddenFilm(unittest.TestCase):
         self.assertAlmostEqual(spoken["so-i-did"], dies)
         first, last = OOPS_AFTER_THE_FIRE
         self.assertTrue(first <= spoken["oops"] - dies <= last)
+
+    def test_the_flood_is_held_in_the_picture_until_the_hand_has_said_oops(self) -> None:
+        line = next(line for line in timeline.LINES if line.key == "oops")
+        self.assertGreaterEqual(timeline.when("hand", timeline.HAND_TURNS_TO_IT), timeline.spoken(line)[1])
 
     def test_the_hand_is_yours_as_it_gives_the_food_and_the_picture_is_held(self) -> None:
         line = next(line for line in timeline.LINES if line.key == "yours")

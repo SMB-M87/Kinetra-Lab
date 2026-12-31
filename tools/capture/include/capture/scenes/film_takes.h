@@ -166,12 +166,16 @@ class Land {
     const evo::World &world() const { return session_->application().world(); }
     const evo::Creature &creature() const;
     kinetra::Vec2 shown_at() const { return session_->application().drawn(creature()).position; }
+    std::optional<kinetra::Vec2> caller_shown_at() const;
     kinetra::Camera2D camera(const WorldStaging &staging) const;
 
     void point_at(kinetra::Vec2 place);
     void press(kinetra::MouseButton button = kinetra::MouseButton::left) { input_.click(button); }
     std::optional<kinetra::Vec2> on_hand(std::string_view card) const;
-    kinetra::Vec2 in_the_picture(kinetra::Vec2 place, float height = 0) const;
+    std::optional<kinetra::Vec2> seen_at(kinetra::Vec2 place, float height = 0) const;
+    kinetra::Vec2 in_the_picture(kinetra::Vec2 place, float height = 0) const {
+        return seen_at(place, height).value();
+    }
     std::optional<kinetra::Vec2> brain_input(std::size_t sense) const;
 
   private:
@@ -222,20 +226,21 @@ class Hand {
     static constexpr double lead_seconds = 1757;
     static constexpr int ticks_more = 21;
     static constexpr float larger = 1.8f;
-    static constexpr WorldStaging home_and_beyond{Land::view, {18.9f, -11.8f}, 13.2f};
+    static constexpr WorldStaging home_and_beyond{Land::view, {19.4f, -12.6f}, 14};
     static constexpr float how_deep = 3.13f;
-    static constexpr kinetra::Vec2 far_from_home{26.3f, -13.8f}, beside_the_fire{13.4f, -14.8f},
-        across_the_river{29.2f, -15.6f};
-    static constexpr float how_near = 1.15f;
+    static constexpr kinetra::Vec2 far_from_home{29.3f, -18.6f}, beside_the_fire{13.4f, -14.8f},
+        across_the_river{27.6f, -17.7f};
+    static constexpr float how_near = 1.2f;
     static constexpr double slowest = 0.5;
     static constexpr std::size_t hunger = 2, hear = 6;
-    static constexpr kinetra::Vec2 beside_it_by{1.2f, 1.2f};
-    static constexpr int pictures = 648, moves_out = 146, real_time_in = 180, stands_still = 236,
-                         pointer_comes = 196, points_at_it = 242, opens = 252, on_move = 268, takes_it = 284,
-                         over_the_far_side = 312, puts_it_down = 318, back_at_the_camp = 346,
-                         opens_again = 352, on_flood = 366, floods = 378, gone = 426, comes_back = 507,
-                         beside_it = 539, opens_kindly = 543, feeds = 558, lets_it_eat = 576,
-                         stands_near = 535, first_bite = 564, young_one = 615;
+    static constexpr kinetra::Vec2 beside_it_by{-1.2f, 1.2f};
+    static constexpr int pictures = 630, moves_out = 57, stands_still = 147, slow_until = 146,
+                         real_time_in = 180, pointer_comes = 184, points_at_it = 202, opens = 207,
+                         on_move = 223, takes_it = 239, over_the_far_side = 267, puts_it_down = 273,
+                         back_at_the_camp = 308, opens_again = 316, on_flood = 330, floods = 342, gone = 390,
+                         turns_to_it = 400, stands_near = 504, comes_back = 486, beside_it = 518,
+                         opens_kindly = 522, feeds = 537, lets_it_eat = 555, first_bite = 545,
+                         young_one = 566;
 
     Hand();
     static double speed(int picture);
@@ -245,6 +250,7 @@ class Hand {
     Land &land() { return land_; }
     kinetra::Vec2 pointer() const { return pointer_; }
     kinetra::Vec2 creature() const;
+    std::optional<kinetra::Vec2> caller() const;
 
   private:
     kinetra::Vec2 way(int picture) const;

@@ -95,19 +95,19 @@ void closed_machine(Stage &stage) {
 void hand(Stage &stage) {
     stage.film();
     Hand hand;
-    std::vector<Vec2> pointer, creature, hunger, hear;
+    std::vector<Vec2> pointer, creature, hunger, caller;
     stage.record_drawn(Hand::pictures, [&](int frame) {
         hand.play(frame);
         hand.draw(stage.runtime());
         pointer.push_back(hand.pointer());
         creature.push_back(hand.creature());
         hunger.push_back(hand.land().brain_input(Hand::hunger).value_or(nowhere));
-        hear.push_back(hand.land().brain_input(Hand::hear).value_or(nowhere));
+        caller.push_back(hand.caller().value_or(nowhere));
     });
     write_places(stage, pointer);
     write_places(stage, creature, "creature.txt");
     write_places(stage, hunger, "hunger.txt");
-    write_places(stage, hear, "hear.txt");
+    write_places(stage, caller, "caller.txt");
 }
 
 void left_alone(Stage &stage) {

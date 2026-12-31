@@ -250,7 +250,9 @@ TEST_CASE("the film's hand takes the creature of its opening from its fire, sets
         int from, until;
         bool holds(int picture) const { return picture >= from && picture <= until; }
     };
-    constexpr Span says_hungry{51, 78}, says_others_call{107, 144}, says_home{207, 235}, says_relax{502, 539};
+    constexpr Span says_hungry{44, 71}, says_others_call{107, 144}, says_home{161, 188}, says_relax{480, 517},
+        says_oops{384, 399};
+    constexpr int caller_in_sight = 109;
     constexpr float rounding = 0.01f, half_a_menu = 250;
     Hand hand;
     auto &land = hand.land();
@@ -277,15 +279,13 @@ TEST_CASE("the film's hand takes the creature of its opening from its fire, sets
 
     float hunger = 0, nearness = 0;
     int words_that_switch = 0;
-    std::set<std::uint32_t> heard;
+    std::set<std::uint32_t> heard, heard_and_seen;
     std::map<std::uint32_t, Vec2> alive;
     std::optional<evo::BrainAtWork> before;
     std::uint32_t eaten = 0, children = 0;
     Vec2 taken_from;
     for (int picture = 0; picture < Hand::pictures; ++picture) {
         CAPTURE(picture);
-        if (picture == Hand::takes_it)
-            CHECK(world.attractor_of(land.creature()) == home().center);
         if (picture == Hand::puts_it_down)
             taken_from = land.creature().position;
         if (picture == Hand::floods) {
@@ -310,7 +310,7 @@ TEST_CASE("the film's hand takes the creature of its opening from its fire, sets
         CHECK(world.tally().scattered == (picture >= Hand::feeds ? 12 : 0));
         CHECK(home().fire == (picture < Hand::floods));
         if (picture < Hand::moves_out) {
-            CHECK(land.brain_input(Hand::hear));
+            CHECK(land.brain_input(Hand::hunger));
             const auto switched = [](const auto &now, const auto &then) {
                 int count = 0;
                 for (std::size_t word = 0; word < now.size(); ++word)
@@ -323,6 +323,7 @@ TEST_CASE("the film's hand takes the creature of its opening from its fire, sets
             before = brain;
         }
         if (says_hungry.holds(picture)) {
+            CHECK(land.brain_input(Hand::hunger));
             CHECK(evo::at_work(brain.inputs[Hand::hunger]));
             CHECK(brain.inputs[Hand::hunger] >= hunger);
             hunger = brain.inputs[Hand::hunger];
@@ -335,10 +336,17 @@ TEST_CASE("the film's hand takes the creature of its opening from its fire, sets
             REQUIRE(caller != world.creatures().end());
             CHECK(caller->role == evo::Role::grazer);
             heard.insert(caller->id);
+            const auto place = hand.caller();
+            const bool in_sight = place && place->x > 0 && place->x < 1920 && place->y > 0 && place->y < 1080;
+            CHECK(in_sight == (picture >= caller_in_sight));
+            if (in_sight)
+                heard_and_seen.insert(caller->id);
         }
-        if (says_home.holds(picture))
+        if (says_home.holds(picture)) {
+            CHECK(home().tribe == creature.tribe);
             for (const auto &camp : world.camps())
                 CHECK(kinetra::distance(creature.position, camp.center) >= away());
+        }
         if (picture >= Hand::stands_still)
             CHECK(shown(creature.position));
         if (picture == Hand::puts_it_down) {
@@ -347,6 +355,8 @@ TEST_CASE("the film's hand takes the creature of its opening from its fire, sets
             CHECK(taken_from.x < world.river()->near_x);
             CHECK(creature.position.x > world.river()->far_x);
         }
+        if (says_oops.holds(picture))
+            CHECK(shown(home().center));
         if (picture >= Hand::floods) {
             CHECK(world.flooded(home().center));
             CHECK(pixels(Hand::across_the_river, 1) >= nearness - rounding);
@@ -379,7 +389,8 @@ TEST_CASE("the film's hand takes the creature of its opening from its fire, sets
     }
     CHECK(words_that_switch <= 5);
     CHECK(heard.size() >= 2);
-    CHECK(land.creature().eaten == eaten + 4);
+    CHECK(heard_and_seen.size() == 1);
+    CHECK(land.creature().eaten == eaten + 6);
     CHECK(land.creature().children == children + 2);
     CHECK(std::ranges::count_if(world.creatures(), [](const evo::Creature &young) {
               return young.parent == capture::Dive::creature && young.eaten > 0;

@@ -24,11 +24,18 @@ Hand::Hand() : land_(lead_seconds, Dive::larger) {
 }
 
 double Hand::speed(int picture) {
-    return slowest + (1 - slowest) * static_cast<double>(share_of(picture, moves_out, real_time_in));
+    return slowest + (1 - slowest) * static_cast<double>(share_of(picture, slow_until, real_time_in));
 }
 
 Vec2 Hand::creature() const {
     return land_.in_the_picture(land_.shown_at(), land_.world().settings().creature_radius);
+}
+
+std::optional<Vec2> Hand::caller() const {
+    const auto place = land_.caller_shown_at();
+    if (!place)
+        return std::nullopt;
+    return land_.seen_at(*place, land_.world().settings().creature_radius);
 }
 
 Vec2 Hand::line(std::string_view card) const {
@@ -64,7 +71,7 @@ Vec2 Hand::way(int picture) const {
 WorldStaging Hand::seen_in(int picture) const {
     auto seen =
         land_.on_the_way_in(home_and_beyond, 1 - share_of(picture, moves_out, stands_still), how_deep);
-    const float still_to_go = 1 - share_of(picture, floods, stands_near);
+    const float still_to_go = 1 - share_of(picture, turns_to_it, stands_near);
     const float nearer = kinetra::exp(-how_near * (1 - still_to_go));
     seen.middle = kinetra::lerp(seen.middle, across_the_river, (1 - nearer) / (1 - kinetra::exp(-how_near)));
     seen.world_high *= nearer;

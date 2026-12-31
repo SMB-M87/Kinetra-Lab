@@ -21,7 +21,7 @@ UNDER_THE_PLAYER, OVER_THE_RING = 92, 104
 LAUNCHER_NEARER = 0.05
 SIGN_WITHIN = 180
 CLOSER = 0.08
-NAMED, UNNAMED, FADES = 214, 420, 14
+NAMED, UNNAMED, FADES = 161, 392, 14
 NEAR_RING, SEES_THE_YOUNG = 170, 20
 OVER_THE_CREATURE, BESIDE_THE_RING, WARMS = 92, 84, 45
 HOME_NAMED = (570, 935)
@@ -112,7 +112,7 @@ def on_its_word(image: Image.Image, picture: int, key: str, file: str) -> None:
     age, length = picture - SPOKEN_AT[key], round(line.seconds * RATE)
     place = places("hand", file)[picture]
     if age >= 0 and place[0] >= 0:
-        ringed(image, place, 62, popped(age, 0.5), eased(1 - (age - length) / 8))
+        ringed(image, place, 62, popped(age, 0.5), eased((length - age) / 8))
 
 
 def this_one(image: Image.Image, picture: int) -> None:
@@ -130,7 +130,7 @@ def this_one(image: Image.Image, picture: int) -> None:
     ringed(image, (x, y), 56, popped(age, 1.2 if put_down >= 0 else 0.6), seen)
     face = font(BLACK_FACE, int(46 * popped(age, 0.2)))
     if put_down >= 0:
-        write(image, "THIS ONE", (x + BESIDE_THE_RING, y), face, YELLOW, "lm",
+        write(image, "THIS ONE", (x - BESIDE_THE_RING, y), face, YELLOW, "rm",
               eased(1 - (picture - timeline.HAND_OPENS_AGAIN + FADES) / FADES))
     elif picture < timeline.HAND_OPENS:
         write(image, "THIS ONE", (min(x, WIDTH - 150), y - OVER_THE_CREATURE), face, YELLOW, seen=seen)
@@ -145,7 +145,7 @@ def hand(shot: Shot, age: int) -> Image.Image:
     picture = shot.begin + age
     image = as_seen(picture_of(shot, age), eased((picture - timeline.FOOD_GIVEN) / WARMS))
     on_its_word(image, picture, "hungry", "hunger.txt")
-    on_its_word(image, picture, "others-call", "hear.txt")
+    on_its_word(image, picture, "others-call", "caller.txt")
     home = picture - SPOKEN_AT["its-home"]
     if 0 <= home < timeline.HAND_OPENS - SPOKEN_AT["its-home"]:
         shout(image, "ITS HOME", home, HOME_NAMED, 84)

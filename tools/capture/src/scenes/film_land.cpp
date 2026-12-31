@@ -72,9 +72,10 @@ std::optional<Vec2> Land::on_hand(std::string_view card) const {
     return shown({row.center().x, row.top() + row.size.y / 4}, larger_);
 }
 
-Vec2 Land::in_the_picture(Vec2 place, float height) const {
+std::optional<Vec2> Land::seen_at(Vec2 place, float height) const {
     const kinetra::SceneCamera eye{camera(*seen_), seen_->view};
-    return shown(eye.screen(kinetra::at_height(place, height)).value(), larger_);
+    const auto seen = eye.screen(kinetra::at_height(place, height));
+    return seen ? std::optional(shown(*seen, larger_)) : std::nullopt;
 }
 
 std::optional<Vec2> Land::brain_input(std::size_t sense) const {
@@ -96,6 +97,15 @@ const evo::Creature &Land::creature() const {
     if (found == world().creatures().end())
         throw std::logic_error("The film's creature to dive into is not there");
     return *found;
+}
+
+std::optional<Vec2> Land::caller_shown_at() const {
+    const auto heard = creature().heard_from;
+    const auto found = std::ranges::find_if(world().creatures(),
+                                            [&](const evo::Creature &other) { return other.id == heard; });
+    if (found == world().creatures().end())
+        return std::nullopt;
+    return session_->application().drawn(*found).position;
 }
 
 kinetra::Camera2D Land::camera(const WorldStaging &staging) const {
