@@ -41,7 +41,7 @@ bool coordinated(const Mover &m) {
 
 bool at_parking(const Mover &m, float same_point) {
     return m.goal_source == GoalKind::automatic && m.lifecycle == MoverLifecycle::idle &&
-           distance(m.body.position, m.parking) < same_point;
+           m.away_from(m.parking) < same_point;
 }
 
 bool crosses_route(const Mover &m, std::span<const Vec2> route, const Body &body, Vec2 clearance) {
@@ -337,7 +337,8 @@ class FactoryMakeWayWorld : public MakeWayWorld {
         const bool stays = making_way && on_graph(goals_) && goals_.motion.settings.parking_traffic &&
                            !goals_.fleet.progress[index].make_way_braking &&
                            goals_.parking_conflict(m, m.parking);
-        return {m.body.position, m.destination, stays ? m.destination : m.parking, motion(m), making_way};
+        const Vec2 home = stays ? m.destination : m.parking;
+        return {m.away_from(home) == 0 ? home : m.body.position, m.destination, home, motion(m), making_way};
     }
 
     std::optional<std::uint64_t> stall(std::size_t beneficiary) const override {
@@ -431,7 +432,7 @@ class FactoryMakeWayWorld : public MakeWayWorld {
 
     void returned(std::size_t blocker) override {
         auto &m = goals_.fleet.movers[blocker];
-        const bool home = distance(m.body.position, m.parking) < goals_.motion.scaled(same_point_mm);
+        const bool home = m.away_from(m.parking) < goals_.motion.scaled(same_point_mm);
         m.goal_source = home || !on_graph(goals_) ? GoalKind::automatic : GoalKind::parking_staging;
     }
 

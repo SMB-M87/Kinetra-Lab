@@ -4,6 +4,7 @@
 #include "i4sim/simulation/detail/simulation_constants.h"
 
 #include <kinetra/simulation/avoidance.h>
+#include <kinetra/simulation/box_route.h>
 #include <kinetra/simulation/math.h>
 #include <kinetra/simulation/steering.h>
 
@@ -18,6 +19,7 @@ namespace i4sim::detail {
 using namespace kinetra;
 namespace {
 constexpr float border_correction_epsilons = 128;
+constexpr float wall_gap_roundings = 8;
 constexpr std::uint64_t border_agent_id = std::uint64_t{1} << 32;
 }
 
@@ -38,6 +40,8 @@ void ChooseTarget::run(MoverStep &step) const {
                                 : m.route.route().front();
     step.arrival = !clearing && (make_way_stop || (control ? control->arrival : m.route.route().size() == 1));
     step.controlled = make_way_stop || control.has_value();
+    if (step.arrival && !step.controlled)
+        step.target = trip_end(goals.floor, motion, m.body, step.target);
 }
 
 void MoverSteering::begin_tick(std::size_t movers, const PerTickSettings &motion) {
@@ -209,6 +213,47 @@ kinetra::AvoidanceSettings reciprocal_avoidance(const PerTickSettings &motion) {
         guaranteed_avoidance(motion.settings) ? AvoidanceGuarantee::hard : AvoidanceGuarantee::off;
     avoidance.mutation = motion.settings.geometry.guarantee_mutation;
     return avoidance;
+}
+
+namespace {
+float kept_free(const kinetra::AvoidanceAgent &standing, const kinetra::AvoidanceSettings &avoidance) {
+    return guarantee_bounds(standing, 1, avoidance).max.x - standing.position.x - standing.half_extents.x;
+}
+
+Vec2 most_wall_gap(const FloorPlan &floor, const PerTickSettings &motion) {
+    const float gap = motion.scaled(clearance_mm + border_gap_mm) + wall_gap_roundings * floor.same_point();
+    return {gap, gap};
+}
+
+float guaranteed_wall_gap(const FloorPlan &floor, const PerTickSettings &motion, const Body &body,
+                          Vec2 place) {
+    const auto avoidance = reciprocal_avoidance(motion);
+    const float thickness = motion.scaled(border_gap_mm);
+    const Vec2 around = body.half_extents + most_wall_gap(floor, motion);
+    float walls = 0;
+    for (const auto id : floor.border_index().query({place - around, place + around}))
+        walls = std::max(walls, kept_free(border_agent(id, floor.borders()[id], thickness), avoidance));
+    return thickness + walls +
+           kept_free({.position = place,
+                      .radius = bounding_radius(body),
+                      .cooperative = false,
+                      .half_extents = body.half_extents},
+                     avoidance);
+}
+}
+
+std::optional<Vec2> resting_place(const FloorPlan &floor, const PerTickSettings &motion, const Body &body,
+                                  Vec2 target) {
+    const float gap =
+        guaranteed_avoidance(motion.settings) ? guaranteed_wall_gap(floor, motion, body, target) : 0;
+    return fitting_point(floor.grid(), target, body.half_extents + Vec2{gap, gap});
+}
+
+Vec2 trip_end(const FloorPlan &floor, const PerTickSettings &motion, const Body &body, Vec2 destination) {
+    if (!guaranteed_avoidance(motion.settings) ||
+        floor.grid().clear(destination, destination, body.half_extents + most_wall_gap(floor, motion)))
+        return destination;
+    return resting_place(floor, motion, body, destination).value_or(destination);
 }
 
 bool cooperates(const Fleet &fleet, const kinetra::Body &body, std::size_t id) {

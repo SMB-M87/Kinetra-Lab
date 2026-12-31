@@ -1,4 +1,5 @@
 #include "i4sim/simulation/detail/mover_motion.h"
+#include "i4sim/simulation/detail/mover_steering.h"
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 
@@ -58,14 +59,15 @@ void Arrive::run(MoverStep &step) const {
         m.route.stop();
         return;
     }
-    if (!controlled && m.route.route().size() == 1 &&
-        distance(m.body.position, m.destination) < goals.motion.scaled(arrival_distance_mm) &&
-        length(m.body.velocity) < goals.motion.stop_speed &&
-        goals.floor.grid().clear(m.body.position, m.destination, m.body.half_extents,
+    if (controlled || m.route.route().size() != 1 || length(m.body.velocity) >= goals.motion.stop_speed)
+        return;
+    const Vec2 end = trip_end(goals.floor, goals.motion, m.body, m.destination);
+    if (distance(m.body.position, end) < goals.motion.scaled(arrival_distance_mm) &&
+        goals.floor.grid().clear(m.body.position, end, m.body.half_extents,
                                  route_ties(goals.motion.settings)) &&
         [&] {
             Body parked = m.body;
-            parked.position = m.destination;
+            parked.position = end;
             auto touches = [&](const Body &other) {
                 const auto contact = collide(parked, other, goals.motion.contact());
                 return contact && contact->penetration > 0;
@@ -73,7 +75,7 @@ void Arrive::run(MoverStep &step) const {
             return std::none_of(around.neighbor_ids.begin(), around.neighbor_ids.end(),
                                 [&](std::size_t id) { return touches(goals.fleet.movers[id].body); });
         }()) {
-        m.body.position = m.destination;
+        m.body.position = end;
         m.body.velocity = {};
         m.body.acceleration = {};
         tracking.carry = {};

@@ -1,4 +1,5 @@
 #include "i4sim/simulation/simulation.h"
+#include "i4sim/simulation/detail/mover_steering.h"
 #include "i4sim/simulation/detail/parking.h"
 #include "i4sim/simulation/detail/routing.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
@@ -6,7 +7,6 @@
 #include "i4sim/simulation/flow_metrics.h"
 #include "i4sim/simulation/run_report.h"
 
-#include <kinetra/simulation/box_route.h>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -305,14 +305,16 @@ GoalResult Simulation::send_manual(std::size_t index, Vec2 target) {
         return {GoalRejection::blocked};
     if (floor_.closed_cell(cell))
         return {GoalRejection::aisle_closed};
-    const auto goal = fitting_point(grid, target, m.body.half_extents);
+    const auto goal = resting_place(floor_, step_, m.body, target);
     if (!goal)
         return {GoalRejection::no_room};
     if (grid.path(m.body.position, *goal, m.body.half_extents, route_ties(motion_)).empty())
         return {GoalRejection::unreachable};
     if (floor_.closed_cell(grid.cell(*goal)))
         return {GoalRejection::aisle_closed};
-    goals().set(m, *goal);
+    const Vec2 home = trip_end(floor_, step_, m.body, m.parking);
+    const bool parks = home != m.parking && distance(*goal, home) <= step_.same_point(*goal, home);
+    goals().set(m, parks ? m.parking : *goal);
     m.goal_source = GoalKind::manual;
     return {};
 }
