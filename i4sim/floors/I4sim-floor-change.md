@@ -59,9 +59,9 @@ A piece is the same one when name and model are the same. Delete a mover and pla
 
 A refusal throws `FloorChangeRefused` with the reason, a `ChangeRefusal`, and the old run is untouched. `refusal_message` turns the reason into a line for the player, such as "A mover parks there.", and `BlueprintSession` shows it for a while.
 
-- **What the run is standing on:** a wall, or a new or moved mover, where a mover is or parks. Only movers that stay put count, so the old place of a moved one is free.
+- **What the run is standing on:** a wall, or a new or moved mover, where a mover is or where it started. Only movers that stay put count. Delete or move one, and its places are free, even if [another mover parks there](I4sim-parking-demand): that one gets another place.
 - **A wall on a station's stop,** or a mover without room in its new cell.
-- **A smaller floor** that would cut off a place where a mover is or parks.
+- **A smaller floor** that would cut off such a place.
 - **A closed aisle:** a wall or a smaller floor that changes any of its cells. Open the aisle first. The same goes for an aisle that is still to be closed or opened.
 - **Another kind of floor:** other sizes of cell, scale, queue length or time cap.
 - **A run with a scenario,** in `change_floor`: its goals belong to its floor.
