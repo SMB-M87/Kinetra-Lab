@@ -50,3 +50,11 @@ Every similar hosted service needs an account and a key of its own, so none is c
 ### The user's own voice
 
 Not asked for; this is what it would take. For a quick clone, one to three minutes of clean speech are enough (Starter plan). For a faithful one, at least thirty minutes and at best three hours (Creator plan, $22 a month), with a spoken check that the voice is one's own ([ElevenLabs](https://elevenlabs.io/voice-cloning)). Either way: one quiet room without echo, one microphone at a hand's width, WAV at 44.1 or 48 kHz, and English read in the tone the narrator should have, because a clone copies the delivery as well as the sound. A clone speaks as that person, so it also decides that Kinetra sounds like its maker.
+
+## The film of v0.3.0, "What I hide from you"
+
+`tools/capture/releases/v0_3_0/hidden/make.sh WORK_FOLDER VOICE_FOLDER` makes the whole film; it films only the takes the work folder lacks. `timeline.py` holds the shots, the lines and the moments; picture, voice, music and captions all read it ([#644](https://github.com/SMB-M87/Kinetra-Lab/issues/644)).
+
+- **The skater is filmed with a patch, `skater.patch`, in a worktree of its own.** The film shows tries the riders only rehearse and never ride, from a camera the game does not have. Neither belongs in Skatepark, so both stay outside it. Filming stops when the riders no longer make 33 falls in 246 tries, because the film says so.
+- **The wall's 434 pictures come out of git's history while the film is made.** `wall.json` names each by its blob; the first 49 are the ones seen large. All were looked at on 2026-12-30, and read by a text recognizer, for names, mail addresses and paths on somebody's computer: there were none.
+- **The first version that flashes by is filmed again, with the first film's own camera.** The second version's take was thrown away with it, so `film-second-cut-clip` films that opening once more.
