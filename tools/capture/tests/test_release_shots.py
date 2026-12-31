@@ -19,6 +19,7 @@ RELEASES = ROOT / "tools" / "capture" / "releases"
 DIRECTOR = RELEASES / "v0_2_0" / "director.patch"
 SHORTS = ROOT / "tools" / "capture" / "shorts" / "shorts.patch"
 EVO_MAIN = ROOT / "labs" / "evo" / "src" / "main.cpp"
+EVO_WORLD = ROOT / "labs" / "evo" / "include" / "evo" / "world.h"
 COMPILER = shutil.which(os.environ.get("CXX") or "c++")
 
 
@@ -48,6 +49,11 @@ def shots(script: Path) -> tuple[list[tuple[str, str, list[str]]], dict[str, tup
         elif len(words) >= 3 and words[0] == "world":
             worlds[words[1]] = (words[2], words[3:])
     return takes, worlds
+
+
+def meadow_half_extents() -> tuple[float, float]:
+    found = re.search(r"Vec2 half_extents\{(\d+), (\d+)\}", EVO_WORLD.read_text(encoding="utf-8"))
+    return float(found[1]), float(found[2])
 
 
 def short_shots(version: str) -> dict[str, dict[str, list]]:
@@ -196,6 +202,17 @@ class ReleaseShots(unittest.TestCase):
         _, made = worlds[world]
         self.assertEqual(made[made.index("--movement") + 1], "body")
 
+    def test_the_stream_shows_no_strip_outside_its_world(self):
+        takes, worlds = shots(RELEASES / "v0_3_0" / "shoot.sh")
+        spec, options = {name: (spec_of(spec), options) for name, spec, options in takes}["stream"]
+        _, made = worlds[Path(options[options.index("--load-world") + 1]).stem]
+        self.assertNotIn("--habitat", made, "the meadow, whose size this test reads")
+        widest = min(float(key.split(":")[1]) for key in spec["zoom"].split(","))
+        point = (float(value) for value in spec["at"].split(","))
+        for axis, at, pixels, half in zip(("sides", "top and bottom"), point, FILM_PIXELS, meadow_half_extents()):
+            with self.subTest(axis=axis):
+                self.assertLessEqual(abs(at) + pixels / 2 / widest, half, "the picture ends inside the world")
+
     @unittest.skipUnless(os.environ.get("KINETRA_EVO"), "KINETRA_EVO names no program to run the stream with")
     def test_the_stream_starts_with_a_group_passing_its_rock(self):
         takes, worlds = shots(RELEASES / "v0_3_0" / "shoot.sh")
@@ -258,6 +275,7 @@ class ReleaseShots(unittest.TestCase):
 
 
 FILM_WINDOW = r'getenv\("EVO_FILM"\) \? 1920 : 1280, std::getenv\("EVO_FILM"\) \? 1080 : 800'
+FILM_PIXELS = 1920, 1080
 STREAM_GROUP, STREAM_SPEED, STREAM_REACH = 5, 1.0, 3.0
 
 
