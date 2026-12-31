@@ -76,7 +76,7 @@ Two patches of its own are put on the copy only, never on the labs. `skater.patc
 - **A take** with more or fewer pictures than the timeline asks for.
 - **The voice:** a line that takes longer than planned, or lies less than 12 dB above the other sound.
 
-Tests check the rest before anything is filmed. `test_hidden_film.py` reads the timeline: each line falls inside its shot, cuts fall on the beat, and the numbers that are said are those that are shown. `film_takes_tests.cpp` plays Reversi, Dotio, i4sim and Evo's night without a window and counts what the lines say. `film_motion_tests.cpp` films the takes in a `graphics` build and looks at the dive and at the words that follow Dotio's player. Run them after a change to a lab.
+Tests check the rest. `test_hidden_film.py` reads the timeline: each line falls inside its shot, cuts fall on the beat, and the numbers that are said are those that are shown. `film_takes_tests.cpp` plays Reversi, Dotio, i4sim and Evo's night without a window and counts what the lines say. `film_motion_tests.cpp` films the takes in a `graphics` build and looks at the dive and at the words that follow Dotio's player. Run them after a change to a lab.
 
 ## Change the film
 
@@ -153,7 +153,7 @@ The worlds of the first film grow from creatures that were taught in Evo's schoo
 
 So before filming, `footage.sh` runs checks that live the worlds without a window. Most follow the film's story: Ina's four children, the first night, the stone over the ford, the village, the sixth night, the grazer that the hand moves and the fire that its flood puts out, the fifty-seven, and the line that dies out. They read the takes from `shoot.sh` and see whether each event falls in the pictures that show it. Two more do the same for `stream` and `energy`. If one fails, nothing is filmed, and you are told to pick the scene again.
 
-CI never runs these checks, not even on `main`. They judge a choice of scene and not the code. The [impact table](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/verify/impact.md) names them only for a change to a version's folder or to the checks themselves. To run them by hand, in a `graphics` build, where they take less than a minute (in a `dev` build several minutes):
+CI never runs these checks, not even on `main`. They judge a scene, not the code. The [impact table](https://github.com/SMB-M87/Kinetra-Lab/blob/main/tools/verify/impact.md) names them only for a change to a version's folder or to the checks themselves. To run them by hand, in a `graphics` build, where they take less than a minute (in a `dev` build several minutes):
 
 ```sh
 cmake --build --preset graphics --target kinetra_evo
