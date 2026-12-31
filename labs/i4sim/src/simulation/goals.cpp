@@ -97,7 +97,7 @@ void Goals::end_yield(std::size_t yielding) {
     fleet.progress[yielding].best_remaining = std::min(fleet.progress[yielding].best_remaining, closest);
 }
 Vec2 Goals::approach(const Mover &m, Vec2 target) const {
-    const bool at_target = distance(m.body.position, target) <= motion.scaled(waypoint_reach_mm);
+    const bool at_target = m.away_from(target) <= motion.scaled(waypoint_reach_mm);
     return target - (at_target ? m.parking : m.body.position);
 }
 PlaceOrder Goals::place_order(Vec2 travel) const {
