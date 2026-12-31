@@ -175,7 +175,7 @@ struct Dive {
     static constexpr double lead_seconds = 1754;
     static constexpr std::uint32_t creature = 822;
     static constexpr float larger = 5;
-    static constexpr WorldStaging whole_land{Land::view, {-15, 2}, 112};
+    static constexpr WorldStaging whole_land{Land::view, {-15, 2}, 90};
     static constexpr int pictures = 154, begun_before = 26, lands_at = 146;
 };
 

@@ -18,7 +18,7 @@ using kinetra::Vec2;
 
 constexpr Vec2 picture{1920, 1080};
 constexpr float panels_out_of_sight = 5;
-constexpr float how_deep = 5.2f;
+constexpr float how_deep = 5.05f;
 constexpr std::uint64_t ticks_a_step_before = 100;
 
 evo::World land() {
