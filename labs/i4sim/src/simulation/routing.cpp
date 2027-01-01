@@ -93,7 +93,7 @@ bool leg_open(const FloorPlan &floor, Vec2 position, std::span<const Vec2> remai
 }
 bool goes_round_corners(const FloorPlan &floor, const Mover &m, const PerTickSettings &motion, Vec2 target) {
     return motion.settings.path_planning ||
-           (m.stepped_aside && target == m.destination &&
+           (m.stepped_aside &&
             !floor.grid().clear(m.body.position, target, m.body.half_extents, route_ties(motion.settings)));
 }
 std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion,
@@ -111,7 +111,8 @@ std::vector<bool> stops_in_reach(const FloorPlan &floor, const Mover &m, const P
                                  std::span<const Vec2> stops) {
     const auto &grid = floor.grid();
     const auto ties = route_ties(motion.settings);
-    const bool edges_open = ties == RouteTies::travel, straight = !motion.settings.path_planning;
+    const bool edges_open = ties == RouteTies::travel,
+               straight = !motion.settings.path_planning && !m.stepped_aside;
     const float rounding = edges_open ? floor.same_point() : 0;
     const Vec2 position = m.body.position, extent = m.body.half_extents;
     const auto inside = floor.closed_aisles_at(position);
@@ -142,7 +143,9 @@ std::vector<bool> stops_in_reach(const FloorPlan &floor, const Mover &m, const P
 
     const auto arrives = [&](Vec2 stop) {
         const int own = grid.cell(stop);
-        if (own < 0 || !open(own) || (straight && floor.crosses_closed(position, {&stop, 1}, inside)))
+        if (own < 0 || !open(own) ||
+            (!goes_round_corners(floor, m, motion, stop) &&
+             floor.crosses_closed(position, {&stop, 1}, inside)))
             return false;
         const auto around = open_cells_around(grid, stop, rounding, 1);
         const auto touched = open_cells_around(grid, stop, rounding, 0);

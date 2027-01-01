@@ -22,14 +22,6 @@ void Goals::set(Mover &m, Vec2 target) {
     set(m, target, {});
 }
 void Goals::set(Mover &m, Vec2 target, std::vector<Vec2> route) {
-    if (target != m.destination)
-        m.stepped_aside = false;
-    drive(m, target, std::move(route));
-}
-void Goals::bring_back(Mover &m, Vec2 target) {
-    drive(m, target, {});
-}
-void Goals::drive(Mover &m, Vec2 target, std::vector<Vec2> route) {
     traffic.cancel_corridor_recovery(fleet, fleet.index(m), tick);
     passing.cancel(floor, fleet, motion, fleet.index(m), tick, log);
     if (m.goal_source == GoalKind::parking_staging || m.goal_source == GoalKind::making_way)
@@ -48,10 +40,10 @@ void Goals::drive(Mover &m, Vec2 target, std::vector<Vec2> route) {
     tracking.make_way_braking = false;
 }
 void Goals::resume(Mover &m, Vec2 target) {
-    bring_back(m, target);
+    set(m, target);
     if (m.lifecycle == MoverLifecycle::unreachable)
         if (auto route = route_over_own_cell(m, target); !route.empty())
-            drive(m, target, std::move(route));
+            set(m, target, std::move(route));
 }
 bool Goals::reaches(const Mover &m, Vec2 target) const {
     if (!PlacesInReach(floor, m.body.position, m.body.half_extents).may_reach(target))
@@ -275,7 +267,7 @@ void Goals::coordinate_parking() {
             continue;
         if (!conflict(m)) {
             if (staging) {
-                bring_back(m, m.parking);
+                set(m, m.parking);
                 driving.reset();
             }
             continue;
