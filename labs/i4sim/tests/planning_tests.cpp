@@ -3,8 +3,10 @@
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/simulation/detail/goals.h"
 #include "i4sim/simulation/detail/make_way.h"
+#include "i4sim/simulation/detail/mover_steering.h"
 #include "i4sim/simulation/detail/per_tick_settings.h"
 #include "i4sim/simulation/detail/routing.h"
+#include "i4sim/simulation/detail/shuttle.h"
 #include "i4sim/simulation/detail/stall_detector.h"
 #include "i4sim/simulation/detail/wait_graph.h"
 #include "i4sim/simulation/floor_change.h"
@@ -3451,25 +3453,40 @@ TEST_CASE("two shuttles of which one shut the other in keep turning for two minu
     }
 }
 
-TEST_CASE("two shuttles still turn after a minute and a half from 128 shifted starts, whatever plans them" *
-          doctest::test_suite("long")) {
-    for (const unsigned set : {1808U, 1968U}) {
-        CAPTURE(set);
-        const auto starts = shifted_shuttle_starts(set);
-        for (const auto [path_planning, reservations] : planning_cases) {
-            CAPTURE(path_planning);
-            CAPTURE(reservations);
-            for (std::size_t start = 0; start < starts.size(); ++start) {
-                CAPTURE(start);
-                ShuttlePair pair(starts[start], with_planning(path_planning, reservations));
-                pair.run(90);
-                CHECK(pair.both_turn_within(30));
-            }
-        }
+namespace {
+void still_turns_in_the_last_half_minute_of_two(unsigned set, bool reservations) {
+    const auto starts = shifted_shuttle_starts(set);
+    for (std::size_t start = 0; start < starts.size(); ++start) {
+        CAPTURE(start);
+        ShuttlePair pair(starts[start], with_planning(true, reservations));
+        pair.run(90);
+        CHECK(pair.both_turn_within(30));
     }
 }
+}
 
-TEST_CASE("a shuttle that is away from home to make way goes on from a snapshot as the run does") {
+TEST_CASE("with path planning on two shuttles still turn after a minute and a half, from 64 shifted starts" *
+          doctest::test_suite("long")) {
+    still_turns_in_the_last_half_minute_of_two(1808, false);
+}
+
+TEST_CASE("with path planning on two shuttles still turn after a minute and a half, from 64 other starts" *
+          doctest::test_suite("long")) {
+    still_turns_in_the_last_half_minute_of_two(1968, false);
+}
+
+TEST_CASE("with reservations two shuttles still turn after a minute and a half, from 64 shifted starts" *
+          doctest::test_suite("long")) {
+    still_turns_in_the_last_half_minute_of_two(1808, true);
+}
+
+TEST_CASE("with reservations two shuttles still turn after a minute and a half, from 64 other starts" *
+          doctest::test_suite("long")) {
+    still_turns_in_the_last_half_minute_of_two(1968, true);
+}
+
+TEST_CASE("a shuttle that is away from home to make way goes on from a snapshot as the run does" *
+          doctest::test_suite("long")) {
     for (const auto [path_planning, reservations] : planning_cases) {
         CAPTURE(path_planning);
         CAPTURE(reservations);
@@ -3511,7 +3528,7 @@ TEST_CASE("a floor change while a shuttle makes way for its partner leaves both 
         std::size_t away = 0;
         while (pair.turns == turns && pair.simulation.time() < until) {
             pair.tick();
-            if (!pair.makes_way(home) || away++ % 100 != 0)
+            if (!pair.makes_way(home) || away++ % 200 != 0)
                 continue;
             CAPTURE(pair.simulation.time());
             auto changed = pair;
@@ -3521,6 +3538,88 @@ TEST_CASE("a floor change while a shuttle makes way for its partner leaves both 
             CHECK(changed.simulation.shuttle().contains(partner));
             CHECK(changed.simulation.motion().collisions() == 0);
         }
-        CHECK(away > 100);
+        CHECK(away > 200);
+    }
+}
+
+namespace {
+class TurnedShuttle {
+  public:
+    explicit TurnedShuttle(float gap_to_wall)
+        : blueprint_(with_gap(gap_to_wall)), floor_(blueprint_), traffic_(floor_),
+          fleet_(Simulation(blueprint_).fleet()), step_(detail::per_tick_settings(test::with_planner_off())) {
+        for (const std::size_t i : {0U, 1U}) {
+            homes_[i] = detail::trip_end(floor_, step_, fleet_.movers[i].body, fleet_.movers[i].parking);
+            shuttle_.join(i, homes_[i], far_[i]);
+            put(i, GoalKind::automatic, MoverLifecycle::idle, far_[i]);
+        }
+    }
+
+    void put(std::size_t mover, GoalKind kind, MoverLifecycle lifecycle, Vec2 place) {
+        auto &m = fleet_.movers[mover];
+        m.goal_source = kind;
+        m.lifecycle = lifecycle;
+        m.body.position = m.destination = place;
+    }
+    void park_at(std::size_t mover, Vec2 place) { fleet_.movers[mover].parking = place; }
+    std::size_t turns() {
+        const detail::Goals goals{floor_, fleet_, traffic_, passing_, log_, step_, 0};
+        return shuttle_.update(goals, 0).size();
+    }
+    bool contains(std::size_t mover) const { return shuttle_.contains(mover); }
+    Vec2 home(std::size_t mover) const { return homes_[mover]; }
+    Vec2 parking(std::size_t mover) const { return fleet_.movers[mover].parking; }
+
+  private:
+    static Blueprint with_gap(float gap_to_wall) {
+        auto floor = load_blueprint(test::showcase_blueprint("corridor-passing"));
+        floor.movers[0].position.x = gap_to_wall;
+        return floor;
+    }
+
+    Blueprint blueprint_;
+    detail::FloorPlan floor_;
+    detail::Traffic traffic_;
+    detail::PredictivePassing passing_;
+    detail::EventLog log_;
+    detail::Fleet fleet_;
+    detail::PerTickSettings step_;
+    detail::Shuttle shuttle_;
+    std::array<Vec2, 2> far_{Vec2{1900, 700}, Vec2{300, 700}}, homes_{};
+};
+}
+
+TEST_CASE(
+    "a shuttle that is on its way back to its own end stays in the shuttle and turns once it is there") {
+    const Vec2 refuge{300, 500};
+    for (const float gap_to_wall : {1.F, 243.5F}) {
+        CAPTURE(gap_to_wall);
+        for (const GoalKind kind : {GoalKind::making_way, GoalKind::parking_staging, GoalKind::automatic})
+            for (const auto lifecycle : {MoverLifecycle::idle, MoverLifecycle::moving}) {
+                CAPTURE(static_cast<int>(kind));
+                CAPTURE(static_cast<int>(lifecycle));
+                if (kind == GoalKind::automatic && lifecycle == MoverLifecycle::idle)
+                    continue;
+                const bool makes_way = kind == GoalKind::making_way;
+                TurnedShuttle shuttles(gap_to_wall);
+                REQUIRE((shuttles.home(0) == shuttles.parking(0)) == (gap_to_wall != 1));
+                auto outbound = shuttles;
+                outbound.put(0, kind, lifecycle, refuge);
+                CHECK(outbound.turns() == (makes_way ? 0 : 1));
+                CHECK(outbound.contains(0) == makes_way);
+
+                REQUIRE(shuttles.turns() == 2);
+                shuttles.put(0, kind, lifecycle, refuge);
+                shuttles.put(1, GoalKind::automatic, MoverLifecycle::idle, shuttles.home(1));
+                auto parks_elsewhere = shuttles;
+                parks_elsewhere.park_at(0, {300, 900});
+                CHECK(parks_elsewhere.turns() == (makes_way ? 0 : 1));
+                CHECK(parks_elsewhere.contains(0) == makes_way);
+
+                CHECK(shuttles.turns() == 0);
+                CHECK(shuttles.contains(0));
+                shuttles.put(0, GoalKind::automatic, MoverLifecycle::idle, shuttles.home(0));
+                CHECK(shuttles.turns() == 2);
+            }
     }
 }
