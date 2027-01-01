@@ -307,7 +307,7 @@ void install_route(Goals &goals, std::size_t index, std::vector<Vec2> route, Goa
     auto &m = goals.fleet.movers[index];
     goals.set(m, route.back());
     m.goal_source = kind;
-    m.stepped_aside = m.stepped_aside || (kind == GoalKind::making_way && on_graph(goals));
+    m.stepped_aside = m.stepped_aside || on_graph(goals);
     m.route.follow(std::move(route));
     m.lifecycle = MoverLifecycle::moving;
     auto &progress = goals.fleet.progress[index];

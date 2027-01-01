@@ -111,8 +111,7 @@ std::vector<bool> stops_in_reach(const FloorPlan &floor, const Mover &m, const P
                                  std::span<const Vec2> stops) {
     const auto &grid = floor.grid();
     const auto ties = route_ties(motion.settings);
-    const bool edges_open = ties == RouteTies::travel,
-               straight = !motion.settings.path_planning && !m.stepped_aside;
+    const bool edges_open = ties == RouteTies::travel, straight = !motion.settings.path_planning;
     const float rounding = edges_open ? floor.same_point() : 0;
     const Vec2 position = m.body.position, extent = m.body.half_extents;
     const auto inside = floor.closed_aisles_at(position);
