@@ -69,19 +69,17 @@ void tick(Simulation &simulation, double seconds) {
         simulation.tick();
 }
 
-Simulation second_waits_before_first(const Blueprint &floor, const MotionSettings &motion,
-                                     std::optional<Vec2> by_hand = {}) {
+Simulation started(const Blueprint &floor, const MotionSettings &motion) {
     Simulation simulation(floor);
     simulation.set_workload(false);
     simulation.record_events(true);
     simulation.configure_motion(motion);
     simulation.run();
+    return simulation;
+}
+
+void let_second_wait_before_first(Simulation &simulation) {
     const auto &movers = simulation.fleet().movers;
-    if (by_hand) {
-        REQUIRE(simulation.move_to(second, *by_hand));
-        tick(simulation, 3);
-        REQUIRE(movers[second].body.position == *by_hand);
-    }
     for (std::size_t other = second; other < movers.size(); ++other)
         simulation.toggle_mover(other);
     simulation.add_product(ProductKind::trimmer);
@@ -102,6 +100,17 @@ Simulation second_waits_before_first(const Blueprint &floor, const MotionSetting
     REQUIRE(movers[second].product);
     REQUIRE(movers[second].body.position.y == station.y);
     simulation.toggle_mover(first);
+}
+
+Simulation second_waits_before_first(const Blueprint &floor, const MotionSettings &motion,
+                                     std::optional<Vec2> by_hand = {}) {
+    auto simulation = started(floor, motion);
+    if (by_hand) {
+        REQUIRE(simulation.move_to(second, *by_hand));
+        tick(simulation, 3);
+        REQUIRE(simulation.fleet().movers[second].body.position == *by_hand);
+    }
+    let_second_wait_before_first(simulation);
     return simulation;
 }
 
