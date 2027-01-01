@@ -302,18 +302,26 @@ TEST_CASE("simultaneous passing pairs under reciprocal steering arrive at the sa
 
 TEST_CASE(
     "a narrow aisle under reciprocal steering lets both movers arrive at the same times at every step") {
-    check_convergence("narrow aisle", narrow_aisle, plain_reciprocal());
+    const auto passing = [](const MotionSettings &motion, unsigned steps_per_second) {
+        auto result = narrow_aisle(motion, steps_per_second);
+        CHECK_MESSAGE(!result.plans.starts_with("plans=0 "), "The movers never formed a passing plan");
+        return result;
+    };
+    check_convergence("narrow aisle", passing, i4sim::test::with_planner_off());
 }
 
 TEST_CASE("guaranteed avoidance keeps every pressure scenario free of contact without SAFETY STOP") {
-    auto motion = plain_reciprocal();
-    motion.geometry.guaranteed_avoidance = true;
+    const auto motion = i4sim::test::with_planner_off();
     for (const auto &scenario : {i4sim::test::three_oncoming_scenario(),
                                  i4sim::test::lane_intrusion_scenario(), i4sim::test::lane_stop_scenario(),
                                  i4sim::test::simultaneous_scenario(), i4sim::test::narrow_aisle_scenario()})
         for (const unsigned steps : {200u, 800u}) {
             INFO(scenario.fixture << " at " << steps << " steps per second");
-            const auto outcome = run(scenario, motion, steps, [](const Simulation &) {});
+            bool passed = false;
+            const auto outcome = run(scenario, motion, steps, [&](const Simulation &simulation) {
+                passed = passed || simulation.passing().pairs() > 0;
+            });
+            CHECK_MESSAGE(passed, "No pair ever held a passing plan");
             CHECK(outcome.line.find(" contact_ticks=0 ") != std::string::npos);
         }
 }

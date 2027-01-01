@@ -17,6 +17,7 @@
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/event_counts.h"
 #include "i4sim/testing/named_motion.h"
+#include "i4sim/testing/policy_work.h"
 #include "i4sim/testing/recorder.h"
 #include "i4sim/testing/room_floor.h"
 #include "i4sim/testing/showcase.h"
@@ -400,16 +401,19 @@ TEST_CASE("crossing admission works for every approach orientation") {
             m.position = Vec2{700, 700} + kinetra::rotated(m.position + half - Vec2{700, 700}, angle) - half;
         Simulation rotated(b);
         rotated.set_workload(false);
-        auto config = rotated.motion_settings();
-        config.profile = SteeringProfile::reciprocal;
+        auto config = i4sim::test::with_planner_off();
         config.junction_traffic = true;
         rotated.configure_motion(config);
         REQUIRE_MESSAGE((rotated.move_to(0, Vec2{700, 700} + kinetra::rotated({400, 0}, angle)) &&
                          rotated.move_to(1, Vec2{700, 700} + kinetra::rotated({0, 400}, angle))),
                         "Rotated crossing goal rejected");
         rotated.run();
-        for (int t = 0; t < 1500; ++t)
+        bool waited = false;
+        for (int t = 0; t < 1500; ++t) {
             rotated.tick();
+            waited = waited || rotated.fleet().junction_waiting() > 0;
+        }
+        CHECK_MESSAGE(waited, "Crossing admission never held a mover");
         CHECK_MESSAGE((!rotated.fleet().movers[0].moving() && !rotated.fleet().movers[1].moving() &&
                        rotated.motion().collisions() == 0),
                       "Crossing admission depended on approach orientation");
@@ -421,16 +425,19 @@ TEST_CASE("a T-junction admits a turning movement") {
     tee_blueprint.zones.push_back({"closed south", {600, 800}, {200, 600}});
     Simulation tee(tee_blueprint);
     tee.set_workload(false);
-    auto config = tee.motion_settings();
-    config.profile = SteeringProfile::reciprocal;
+    auto config = i4sim::test::with_planner_off();
     config.junction_traffic = true;
     tee.configure_motion(config);
     CHECK_MESSAGE(
         (tee.floor_plan().junction_count() == 1 && tee.move_to(0, {1100, 700}) && tee.move_to(1, {300, 700})),
         "T-junction detection or goals failed");
     tee.run();
-    for (int t = 0; t < 2000; ++t)
+    bool waited = false;
+    for (int t = 0; t < 2000; ++t) {
         tee.tick();
+        waited = waited || tee.fleet().junction_waiting() > 0;
+    }
+    CHECK_MESSAGE(waited, "The T-junction never held a mover");
     CHECK_MESSAGE((!tee.fleet().movers[0].moving() && !tee.fleet().movers[1].moving() &&
                    tee.motion().collisions() == 0),
                   "T-junction admission failed to clear a turning movement");
@@ -438,8 +445,9 @@ TEST_CASE("a T-junction admits a turning movement") {
 
 TEST_CASE("a cancelled approach releases its junction admission") {
     Simulation cancelled(crossing_fixture());
-    start_crossing(cancelled, true, cancelled.motion_settings());
+    start_crossing(cancelled, true, i4sim::test::with_planner_off());
     cancelled.tick();
+    REQUIRE_MESSAGE(cancelled.fleet().junction_waiting() == 1, "The crossing admitted both movers");
     REQUIRE_MESSAGE(cancelled.move_to(0, {100, 700}), "Cancelled approach goal rejected");
     for (int t = 0; t < 1000; ++t)
         cancelled.tick();
@@ -3316,11 +3324,18 @@ TEST_CASE("PREPARE ROUTES switched off follows each route in the mover's own ste
         CAPTURE(coordinated);
         Simulation prepared(corridor_fixture()), unprepared(corridor_fixture());
         for (auto *s : {&prepared, &unprepared})
-            start_corridor(*s, coordinated, {1900, 700}, {300, 700});
+            start_corridor(*s, coordinated, {1900, 700}, {300, 700}, i4sim::test::with_planner_off());
         unprepared.switch_system(detail::motion_system::prepare_routes, false);
         i4sim::test::Recorder prepared_run, unprepared_run;
-        prepared_run.run(prepared, 6000);
-        unprepared_run.run(unprepared, 6000);
+        i4sim::test::PolicyWork prepared_work, unprepared_work;
+        for (int tick = 0; tick < 6000; ++tick) {
+            prepared_run.step(prepared);
+            prepared_work.observe(prepared);
+            unprepared_run.step(unprepared);
+            unprepared_work.observe(unprepared);
+        }
+        CHECK((prepared_work.corridor_stops > 0) == coordinated);
+        CHECK((unprepared_work.corridor_stops > 0) == coordinated);
         if (!coordinated)
             CHECK(prepared_run.summary(prepared) == unprepared_run.summary(unprepared));
         for (const auto &m : unprepared.fleet().movers) {
@@ -3331,13 +3346,13 @@ TEST_CASE("PREPARE ROUTES switched off follows each route in the mover's own ste
 }
 
 TEST_CASE("every catalog floor runs with both switchable systems off" * doctest::test_suite("long")) {
+    const MotionSettings today;
     for (const auto &file : discover_blueprints(default_blueprint_directory())) {
-        for (const auto profile : {SteeringProfile::reciprocal, SteeringProfile::original}) {
+        for (auto motion : {today, i4sim::test::with_planner_off(), i4sim::test::with_original()}) {
             CAPTURE(file);
-            CAPTURE(profile_name(profile));
+            CAPTURE(profile_name(motion.profile));
+            CAPTURE(motion.path_planning);
             Simulation s(load_blueprint(file));
-            auto motion = s.motion_settings();
-            motion.profile = profile;
             motion.junction_traffic = motion.corridor_traffic = motion.right_of_way = true;
             s.configure_motion(motion);
             for (const auto &system : detail::motion_systems)
@@ -3718,7 +3733,9 @@ TEST_CASE("each showcase scene runs exactly like its hand-configured setup" * do
         SteeringProfile profile;
         void (*enable)(MotionSettings &);
         std::vector<Vec2> goals;
+        std::uint64_t i4sim::test::PolicyWork::*shown{};
     };
+    using i4sim::test::PolicyWork;
     const auto passing = [](MotionSettings &m) {
         m.predictive_passing = true;
         m.heatmap = false;
@@ -3727,16 +3744,23 @@ TEST_CASE("each showcase scene runs exactly like its hand-configured setup" * do
         {"junction-crossing",
          SteeringProfile::reciprocal,
          [](MotionSettings &m) { m.junction_traffic = true; },
-         {{1100, 700}, {700, 1100}}},
+         {{1100, 700}, {700, 1100}},
+         &PolicyWork::junction_stops},
         {"corridor-passing",
          SteeringProfile::reciprocal,
          [](MotionSettings &m) { m.corridor_traffic = true; },
-         {{1900, 700}, {300, 700}}},
+         {{1900, 700}, {300, 700}},
+         &PolicyWork::corridor_stops},
         {"corridor-recovery",
          SteeringProfile::reciprocal,
          [](MotionSettings &m) { m.corridor_traffic = true; },
-         {{1900, 700}, {300, 700}}},
-        {"predictive-passing", SteeringProfile::reciprocal, passing, {{1900, 800}, {500, 800}}},
+         {{1900, 700}, {300, 700}},
+         &PolicyWork::corridor_retreats},
+        {"predictive-passing",
+         SteeringProfile::reciprocal,
+         passing,
+         {{1900, 800}, {500, 800}},
+         &PolicyWork::passing},
         {"h-crossing",
          SteeringProfile::reciprocal,
          [](MotionSettings &m) {
@@ -3755,33 +3779,47 @@ TEST_CASE("each showcase scene runs exactly like its hand-configured setup" * do
          {{1100, 300}}},
     };
     constexpr std::uint64_t ticks = 6000;
-    for (const auto &scene : scenes) {
-        CAPTURE(scene.name);
-        const auto file = i4sim::test::showcase_blueprint(scene.name);
-        MotionSettings motion;
-        motion.profile = scene.profile;
-        scene.enable(motion);
-        Simulation by_hand(load_blueprint(file));
-        by_hand.set_workload(false);
-        by_hand.configure_motion(motion);
-        const auto send = [&](std::size_t mover, Vec2 goal) {
-            return load_scenario(file)->repeat == ScenarioRepeat::shuttle ? by_hand.shuttle(mover, goal)
-                                                                          : by_hand.move_to(mover, goal);
-        };
-        for (std::size_t mover = 0; mover < scene.goals.size(); ++mover)
-            REQUIRE(send(mover, scene.goals[mover]));
-        by_hand.run();
-        i4sim::test::Recorder hand_recorder;
-        hand_recorder.run(by_hand, ticks);
+    for (const bool planner_off : {false, true})
+        for (const auto &scene : scenes) {
+            CAPTURE(planner_off);
+            CAPTURE(scene.name);
+            const auto file = i4sim::test::showcase_blueprint(scene.name);
+            auto scenario = load_scenario(file);
+            REQUIRE(scenario);
+            MotionSettings motion;
+            motion.profile = scene.profile;
+            scene.enable(motion);
+            if (planner_off) {
+                motion = i4sim::test::with_planner_off(motion);
+                scenario->motion = i4sim::test::with_planner_off(scenario->motion);
+            }
+            Simulation by_hand(load_blueprint(file));
+            by_hand.set_workload(false);
+            by_hand.configure_motion(motion);
+            const auto send = [&](std::size_t mover, Vec2 goal) {
+                return scenario->repeat == ScenarioRepeat::shuttle ? by_hand.shuttle(mover, goal)
+                                                                   : by_hand.move_to(mover, goal);
+            };
+            for (std::size_t mover = 0; mover < scene.goals.size(); ++mover)
+                REQUIRE(send(mover, scene.goals[mover]));
+            by_hand.run();
+            i4sim::test::Recorder hand_recorder;
+            hand_recorder.run(by_hand, ticks);
 
-        Simulation from_scenario(load_blueprint(file));
-        apply_scenario(*load_scenario(file), from_scenario);
-        from_scenario.run();
-        i4sim::test::Recorder scenario_recorder;
-        scenario_recorder.run(from_scenario, ticks);
+            Simulation from_scenario(load_blueprint(file));
+            apply_scenario(*scenario, from_scenario);
+            from_scenario.run();
+            i4sim::test::Recorder scenario_recorder;
+            PolicyWork work;
+            for (std::uint64_t tick = 0; tick < ticks; ++tick) {
+                scenario_recorder.step(from_scenario);
+                work.observe(from_scenario);
+            }
 
-        CHECK(scenario_recorder.summary(from_scenario) == hand_recorder.summary(by_hand));
-    }
+            CHECK(scenario_recorder.summary(from_scenario) == hand_recorder.summary(by_hand));
+            if (planner_off && scene.shown)
+                CHECK_MESSAGE(work.*scene.shown > 0, "The scene's policy never held a mover");
+        }
 }
 
 TEST_CASE("shuttling movers turn together after the pause") {
@@ -3839,7 +3877,7 @@ TEST_CASE("shuttling movers turn together after the pause") {
 TEST_CASE("a manual goal ends shuttling for that mover only") {
     Simulation s(crossing_fixture());
     s.set_workload(false);
-    auto motion = s.motion_settings();
+    auto motion = i4sim::test::with_planner_off();
     motion.junction_traffic = true;
     s.configure_motion(motion);
     const auto west_start = s.fleet().movers[0].body.position;
@@ -3856,12 +3894,16 @@ TEST_CASE("a manual goal ends shuttling for that mover only") {
     CHECK_FALSE(s.shuttle().contains(1));
     CHECK(s.shuttle().contains(0));
     s.run();
+    bool waited = false;
     const auto run_until_idle = [&](std::size_t mover) {
-        for (int tick = 0; tick < 5000 && s.fleet().movers[mover].lifecycle != MoverLifecycle::idle; ++tick)
+        for (int tick = 0; tick < 5000 && s.fleet().movers[mover].lifecycle != MoverLifecycle::idle; ++tick) {
             s.tick();
+            waited = waited || s.fleet().junction_waiting() > 0;
+        }
         REQUIRE(s.fleet().movers[mover].lifecycle == MoverLifecycle::idle);
     };
     run_until_idle(0);
+    CHECK_MESSAGE(waited, "The movers did not meet at the junction");
     for (std::uint64_t tick = 0; tick < shuttle_pause_steps; ++tick)
         s.tick();
     CHECK_MESSAGE(s.fleet().movers[0].moving(), "The remaining shuttling mover did not turn on its own");
@@ -4990,12 +5032,13 @@ TEST_CASE("a scenario refuses a removed profile in any case and safetyStop with 
 }
 
 TEST_CASE("changing motion settings while running equals pausing around the change") {
-    auto paused_change = passing_pair(passing_motion(SteeringProfile::reciprocal), false);
+    auto paused_change = passing_pair(passing_with_planner_off(), false);
     auto running_change = paused_change;
     for (int tick = 0; tick < 200; ++tick) {
         paused_change.tick();
         running_change.tick();
     }
+    REQUIRE(paused_change.passing().pairs() == 1);
     auto config = paused_change.motion_settings();
     config.profile = SteeringProfile::original;
     paused_change.pause();
@@ -6227,15 +6270,21 @@ TEST_CASE("right of way runs from the first tick of a scene whose movers already
     const auto file = i4sim::test::showcase_blueprint("corridor-passing");
     auto scenario = load_scenario(file);
     REQUIRE(scenario);
+    scenario->motion = i4sim::test::with_planner_off(scenario->motion);
     scenario->motion.right_of_way = true;
     Simulation simulation(load_blueprint(file));
     apply_scenario(*scenario, simulation);
     REQUIRE(simulation.motion_settings().right_of_way);
     REQUIRE(std::any_of(simulation.fleet().movers.begin(), simulation.fleet().movers.end(),
                         [](const Mover &mover) { return mover.moving(); }));
+    REQUIRE(detail::policies_in_force(simulation.motion_settings()).right_of_way);
     simulation.run();
-    for (int tick = 0; tick < 50; ++tick)
+    std::size_t waited = 0;
+    for (int tick = 0; tick < 50; ++tick) {
         REQUIRE_NOTHROW(simulation.tick());
+        waited += simulation.fleet().corridor_waiting();
+    }
+    CHECK(waited > 0);
 }
 
 TEST_CASE("make way clears the recorded 4320x2400 departure" * doctest::test_suite("long")) {
