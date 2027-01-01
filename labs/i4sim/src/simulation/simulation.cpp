@@ -295,7 +295,7 @@ GoalResult Simulation::shuttle(std::size_t index, Vec2 target) {
     return result;
 }
 void Simulation::turn_shuttle() {
-    for (const auto &leg : shuttle_.update(fleet_.movers, ticks_, steps_in(shuttle_pause_seconds, motion_)))
+    for (const auto &leg : shuttle_.update(goals(), steps_in(shuttle_pause_seconds, motion_)))
         if (!send_manual(leg.mover, leg.destination))
             shuttle_.leave(leg.mover);
 }
@@ -341,7 +341,7 @@ void Simulation::tick() {
         floor_.update_heatmap(fleet_.movers, motion_.heatmap, route_ties(motion_));
     auto goals_now = goals();
     if (motion_.planning.demand_parking)
-        leave_shut_parking(goals_now, production_);
+        leave_shut_parking(goals_now, production_, shuttle_);
     goals_now.coordinate_parking();
     if (plans_drive(motion_)) {
         planning_.update(floor_, fleet_, step_, time_at(ticks_ - 1));

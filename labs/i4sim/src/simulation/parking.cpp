@@ -84,16 +84,17 @@ void exchange_parking(Fleet &fleet, std::size_t a, std::size_t b) {
     std::vector<bool>::swap(fleet.enclosed[a], fleet.enclosed[b]);
 }
 
-std::optional<std::size_t> who_moves_up(const Goals &goals, std::size_t mover) {
+std::optional<std::size_t> who_moves_up(const Goals &goals, std::size_t mover, const Shuttle &shuttle) {
     const auto &fleet = goals.fleet;
     const auto &m = fleet.movers[mover];
     std::optional<std::size_t> nearest;
     float least = std::numeric_limits<float>::infinity();
     for (std::size_t index = 0; index < fleet.movers.size(); ++index) {
         const auto &parked = fleet.movers[index];
-        if (index == mover || parked.moving() || parked.operator_held || parked.product ||
-            parked.goal_source != GoalKind::automatic || parked.body.half_extents != m.body.half_extents ||
-            !heads_for_parking(parked, goals.motion) || distance(parked.body.position, m.parking) >= least)
+        if (index == mover || shuttle.contains(index) || parked.moving() || parked.operator_held ||
+            parked.product || parked.goal_source != GoalKind::automatic ||
+            parked.body.half_extents != m.body.half_extents || !heads_for_parking(parked, goals.motion) ||
+            distance(parked.body.position, m.parking) >= least)
             continue;
         const auto others = parked_soon(fleet, goals.motion, mover, index);
         const auto up = way_to(goals, parked, m.parking, others);
@@ -167,12 +168,12 @@ Vec2 waiting_place(Goals &goals, std::size_t mover, Vec2 target) {
     return goals.holding_position(m, target);
 }
 
-void leave_shut_parking(Goals &goals, const Production &production) {
+void leave_shut_parking(Goals &goals, const Production &production, const Shuttle &shuttle) {
     auto &fleet = goals.fleet;
     for (std::size_t index = 0; index < fleet.movers.size(); ++index) {
         auto &m = fleet.movers[index];
         const bool cut_off = m.lifecycle == MoverLifecycle::unreachable;
-        if ((goals.tick + index) % goals.motion.replan != 0 || m.operator_held ||
+        if ((goals.tick + index) % goals.motion.replan != 0 || shuttle.contains(index) || m.operator_held ||
             (!cut_off && (m.product || !m.moving())) || m.goal_source != GoalKind::automatic ||
             !heads_for_parking(m, goals.motion))
             continue;
@@ -184,7 +185,7 @@ void leave_shut_parking(Goals &goals, const Production &production) {
         const Vec2 shut = m.parking;
         take_parking(goals, index, m.product ? std::vector<Vec2>{} : production.first_stops(goals.floor));
         if (const auto neighbour =
-                m.parking == shut && !m.product ? who_moves_up(goals, index) : std::nullopt) {
+                m.parking == shut && !m.product ? who_moves_up(goals, index, shuttle) : std::nullopt) {
             exchange_parking(fleet, index, *neighbour);
             goals.set(fleet.movers[*neighbour], shut);
         }

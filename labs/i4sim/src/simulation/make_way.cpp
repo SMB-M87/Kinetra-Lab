@@ -97,16 +97,16 @@ bool must_park_on(const Goals &goals, const Mover &m, const Mover &standing) {
                               standing.body);
 }
 
-bool can_make_way_for(const Goals &goals, const Mover &standing, const Mover &m) {
-    return can_make_way(goals, standing) &&
-           !(at_hand_goal(goals, standing) && must_park_on(goals, m, standing));
+bool can_make_way_for(const Goals &goals, const Shuttle &shuttle, const Mover &standing, std::size_t index) {
+    return can_make_way(goals, standing) && (shuttle.contains(index) || !at_hand_goal(goals, standing) ||
+                                             !must_park_on(goals, goals.fleet.movers[index], standing));
 }
 
 Vec2 place_to_return_to(const Fleet &fleet, std::size_t index) {
     return fleet.left_goal(index).value_or(fleet.movers[index].parking);
 }
 
-std::optional<std::size_t> parked_blocker(const Goals &goals, std::size_t index) {
+std::optional<std::size_t> parked_blocker(const Goals &goals, const Shuttle &shuttle, std::size_t index) {
     const auto &fleet = goals.fleet;
     const auto &m = fleet.movers[index];
     const float reach =
@@ -115,7 +115,7 @@ std::optional<std::size_t> parked_blocker(const Goals &goals, std::size_t index)
     float nearest = reach;
     for (std::size_t other = 0; other < fleet.movers.size(); ++other) {
         const auto &candidate = fleet.movers[other];
-        if (other == index || !can_make_way_for(goals, candidate, m))
+        if (other == index || !can_make_way_for(goals, shuttle, candidate, index))
             continue;
         const float separation = distance(m.body.position, candidate.body.position);
         if (separation < nearest &&
@@ -413,18 +413,19 @@ class FactoryMakeWayWorld : public MakeWayWorld {
     }
 
     std::optional<MakeWayBlocker> blocker(std::size_t beneficiary) const override {
-        const auto index = in_odd_round(waits_, beneficiary) && waits_[beneficiary]->sealed &&
-                                   can_make_way_for(goals_, goals_.fleet.movers[waits_[beneficiary]->holder],
-                                                    goals_.fleet.movers[beneficiary])
-                               ? std::optional{waits_[beneficiary]->holder}
-                               : parked_blocker(goals_, beneficiary);
+        const auto index =
+            in_odd_round(waits_, beneficiary) && waits_[beneficiary]->sealed &&
+                    can_make_way_for(goals_, shuttle_, goals_.fleet.movers[waits_[beneficiary]->holder],
+                                     beneficiary)
+                ? std::optional{waits_[beneficiary]->holder}
+                : parked_blocker(goals_, shuttle_, beneficiary);
         if (!index)
             return std::nullopt;
         const auto &m = goals_.fleet.movers[*index];
         const auto product = std::find_if(products_.begin(), products_.end(), [&](const Product &candidate) {
             return candidate.id == m.product;
         });
-        return MakeWayBlocker{*index, !coordinated(m) && !shuttle_.contains(*index) &&
+        return MakeWayBlocker{*index, !coordinated(m) &&
                                           (!m.product || (product != products_.end() &&
                                                           product->state != ProductState::processing))};
     }
