@@ -525,8 +525,8 @@ class FactoryMakeWayWorld : public MakeWayWorld {
             return std::nullopt;
         const auto &wait = *waits_[beneficiary];
         const auto &movers = goals_.fleet.movers;
-        if (!wait.sealed || wait.cycle || coordinated(movers[beneficiary]) ||
-            can_make_way(goals_, movers[wait.holder]))
+        if (!wait.sealed || wait.cycle || goals_.fleet.yields_to_cycle(beneficiary) ||
+            coordinated(movers[beneficiary]) || can_make_way(goals_, movers[wait.holder]))
             return std::nullopt;
         return MakeWayBlocker{wait.holder, false};
     }

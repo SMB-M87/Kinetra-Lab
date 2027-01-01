@@ -1260,6 +1260,8 @@ class SealedPassage {
     void drive(std::size_t mover, float speed) {
         fleet_.movers[mover].body.velocity = {speed * step_.stop_speed, 0};
     }
+    void break_down(std::size_t mover) { fleet_.movers[mover].operator_held = true; }
+    void switch_path_planning_off() { step_.settings.path_planning = false; }
     detail::RouteProgress &progress(std::size_t mover) { return fleet_.progress[mover]; }
     bool yields(std::size_t mover) const { return fleet_.yields_to_cycle(mover); }
     bool yields_still(std::size_t mover) const { return yields(mover) && fleet_.yields[mover]->arrived; }
@@ -3375,6 +3377,7 @@ TEST_CASE("with path planning off the mover let pass goes round a held mover, ou
     const std::size_t held = passes == 0 ? 3 : 2;
     REQUIRE(simulation.fleet().movers[held].operator_held);
     REQUIRE(straight_way_hits(simulation, passes, held));
+    REQUIRE(simulation.fleet().movers[passes].route.route().size() <= 1);
     while (simulation.fleet().movers[passes].route.route().size() <= 1) {
         REQUIRE(simulation.fleet().yields_to_cycle(1 - passes));
         REQUIRE(simulation.ticks() < 4000);
@@ -3589,6 +3592,82 @@ TEST_CASE("with path planning off a mover goes round one that stands in its way,
         REQUIRE(simulation.move_to(0, goal));
         CHECK(arrives(simulation, 0, goal));
         CHECK(stands_on(simulation.fleet().movers[1], place));
+        CHECK(simulation.motion().collisions() == 0);
+    }
+}
+
+TEST_CASE("with path planning off one that broke down gives a mover in its refuge no way out at once") {
+    auto scene = head_on_after_a_remedy(200);
+    const Vec2 refuge = scene.refuge(1);
+    scene.switch_path_planning_off();
+    scene.place(1, refuge);
+    scene.steer();
+    scene.drive(0, 2);
+    scene.break_down(2);
+    const auto remedies = scene.remedies(1);
+    for (std::uint64_t tick = 0; tick < scene.retry(); ++tick) {
+        scene.wait_along({{1, 2}}, 1);
+        REQUIRE(scene.yields_still(1));
+        REQUIRE(scene.refuge(1) == refuge);
+        REQUIRE(scene.remedies(1) == remedies);
+    }
+}
+
+TEST_CASE(
+    "with path planning off a mover in a cycle gets one remedy, also when one that broke down blocks it") {
+    for (const bool blocked : {false, true}) {
+        CAPTURE(blocked);
+        SealedPassage scene(passage(600, {{900, 300}, {1100, 300}, {2100, 100}}), {2100, 300});
+        scene.switch_path_planning_off();
+        scene.send(1, {100, 300});
+        scene.break_down(2);
+        std::vector<kinetra::DirectedEdge> waits{{0, 1}, {1, 0}};
+        if (blocked)
+            waits.push_back({0, 2});
+        scene.wait_along(waits, 1);
+        CHECK(scene.mover(0).route.route().size() > 1);
+        CHECK(scene.remedies(0) == 1);
+    }
+}
+
+TEST_CASE(
+    "with path planning off a parked mover beside the way is asked to leave, and nobody drives round it") {
+    SealedPassage scene(passage(400, {{900, 500}, {1100, 300}}), {1700, 500});
+    scene.switch_path_planning_off();
+    scene.wait_for(1, 1);
+    CHECK_FALSE(scene.makes_way(1));
+    CHECK(scene.remedies(0) == 0);
+    scene.wait_for(1, scene.retry());
+    CHECK(scene.makes_way(1));
+    CHECK(scene.remedies(0) == 1);
+}
+
+TEST_CASE("with path planning off a mover held by a broken down and a parked one arrives in either order") {
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2, goal{1900, 500};
+    const Vec2 breakdown{1060, 660}, parking{1020, 500};
+    for (const std::size_t broken : {1U, 2U}) {
+        CAPTURE(broken);
+        const std::size_t parked = 3 - broken;
+        Blueprint floor;
+        floor.name = "a broken down and a parked mover before two walls";
+        floor.dimension = {2200, 1800};
+        floor.cell_size = {200, 200};
+        floor.mover_max_extent = 155;
+        floor.producer_max_queue = 2;
+        floor.zones = {{"low", {800, 200}, {200, 200}}, {"high", {1200, 600}, {200, 200}}};
+        for (const Vec2 place :
+             {Vec2{300, 900}, broken == 1 ? breakdown : parking, broken == 1 ? parking : breakdown})
+            floor.movers.push_back({std::to_string(floor.movers.size()), Model::apm4220, place - half});
+        Simulation simulation(floor);
+        simulation.set_workload(false);
+        simulation.configure_motion(test::with_planner_off());
+        REQUIRE(simulation.move_to(0, goal));
+        simulation.toggle_mover(broken);
+        simulation.run();
+        tick_until(simulation, [&] { return simulation.wait_graph().holders(0).size() == 2; });
+        CHECK(arrives(simulation, 0, goal));
+        tick_until(simulation, [&] { return stands_on(simulation.fleet().movers[parked], parking); });
+        CHECK(stands_on(simulation.fleet().movers[broken], breakdown));
         CHECK(simulation.motion().collisions() == 0);
     }
 }
