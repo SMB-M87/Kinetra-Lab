@@ -1037,9 +1037,7 @@ TEST_CASE("with ties by travel a mover yields to a cycle at the turned refuge on
         }
 }
 
-TEST_CASE(
-    "with path planning off one of a head-on pair yields at the turned refuge and both arrive, on every "
-    "turned floor") {
+TEST_CASE("with path planning off one of a head-on pair yields and both arrive, on every turned floor") {
     auto motion = i4sim::test::with_planner_off();
     motion.steps_per_second = steps_per_second;
     for (const auto &[from, to, start] : {std::tuple{1000.f, 1200.f, 1500.f},
