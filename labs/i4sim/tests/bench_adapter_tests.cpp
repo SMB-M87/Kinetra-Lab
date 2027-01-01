@@ -92,8 +92,7 @@ void check_same(const MotionRun &a, const MotionRun &b) {
 
 constexpr std::uint32_t touching_seed = 2;
 MotionSettings touching_settings() {
-    MotionSettings settings;
-    settings.profile = SteeringProfile::original;
+    auto settings = with_original();
     settings.speed = 6 * 200;
     settings.acceleration_limit = 6 * 200 * 200;
     settings.horizon = 4.0 / 200;
