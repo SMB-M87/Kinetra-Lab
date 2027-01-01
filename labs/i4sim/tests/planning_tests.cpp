@@ -2739,8 +2739,7 @@ bool blocked_by_a_mover(const Simulation &simulation, std::size_t mover) {
 }
 }
 
-TEST_CASE("with path planning off a mover keeps its straight way until the parked one blocks it, and the "
-          "parked one leaves it") {
+TEST_CASE("with path planning off a mover keeps its straight way until the parked one blocks it") {
     Blueprint floor;
     floor.name = "an open floor";
     floor.dimension = {2200, 1000};
@@ -2755,17 +2754,22 @@ TEST_CASE("with path planning off a mover keeps its straight way until the parke
     simulation.configure_motion(test::with_planner_off());
     REQUIRE(simulation.move_to(0, goal));
     simulation.run();
-    bool made_way = false, goes_round = false;
+    constexpr std::uint64_t home_by = 1343;
+    std::optional<std::uint64_t> home_at;
+    bool kept_its_place = true, goes_round = false;
     for (int tick = 0; tick < 8000; ++tick) {
         simulation.tick();
         if (!goes_round && simulation.fleet().movers[0].route.route().size() > 1) {
             goes_round = true;
             CHECK(blocked_by_a_mover(simulation, 0));
         }
-        made_way = made_way || simulation.fleet().movers[1].goal_source == GoalKind::making_way;
+        kept_its_place = kept_its_place && stands_on(simulation.fleet().movers[1], parked);
+        if (!home_at && stands_on(simulation.fleet().movers[0], goal))
+            home_at = simulation.ticks();
     }
     CHECK(goes_round);
-    CHECK(made_way);
+    CHECK(home_at.value_or(simulation.ticks()) <= home_by);
+    CHECK(kept_its_place);
     CHECK(stands_on(simulation.fleet().movers[0], goal));
     CHECK(stands_on(simulation.fleet().movers[1], parked));
     CHECK(simulation.motion().collisions() == 0);
