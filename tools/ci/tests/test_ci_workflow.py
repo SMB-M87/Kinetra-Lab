@@ -694,6 +694,17 @@ class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
                                       if entry not in sanitizer_entries()[1:] + build_entries()[1:]])
             self.assertEqual([part for part in windows_parts() if self.stores("windows", "push", many, part=part)], [1])
 
+    def test_a_sanitizer_part_cancelled_in_its_tests_has_already_stored_what_it_compiled(self) -> None:
+        steps = workflow()["jobs"]["linux"]["steps"]
+        saves = [i for i, step in enumerate(steps) if str(step.get("uses", "")).startswith("actions/cache/save@")]
+        builds = [i for i, step in enumerate(steps) if "cmake --build --preset asan" in step.get("run", "")]
+        tests = [i for i, step in enumerate(steps) if "ctest --preset asan" in step.get("run", "")]
+        self.assertEqual([len(saves), len(builds), len(tests)], [1, 1, 1])
+        self.assertLess(builds[0], saves[0])
+        self.assertLess(saves[0], tests[0])
+        self.assertEqual(steps[builds[0]]["if"], steps[tests[0]]["if"])
+        self.assertNotRegex(steps[tests[0]]["if"], r"always\(|cancelled\(|failure\(")
+
     def test_a_pull_request_and_a_train_store_a_cache_only_after_compiling_much(self) -> None:
         for event, ref in (("pull_request", ""), ("push", TRAIN_REF)):
             with self.subTest(event=event):
