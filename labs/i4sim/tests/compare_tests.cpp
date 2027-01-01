@@ -4,6 +4,7 @@
 #include "i4sim/control/compare.h"
 #include "i4sim/simulation/detail/motion_step.h"
 #include "i4sim/simulation/simulation.h"
+#include "i4sim/testing/named_motion.h"
 #include "i4sim/testing/showcase.h"
 #include "kinetra_lab/side_by_side.h"
 
@@ -152,6 +153,27 @@ TEST_CASE("an edit of the leader's motion reaches the compared run with its one 
     const auto &b = run.simulation().motion_settings();
     CHECK(b.make_way == edited.make_way);
     CHECK(b.predictive_passing != edited.predictive_passing);
+}
+
+TEST_CASE("the compared run keeps up when the leader's FORCE falls to 1 under way, whatever is compared") {
+    for (const bool guaranteed : {false, true})
+        for (const auto choice : i4sim::compare_choices) {
+            CAPTURE(guaranteed);
+            CAPTURE(i4sim::compare_name(choice));
+            BlueprintSession leader(seed, true, ups);
+            REQUIRE(leader.load(factory()));
+            if (guaranteed)
+                leader.motion_setter().set(i4sim::test::with_planner_off());
+            ComparedRun run(leader, choice);
+            play(leader, run, uneven_frames(8));
+            auto edited = leader.simulation().motion_settings();
+            edited.acceleration_limit = 1;
+            leader.motion_setter().set(edited);
+            REQUIRE_NOTHROW(play(leader, run, uneven_frames(8)));
+            const auto &b = run.simulation().motion_settings();
+            CHECK(b.acceleration_limit == 1);
+            CHECK(i4sim::compare_value(choice, b) != i4sim::compare_value(choice, edited));
+        }
 }
 
 TEST_CASE("each choice turns exactly its own setting the other way") {

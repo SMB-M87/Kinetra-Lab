@@ -2947,6 +2947,34 @@ TEST_CASE("with path planning off a mover on its way back keeps its corners when
     }
 }
 
+TEST_CASE("with path planning off a mover on its way back comes home round the corner though FORCE fell") {
+    const auto [simulation, mover] = a_shuttle_on_its_way_back_round_the_corner(false);
+    const Vec2 goal = simulation.fleet().movers[mover].destination;
+    for (const double force : {1., 1e-40}) {
+        CAPTURE(force);
+        auto run = simulation;
+        auto motion = run.motion_settings();
+        motion.acceleration_limit = force;
+        REQUIRE_NOTHROW(run.configure_motion(motion));
+        for (int tick = 0; tick < 50; ++tick)
+            REQUIRE_NOTHROW(run.tick());
+        std::istringstream in(stored(run));
+        auto again = Simulation::restored(in);
+        for (int tick = 0; tick < 50; ++tick) {
+            REQUIRE_NOTHROW(run.tick());
+            REQUIRE_NOTHROW(again.tick());
+        }
+        CHECK(stored(again) == stored(run));
+        CHECK(run.fleet().movers[mover].destination == goal);
+        REQUIRE(wall_before_goal(run, mover));
+        run.configure_motion(simulation.motion_settings());
+        REQUIRE(run.move_to(1 - mover, {300, 300}));
+        REQUIRE(run.move_to(mover, goal));
+        CHECK(corners_ahead(run, mover) > 0);
+        CHECK(arrives(run, mover, goal));
+    }
+}
+
 TEST_CASE("path planning switched off under way leaves corners to a mover on its way back alone") {
     auto planned = a_shuttle_on_its_way_back_round_the_corner(true);
     auto &back = planned.simulation;
