@@ -459,7 +459,7 @@ EventLog Simulation::log_with_ends() const {
     ending.stalls_.log_ends(ticks_, ending.log_);
     for (std::size_t i = 0; i < ending.fleet_.movers.size(); ++i)
         ending.passing_.cancel(ending.floor_, ending.fleet_, ending.step_, i, ticks_, ending.log_);
-    ending.make_way_.cancel(goals, ending.production_.products(), ending.stalls_);
+    ending.make_way_.cancel(goals, ending.production_.products(), ending.shuttle_, ending.stalls_);
     ending.motion_step_.end_right_of_way(ending.fleet_, ticks_, ending.log_);
     return std::move(ending.log_);
 }

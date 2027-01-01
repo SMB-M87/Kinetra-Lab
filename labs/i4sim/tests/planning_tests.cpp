@@ -3930,3 +3930,58 @@ TEST_CASE("two shuttles that pass each other at a bay go on turning, whatever pl
         CHECK(lane.simulation.motion().collisions() == 0);
     }
 }
+
+TEST_CASE("a mover sent by hand to the place where a shuttle waits leaves the shuttle turning, with parking "
+          "by demand and without") {
+    for (const bool demand : {true, false})
+        for (const bool partner_breaks_down : {false, true}) {
+            CAPTURE(demand);
+            CAPTURE(partner_breaks_down);
+            auto motion = with_planning(true, true);
+            motion.planning.demand_parking = demand;
+            LaneShuttles lane(motion, {{before_the_bay, Vec2{900, 300}}, {Vec2{100, 300}, Vec2{300, 300}}},
+                              {Vec2{1300, 300}});
+            REQUIRE(lane.turns_again(1));
+            if (partner_breaks_down)
+                lane.simulation.toggle_mover(1);
+            REQUIRE(lane.runs_until([&] { return lane.at_its_end(0); }));
+            REQUIRE(lane.simulation.move_to(2, before_the_bay));
+            if (partner_breaks_down) {
+                lane.run(10);
+                lane.simulation.toggle_mover(1);
+            }
+            CHECK(lane.turns_again(4));
+            CHECK(lane.turns_from_its_ends);
+            CHECK(lane.all_shuttle());
+            CHECK(lane.simulation.motion().collisions() == 0);
+        }
+}
+
+TEST_CASE("a shuttle that gave up on its way to its far end goes on from a snapshot as the run does" *
+          doctest::test_suite("long")) {
+    LaneShuttles lane(with_planning(true, true),
+                      {{in_the_bay, before_the_bay}, {through_the_lane[1], through_the_lane[0]}});
+    REQUIRE(lane.runs_until([&] { return lane.makes_way(0); }));
+    REQUIRE(lane.runs_until([&] { return lane.mover(1).body.position.x > before_the_bay.x; }));
+    lane.simulation.toggle_mover(1);
+    const double repaired = lane.simulation.time() + 12;
+    std::size_t gave_up = 0;
+    CHECK(lane.runs_until(
+        [&] {
+            if (!lane.mover(1).operator_held && !lane.pauses.empty())
+                return true;
+            if (lane.mover(1).operator_held && lane.simulation.time() >= repaired)
+                lane.simulation.toggle_mover(1);
+            const auto text = stored(lane.simulation);
+            std::istringstream in(text);
+            REQUIRE(stored(Simulation::restored(in)) == text);
+            const bool on_its_way_again = !lane.makes_way(0) && !lane.at_its_end(0);
+            if (on_its_way_again && gave_up++ % 50 == 0)
+                goes_on_after_a_snapshot(lane.simulation);
+            return false;
+        },
+        40));
+    CHECK(gave_up > 0);
+    CHECK(lane.turns_from_its_ends);
+    CHECK(lane.all_shuttle());
+}
