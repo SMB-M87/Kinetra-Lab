@@ -34,7 +34,6 @@ struct Goals {
     void set(Mover &mover, Vec2 destination);
     void set(Mover &mover, Vec2 destination, std::vector<Vec2> route);
     void resume(Mover &mover, Vec2 destination);
-    void bring_back(Mover &mover, Vec2 destination);
 
     void end_yield(std::size_t mover);
     std::vector<Vec2> onward_route(std::size_t mover) const;
@@ -51,7 +50,6 @@ struct Goals {
     PlaceOrder place_order(Vec2 approach) const;
 
   private:
-    void drive(Mover &mover, Vec2 destination, std::vector<Vec2> route);
     struct Claims {
         kinetra::SpatialGrid places;
         std::vector<std::size_t> owners;

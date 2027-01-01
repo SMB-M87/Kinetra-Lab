@@ -214,7 +214,7 @@ void Simulation::configure_motion(MotionSettings settings) {
     for (auto &m : fleet_.movers) {
         m.body.velocity = limited(m.body.velocity, step_.speed);
         if (!settings.parking_traffic && m.goal_source == GoalKind::parking_staging)
-            goals().bring_back(m, m.parking);
+            goals().set(m, m.parking);
         else if (m.moving() && m.goal_source != GoalKind::making_way &&
                  (routes_change || (m.detour && !in_force.route_recovery))) {
             const auto goal = m.goal_source;
