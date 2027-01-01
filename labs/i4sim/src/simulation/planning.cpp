@@ -544,6 +544,58 @@ bool Planning::leads_on(const Fleet &fleet, std::size_t index, Vec2 place, doubl
         .has_value();
 }
 
+bool Planning::finds_a_way(const Fleet &fleet, std::size_t index, const ReservationTable &table,
+                           const ReservationFilter &others, double now) {
+    Body body = fleet.movers[index].body;
+    const auto way = trip(body.half_extents, body.position, plans_[index].destination);
+    body.position = {};
+    node_margins_.assign(way.roadmap->node_count(), braking_);
+    node_margins_[way.start] = node_margins_[way.goal] = 0;
+    return route(way, table,
+                 {.start = way.start,
+                  .goal = way.goal,
+                  .start_time = now,
+                  .shape = {convex_shape(body), braking_},
+                  .max_expansions = planning_expansions,
+                  .node_margins = node_margins_,
+                  .filter = others})
+        .has_value();
+}
+
+bool Planning::others_can_pass(const Fleet &fleet, std::size_t index, double now) {
+    ReservationTable here(table_);
+    for (std::size_t other = 0; other < plans_.size(); ++other) {
+        if (other != index && (!plans_[other].moving || plans_[other].planned))
+            continue;
+        Body body = fleet.movers[other].body;
+        const Vec2 place = body.position;
+        body.position = {};
+        here.release(other);
+        here.reserve(other, {convex_shape(body), 0},
+                     std::array{TrajectorySegment{place, place, now, forever}});
+    }
+    std::vector<std::uint8_t> ignored(plans_.size());
+    for (std::size_t other = 0; other < plans_.size(); ++other) {
+        const auto &plan = plans_[other];
+        if (!plan.moving || gives_way(fleet, other, index))
+            continue;
+        std::ranges::fill(ignored, std::uint8_t{1});
+        ignored[index] = 0;
+        if (plan.planned && std::ranges::none_of(plan.segments, [&](const TrajectorySegment &segment) {
+                return here.conflicts({plan.shape.shape, 0}, segment, {ignored, now});
+            }))
+            continue;
+        for (std::size_t third = 0; third < plans_.size(); ++third)
+            ignored[third] = third != index && gives_way(fleet, third, other);
+        if (finds_a_way(fleet, other, here, {ignored, now}, now))
+            continue;
+        ignored[index] = 1;
+        if (plan.planned || finds_a_way(fleet, other, here, {ignored, now}, now))
+            return false;
+    }
+    return true;
+}
+
 bool Planning::end_where_it_leads_on(const Fleet &fleet, std::size_t index, double now,
                                      const ReservationFilter &others) {
     auto &plan = plans_[index];
@@ -624,11 +676,13 @@ bool Planning::plan(const Fleet &fleet, const PerTickSettings &motion, std::size
         ++counts_.no_route;
         return false;
     }
-    if (!end_where_it_can_wait(plan, plan.segments, now, others)) {
+    const auto no_place_to_wait = [&] {
         ++counts_.no_place_to_wait;
         plan = standing;
         return false;
-    }
+    };
+    if (!end_where_it_can_wait(plan, plan.segments, now, others))
+        return no_place_to_wait();
     if (const Vec2 place = plan.claimed.back().to;
         place != plan.destination && !leads_on(fleet, index, place, now) &&
         leads_on(fleet, index, plan.position, now) &&
@@ -636,8 +690,11 @@ bool Planning::plan(const Fleet &fleet, const PerTickSettings &motion, std::size
         const auto resting = around_resting(fleet, index, table_, now);
         const MoverPlan shut_in = plan;
         if (!drive(resting, tight_at_start(resting), goal_tight || resting.conflicts(wide, stay, others)) ||
-            !end_where_it_can_wait(plan, plan.segments, now, others))
+            !end_where_it_can_wait(plan, plan.segments, now, others)) {
+            if (others_can_pass(fleet, index, now))
+                return no_place_to_wait();
             plan = shut_in;
+        }
     }
     counts_.start_tight += plan.start_tight;
     counts_.goal_tight += plan.goal_tight;

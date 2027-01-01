@@ -504,6 +504,63 @@ TEST_CASE("a stored run that drives by plans goes on as the run does, whenever i
     CHECK(blocked > 1);
 }
 
+namespace {
+Simulation driven_off_before_a_corner() {
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    Blueprint floor;
+    floor.name = "a corner between two stops";
+    floor.dimension = {2600, 2600};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.zones = {{"wall", {200, 2000}, {200, 200}}};
+    floor.movers = {{"0", Model::apm4220, Vec2{100, 1700} - half},
+                    {"1", Model::apm4220, Vec2{1500, 2500} - half},
+                    {"2", Model::apm4220, Vec2{300, 1700} - half}};
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    simulation.configure_motion(new_default());
+    simulation.run();
+    REQUIRE(simulation.move_to(2, {100, 1900}));
+    REQUIRE(simulation.move_to(1, {300, 2500}));
+    const auto &mover = simulation.fleet().movers[2];
+    while (distance(mover.body.position, mover.destination) > 10) {
+        REQUIRE(simulation.ticks() < 600);
+        simulation.tick();
+    }
+    REQUIRE(mover.moving());
+    REQUIRE(simulation.move_to(0, {100, 2300}));
+    return simulation;
+}
+}
+
+TEST_CASE("a mover driven off just before its stop stays out of the corner behind it, and both arrive") {
+    auto simulation = driven_off_before_a_corner();
+    const auto &movers = simulation.fleet().movers;
+    const double sent = simulation.time();
+    while (movers[2].moving() && simulation.time() < sent + 3) {
+        simulation.tick();
+        REQUIRE(movers[2].body.position.y < 2000);
+    }
+    CHECK_FALSE(movers[2].moving());
+    while (movers[0].moving() && simulation.time() < sent + 10)
+        simulation.tick();
+    CHECK_FALSE(movers[0].moving());
+    CHECK(simulation.motion().contact_ticks() == 0);
+}
+
+TEST_CASE("a run stored while a mover stays out of a corner goes on as the run does") {
+    auto simulation = driven_off_before_a_corner();
+    int without_a_plan = 0;
+    for (int tick = 0; tick < 200; ++tick) {
+        simulation.tick();
+        without_a_plan += !simulation.planning().plans()[2].planned;
+        if (tick % 10 < 2)
+            check_goes_on(simulation, 200);
+    }
+    CHECK(without_a_plan > 0);
+}
+
 TEST_CASE("a run stored while a mover stands at a planned stop leaves at the same departure") {
     const auto simulation = crossing_with_a_stop();
     const auto &control = simulation.fleet().controls[1];

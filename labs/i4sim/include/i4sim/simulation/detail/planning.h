@@ -103,6 +103,9 @@ class Planning {
     kinetra::ReservationTable around_resting(const Fleet &fleet, std::size_t index,
                                              kinetra::ReservationTable table, double now) const;
     bool leads_on(const Fleet &fleet, std::size_t index, Vec2 place, double now);
+    bool finds_a_way(const Fleet &fleet, std::size_t index, const kinetra::ReservationTable &table,
+                     const kinetra::ReservationFilter &others, double now);
+    bool others_can_pass(const Fleet &fleet, std::size_t index, double now);
     bool end_where_it_leads_on(const Fleet &fleet, std::size_t index, double now,
                                const kinetra::ReservationFilter &others);
     std::size_t free_segments(const MoverPlan &plan, Vec2 position, double now,
