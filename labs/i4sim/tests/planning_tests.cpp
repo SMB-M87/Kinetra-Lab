@@ -3204,7 +3204,7 @@ TEST_CASE("with path planning off a parked mover that came home from its refuge 
     const auto &mover = simulation.fleet().movers[0];
     drive_until(simulation, [&] { return mover.goal_source == GoalKind::making_way; });
     drive_until(simulation, [&] { return mover.goal_source != GoalKind::making_way; });
-    REQUIRE(stands_on(mover, mover.parking));
+    REQUIRE(kinetra::distance(mover.body.position, mover.parking) < 1);
     REQUIRE(simulation.move_to(0, {1900, 900}));
     REQUIRE(wall_before_goal(simulation, 0));
     CHECK(corners_ahead(simulation, 0) == 0);
@@ -3363,7 +3363,7 @@ class ShuttlePair {
     std::optional<std::size_t> home_alone() const {
         const auto &movers = simulation.fleet().movers;
         for (const std::size_t i : {0U, 1U})
-            if (stands_on(movers[i], end(i)) && movers[1 - i].moving())
+            if (kinetra::distance(movers[i].body.position, end(i)) < 1 && movers[1 - i].moving())
                 return i;
         return std::nullopt;
     }
@@ -3401,7 +3401,7 @@ ShutIn a_shuttle_shut_in_by_its_partner_at_home(bool path_planning, bool reserva
     }
     const auto &mover = pair.simulation.fleet().movers[*home];
     REQUIRE(pair.simulation.shuttle().contains(*home));
-    REQUIRE(stands_on(mover, mover.parking));
+    REQUIRE(kinetra::distance(mover.body.position, mover.parking) < 1);
     return {pair, *home, 1 - *home};
 }
 
