@@ -666,6 +666,155 @@ TEST_CASE("a state 11 from before the numbers moved, when it meant a left goal, 
     CHECK_THROWS_WITH_AS(restored(text), doctest::Contains("'motion'"), std::runtime_error);
 }
 
+TEST_CASE("a state with a left goal is refused under every other heading, and every other state under its") {
+    for (const bool demand_parking : {false, true})
+        for (const auto assignment : {WorkAssignment::nearest, WorkAssignment::together}) {
+            CAPTURE(demand_parking);
+            CAPTURE(int(assignment));
+            auto motion = new_default();
+            motion.planning.demand_parking = demand_parking;
+            motion.planning.assignment = assignment;
+            auto simulation = passing_a_mover_at_its_goal();
+            simulation.configure_motion(motion);
+            const auto before = stored(simulation);
+            while (!simulation.fleet().any_left_goal()) {
+                REQUIRE(simulation.time() < 20);
+                simulation.tick();
+            }
+            const auto away = stored(simulation);
+            for (const std::string number : {"11", "12", "13", "14", "15"}) {
+                CAPTURE(number);
+                CHECK_THROWS_AS(restored(replaced(away, heading(simulation), "i4sim-state " + number)),
+                                std::runtime_error);
+            }
+            CHECK_THROWS_AS(restored(replaced(before, before.substr(0, before.find('\n')), "i4sim-state 16")),
+                            std::runtime_error);
+        }
+}
+
+TEST_CASE("a state with a left goal refuses a word too many or too few on any line, and a missing end") {
+    const auto text = stored(on_the_way_to_its_refuge());
+    std::size_t lines = 0;
+    for (std::size_t start = 0; start < text.size(); ++lines) {
+        const auto end = text.find('\n', start);
+        REQUIRE(end != std::string::npos);
+        const auto line = text.substr(start, end - start);
+        CAPTURE(line);
+        auto longer = text;
+        CHECK_THROWS_AS(restored(longer.insert(end, " 0")), std::runtime_error);
+        const auto space = line.rfind(' ');
+        const auto kept = space == std::string::npos ? std::size_t{0} : space;
+        auto shorter = text;
+        CHECK_THROWS_AS(restored(shorter.erase(start + kept, line.size() - kept)), std::runtime_error);
+        CHECK_THROWS_AS(restored(text.substr(0, start)), std::runtime_error);
+        start = end + 1;
+    }
+    CHECK(lines > 30);
+}
+
+TEST_CASE("a snapshot keeps a left goal, and is refused when its left goal is another place") {
+    auto simulation = on_the_way_to_its_refuge();
+    std::ostringstream out;
+    store_snapshot(out, simulation);
+    const auto text = out.str();
+    std::istringstream same(text);
+    auto again = restored_snapshot(same);
+    CHECK(again.fleet().left_goal(0) == Vec2{1300, 300});
+    tick(again, 20);
+    rests_on(again, 0, {1300, 300});
+    const std::string kept = "\nleft_goals 2 1 ";
+    std::istringstream other(
+        replaced(text, kept + kinetra::point_text({1300, 300}), kept + kinetra::point_text({1100, 300})));
+    CHECK_THROWS_AS(restored_snapshot(other), std::runtime_error);
+}
+
+TEST_CASE("a mover away from its hand goal goes back to it when planning, speed or steps change on the way") {
+    using Change = void (*)(MotionSettings &);
+    const std::vector<std::pair<std::string, Change>> changes{
+        {"demand parking", [](MotionSettings &motion) { motion.planning.demand_parking = false; }},
+        {"assignment", [](MotionSettings &motion) { motion.planning.assignment = WorkAssignment::nearest; }},
+        {"detour clearance", [](MotionSettings &motion) { motion.planning.detour_clearance = false; }},
+        {"ties by travel", [](MotionSettings &motion) { motion.numerics.route_ties_by_travel = false; }},
+        {"right of way", [](MotionSettings &motion) { motion.right_of_way = true; }},
+        {"speed", [](MotionSettings &motion) { motion.speed = 300; }},
+        {"steps", [](MotionSettings &motion) { motion.steps_per_second = 100; }}};
+    const auto away = on_the_way_to_its_refuge();
+    for (const auto &[name, change] : changes) {
+        CAPTURE(name);
+        auto simulation = away;
+        auto motion = new_default();
+        change(motion);
+        simulation.configure_motion(motion);
+        CHECK(simulation.fleet().left_goal(0) == Vec2{1300, 300});
+        CHECK(heading(simulation) == "i4sim-state 16");
+        auto again = restored(stored(simulation));
+        CHECK(stored(again) == stored(simulation));
+        tick(simulation, 0.5);
+        tick(again, 0.5);
+        CHECK(stored(again) == stored(simulation));
+        while (simulation.time() < 30 &&
+               !(at_rest(simulation.fleet().movers[0]) && at_rest(simulation.fleet().movers[1])))
+            simulation.tick();
+        rests_on(simulation, 0, {1300, 300});
+        rests_on(simulation, 1, {2500, 300});
+        CHECK(simulation.motion().contact_ticks() == 0);
+    }
+}
+
+TEST_CASE("two left goals are stored with a change of steps, a changed floor and a failure still to come") {
+    auto simulation = two_movers_making_room();
+    auto floor = simulation.blueprint();
+    floor.dimension.x += cell;
+    auto motion = new_default();
+    motion.steps_per_second = 100;
+    simulation = changed_floor(simulation, floor);
+    simulation.configure_motion(motion);
+    REQUIRE(simulation.move_to(1, {100, 300}));
+    tick(simulation, 1);
+    while (!all_stand_on(simulation, std::vector<std::optional<Vec2>>{Vec2{1300, 300}, Vec2{100, 300},
+                                                                      Vec2{4100, 300}, Vec2{5300, 300}})) {
+        REQUIRE(simulation.time() < 60);
+        simulation.tick();
+    }
+    simulation.schedule({{{DisruptionKind::mover_failure, 2, true}, simulation.time() + 4}});
+    REQUIRE(simulation.move_to(1, {2500, 300}));
+    REQUIRE(simulation.move_to(3, {2900, 300}));
+    while (!simulation.fleet().left_goal(0) || !simulation.fleet().left_goal(2)) {
+        REQUIRE(simulation.time() < 90);
+        simulation.tick();
+    }
+    CHECK(heading(simulation) == "i4sim-state 16");
+    auto again = restored(stored(simulation));
+    CHECK(again.fleet().left_goal(0) == Vec2{1300, 300});
+    CHECK_FALSE(again.fleet().left_goal(1));
+    CHECK(again.fleet().left_goal(2) == Vec2{4100, 300});
+    CHECK_FALSE(again.fleet().left_goal(3));
+    CHECK(stored(again) == stored(simulation));
+    tick(simulation, 10);
+    tick(again, 10);
+    CHECK(simulation.disruptions().size() == 1);
+    CHECK(stored(again) == stored(simulation));
+}
+
+TEST_CASE("a mover that makes room at its own parking place leaves no goal, and its state says so") {
+    auto floor = open_floor({2600, 400}, Model::apm4220, {{1300, 300}, {100, 300}});
+    for (const float x : {0.f, 200.f, 400.f, 600.f, 1000.f, 1200.f, 1400.f, 1800.f, 2000.f, 2200.f, 2400.f})
+        floor.zones.push_back({"wall " + std::to_string(int(x)), {x, 0}, {cell, cell}});
+    const std::vector<std::optional<Vec2>> goals{std::nullopt, Vec2{2500, 300}};
+    auto simulation = by_hand(floor, goals);
+    int moments = 0;
+    while (!all_stand_on(simulation, goals)) {
+        REQUIRE(simulation.time() < 20);
+        simulation.tick();
+        CHECK_FALSE(simulation.fleet().any_left_goal());
+        if (simulation.fleet().movers[0].goal_source == GoalKind::making_way && ++moments % 50 == 1) {
+            CHECK(heading(simulation) == "i4sim-state 15");
+            CHECK(stored(restored(stored(simulation))) == stored(simulation));
+        }
+    }
+    CHECK(moments > 50);
+}
+
 TEST_CASE("a factory without goals by hand has no long standstill and no contact" *
           doctest::test_suite("long")) {
     const auto floor = load_blueprint(test::blueprint_directory() / "1680x960+.json");
