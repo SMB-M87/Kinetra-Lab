@@ -480,6 +480,7 @@ class FactoryMakeWayWorld : public MakeWayWorld {
         if (purpose == MakeWayRoute::beneficiary && on_graph(goals_)) {
             count_remedy(waits_[index], goals_);
             goals_.redirect(index, std::move(route));
+            goals_.fleet.movers[index].stepped_aside = true;
             return;
         }
         if (purpose == MakeWayRoute::yielding)
@@ -666,6 +667,7 @@ class CycleWorld : public MakeWayWorld {
             if (!is_let_pass(index))
                 count_remedy(waits_[index], goals_);
             goals_.redirect(index, std::move(route));
+            goals_.fleet.movers[index].stepped_aside = true;
             return;
         }
         auto &yield = fleet.yields[index];
