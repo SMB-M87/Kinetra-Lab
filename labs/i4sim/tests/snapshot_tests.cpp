@@ -2,6 +2,7 @@
 #include "i4sim/simulation/run_report.h"
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/named_motion.h"
+#include "i4sim/testing/policy_work.h"
 #include "i4sim/testing/room_floor.h"
 #include "i4sim/testing/showcase.h"
 #include "i4sim/testing/walled_floor.h"
@@ -45,6 +46,11 @@ Simulation scene_named(const std::string &name) {
     motion.route_recovery = true;
     motion.departure_check = true;
     simulation.configure_motion(motion);
+    return simulation;
+}
+
+Simulation with_planner_off(Simulation simulation) {
+    simulation.configure_motion(i4sim::test::with_planner_off(simulation.motion_settings()));
     return simulation;
 }
 
@@ -160,33 +166,40 @@ std::vector<std::string> words_of_line(const std::string &text, const std::strin
 TEST_CASE("an i4sim snapshot restores the simulation, which goes on with the same fingerprints") {
     for (const std::string scene : {"factory", "corridor-passing", "corridor-recovery", "junction-crossing",
                                     "make-way", "predictive-passing"}) {
-        CAPTURE(scene);
-        auto simulation = scene_named(scene);
-        drive(simulation);
-        const auto text = snapshot_of(simulation);
-        CHECK(
-            text.starts_with("kinetra-snapshot 1 i4sim 7 tick " + std::to_string(simulation.ticks()) + " "));
-        auto again = restored(text);
-        REQUIRE(again.fingerprint() == simulation.fingerprint());
-        CHECK(again.ticks() == simulation.ticks());
-        CHECK(again.state() == simulation.state());
-        CHECK(again.workload() == simulation.workload());
-        CHECK(again.updates_per_second() == simulation.updates_per_second());
-        CHECK(again.time() == simulation.time());
-        CHECK(snapshot_of(again) == text);
-        simulation.set_workload(true);
-        again.set_workload(true);
-        std::vector<std::uint64_t> ran_on, went_on;
-        for (int i = 0; i < 600; ++i) {
-            simulation.tick();
-            again.tick();
-            ran_on.push_back(simulation.fingerprint());
-            went_on.push_back(again.fingerprint());
-            if (i % 100 == 99)
-                REQUIRE(snapshot_of(again) == snapshot_of(simulation));
+        for (const bool planner_off : {false, true}) {
+            CAPTURE(scene);
+            CAPTURE(planner_off);
+            auto simulation = planner_off ? with_planner_off(scene_named(scene)) : scene_named(scene);
+            i4sim::test::PolicyWork work;
+            drive(simulation);
+            const auto text = snapshot_of(simulation);
+            CHECK(text.starts_with("kinetra-snapshot 1 i4sim 7 tick " + std::to_string(simulation.ticks()) +
+                                   " "));
+            auto again = restored(text);
+            REQUIRE(again.fingerprint() == simulation.fingerprint());
+            CHECK(again.ticks() == simulation.ticks());
+            CHECK(again.state() == simulation.state());
+            CHECK(again.workload() == simulation.workload());
+            CHECK(again.updates_per_second() == simulation.updates_per_second());
+            CHECK(again.time() == simulation.time());
+            CHECK(snapshot_of(again) == text);
+            simulation.set_workload(true);
+            again.set_workload(true);
+            std::vector<std::uint64_t> ran_on, went_on;
+            for (int i = 0; i < 600; ++i) {
+                simulation.tick();
+                again.tick();
+                work.observe(simulation);
+                ran_on.push_back(simulation.fingerprint());
+                went_on.push_back(again.fingerprint());
+                if (i % 100 == 99)
+                    REQUIRE(snapshot_of(again) == snapshot_of(simulation));
+            }
+            CHECK_FALSE(kinetra::first_difference(ran_on, went_on).has_value());
+            CHECK(again.motion().collisions() == simulation.motion().collisions());
+            if (planner_off && scene == "corridor-passing")
+                CHECK(work.corridor_stops > 0);
         }
-        CHECK_FALSE(kinetra::first_difference(ran_on, went_on).has_value());
-        CHECK(again.motion().collisions() == simulation.motion().collisions());
     }
 }
 
@@ -215,22 +228,35 @@ TEST_CASE("an i4sim snapshot keeps the run report: stalls and the busiest places
 TEST_CASE("an i4sim snapshot taken at any tick goes on as the run does") {
     for (const std::string scene : {"factory", "corridor-recovery", "corridor-passing", "junction-crossing",
                                     "make-way", "predictive-passing"}) {
-        CAPTURE(scene);
-        auto simulation = scene_named(scene);
-        simulation.set_workload(true);
-        simulation.run();
-        for (int tick = 0; tick < 1200; ++tick) {
-            simulation.tick();
-            if (tick % 40 != 39)
-                continue;
-            CAPTURE(tick);
-            auto again = restored(snapshot_of(simulation));
-            auto ran_on = simulation;
-            for (int i = 0; i < 40; ++i) {
-                ran_on.tick();
-                again.tick();
+        for (const bool planner_off : {false, true}) {
+            CAPTURE(scene);
+            CAPTURE(planner_off);
+            auto simulation = planner_off ? with_planner_off(scene_named(scene)) : scene_named(scene);
+            i4sim::test::PolicyWork work;
+            simulation.set_workload(true);
+            simulation.run();
+            for (int tick = 0; tick < 1200; ++tick) {
+                simulation.tick();
+                work.observe(simulation);
+                if (tick % 40 != 39)
+                    continue;
+                CAPTURE(tick);
+                auto again = restored(snapshot_of(simulation));
+                auto ran_on = simulation;
+                for (int i = 0; i < 40; ++i) {
+                    ran_on.tick();
+                    again.tick();
+                }
+                REQUIRE(snapshot_of(again) == snapshot_of(ran_on));
             }
-            REQUIRE(snapshot_of(again) == snapshot_of(ran_on));
+            if (planner_off) {
+                CHECK((work.corridor_retreats > 0) == (scene == "corridor-recovery"));
+                CHECK((work.corridor_stops > 0) == scene.starts_with("corridor"));
+                if (scene == "junction-crossing")
+                    CHECK(work.junction_stops > 0);
+                if (scene == "predictive-passing")
+                    CHECK(work.passing > 0);
+            }
         }
     }
 }
@@ -347,10 +373,14 @@ TEST_CASE("an i4sim snapshot of an older version is refused by its version") {
 }
 
 TEST_CASE("an i4sim snapshot restores without running again: it costs no ticks") {
-    auto simulation = showcase("corridor-passing");
+    auto simulation = with_planner_off(showcase("corridor-passing"));
     simulation.run();
-    for (int i = 0; i < 300; ++i)
+    i4sim::test::PolicyWork work;
+    for (int i = 0; i < 300; ++i) {
         simulation.tick();
+        work.observe(simulation);
+    }
+    CHECK(work.corridor_stops > 0);
     const auto text = snapshot_of(simulation);
     CHECK(text.find("\nticks ") == std::string::npos);
     CHECK(text.find("\nmover ") != std::string::npos);
@@ -365,7 +395,7 @@ TEST_CASE("a new i4sim simulation stores and restores before its first tick") {
 }
 
 TEST_CASE("the i4sim fingerprint changes with what decides how the simulation goes on") {
-    auto one = showcase("corridor-passing"), other = showcase("corridor-passing");
+    auto one = with_planner_off(showcase("corridor-passing")), other = one;
     CHECK(one.fingerprint() == other.fingerprint());
     one.run();
     CHECK(one.fingerprint() != other.fingerprint());
@@ -374,6 +404,7 @@ TEST_CASE("the i4sim fingerprint changes with what decides how the simulation go
     CHECK(one.fingerprint() != other.fingerprint());
     other.tick();
     CHECK(one.fingerprint() == other.fingerprint());
+    CHECK(other.fleet().corridor_waiting() == 1);
     other.toggle_mover(1);
     CHECK(one.fingerprint() != other.fingerprint());
 }

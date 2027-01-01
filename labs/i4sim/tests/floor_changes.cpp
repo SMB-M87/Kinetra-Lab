@@ -396,6 +396,7 @@ RandomOutcome run_random_edits(const RandomEdits &edits) {
     while (run.ticks() < edits.ticks && run.state() == RunState::running && outcome.faults.empty()) {
         run.tick();
         checker->observe(run);
+        outcome.work.observe(run);
         for (std::size_t i = 0; i < run.fleet().movers.size(); ++i)
             outcome.yields += run.fleet().yields_to_cycle(i);
         if (checker->violations() > 0)

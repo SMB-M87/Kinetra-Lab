@@ -756,25 +756,30 @@ void tick_until(Simulation &s, std::uint64_t ticks) {
 }
 
 TEST_CASE("a mover whose closed aisle opens again does not drive into a broken mover beside it (#1781)") {
-    Simulation s(test_floor(), 103);
-    s.configure_motion(guaranteed_motion());
-    REQUIRE(s.motion_settings().steps_per_second == 200);
-    s.run();
-    tick_until(s, 227);
-    REQUIRE(s.disrupt({DisruptionKind::aisle_block, 16, true}));
-    tick_until(s, 1550);
-    REQUIRE(s.move_to(1, {600, 600}));
-    tick_until(s, 1707);
-    REQUIRE(s.disrupt({DisruptionKind::aisle_block, 21, true}));
-    tick_until(s, 4947);
-    s.toggle_mover(5);
-    REQUIRE(s.fleet().movers[5].operator_held);
-    tick_until(s, 5583);
-    REQUIRE(s.fleet().movers[1].lifecycle == MoverLifecycle::unreachable);
-    REQUIRE(s.disrupt({DisruptionKind::aisle_block, 21, false}));
-    tick_until(s, 6000);
-    CHECK(s.motion().collisions() == 0);
-    CHECK(s.motion().contact_ticks() == 0);
+    for (const auto &settings : {guaranteed_motion(), i4sim::test::with_planner_off(guaranteed_motion())}) {
+        CAPTURE(settings.path_planning);
+        Simulation s(test_floor(), 103);
+        s.configure_motion(settings);
+        REQUIRE(s.motion_settings().steps_per_second == 200);
+        s.run();
+        tick_until(s, 227);
+        REQUIRE(s.disrupt({DisruptionKind::aisle_block, 16, true}));
+        tick_until(s, 1550);
+        REQUIRE(s.move_to(1, {600, 600}));
+        tick_until(s, 1707);
+        REQUIRE(s.disrupt({DisruptionKind::aisle_block, 21, true}));
+        tick_until(s, 4947);
+        s.toggle_mover(5);
+        REQUIRE(s.fleet().movers[5].operator_held);
+        tick_until(s, 5583);
+        REQUIRE(s.fleet().movers[1].lifecycle == MoverLifecycle::unreachable);
+        REQUIRE(s.disrupt({DisruptionKind::aisle_block, 21, false}));
+        tick_until(s, 6000);
+        CHECK(s.motion().collisions() == 0);
+        CHECK(s.motion().contact_ticks() == 0);
+        if (!settings.path_planning)
+            CHECK(s.fleet().timers.route_recoveries > 0);
+    }
 }
 
 TEST_CASE("a mover that a closed aisle cuts off stands still, and leaves from rest when it opens (#1781)") {
@@ -870,8 +875,9 @@ TEST_CASE("a mover whose route is lost and found between two ticks drives on as 
 
 TEST_CASE(
     "every mover that stands without a route has no speed, and starts within its acceleration (#1781)") {
-    for (const auto &settings : {MotionSettings{}, guaranteed_motion()}) {
-        CAPTURE(int(settings.profile));
+    for (const auto &settings :
+         {MotionSettings{}, guaranteed_motion(), i4sim::test::with_planner_off(guaranteed_motion())}) {
+        CAPTURE(settings.path_planning);
         Simulation s(test_floor(), 5);
         s.configure_motion(settings);
         s.run();
