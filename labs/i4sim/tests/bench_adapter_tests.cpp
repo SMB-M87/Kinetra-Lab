@@ -1076,6 +1076,24 @@ TEST_CASE("a move that skips SAFETY STOP is an overlap at the tick its movers fi
     CHECK(kept.violations() == 0);
 }
 
+TEST_CASE("movers that start on each other are an overlap from the first tick, whatever keeps them apart") {
+    const auto floor = fixture_blueprint("test-environment").parent_path() / "touching-start.json";
+    for (const bool guaranteed : {false, true}) {
+        CAPTURE(guaranteed);
+        auto motion = with_original();
+        if (guaranteed) {
+            motion.profile = SteeringProfile::reciprocal;
+            motion.geometry.guaranteed_avoidance = true;
+        }
+        InvariantChecker checker(motion, load_blueprint(floor).dimension);
+        CHECK(run_checked(motion, 1, 1, checker, floor) == 1);
+        CHECK(checker.violations(Invariant::overlap) == 1);
+        CHECK(checker.first_tick() == 1);
+        CHECK(checker.first_violation() == std::string("overlap at tick 1: 1 pair touching ") +
+                                               (guaranteed ? "under the guarantee" : "with SAFETY STOP on"));
+    }
+}
+
 TEST_CASE("motion above the limits the run was asked for is a motion violation") {
     MotionSettings asked, given;
     asked.speed = 200;

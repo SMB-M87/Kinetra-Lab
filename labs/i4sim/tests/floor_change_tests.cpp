@@ -1249,6 +1249,57 @@ TEST_CASE("the ends of a change stand by the mover that makes way, also when the
     }
 }
 
+TEST_CASE("three movers that make way end it in the order of their numbers, whichever lane each stands in") {
+    auto motion = test::with_plain_reciprocal();
+    motion.make_way = true;
+    const auto lane = load_blueprint(test::showcase_blueprint("make-way"));
+    std::array<std::size_t, 3> lanes_of_the_parked{0, 1, 2};
+    do {
+        CAPTURE(lanes_of_the_parked);
+        auto floor = lane;
+        floor.dimension.y *= 3;
+        floor.zones.clear();
+        floor.movers.clear();
+        const auto placed = [&](auto piece, std::size_t row) {
+            piece.id += " in lane " + std::to_string(row);
+            piece.position.y += float(row) * lane.dimension.y;
+            return piece;
+        };
+        for (std::size_t row = 0; row < 3; ++row) {
+            for (const auto &zone : lane.zones)
+                floor.zones.push_back(placed(zone, row));
+            floor.movers.push_back(placed(lane.movers[0], row));
+        }
+        for (const auto row : lanes_of_the_parked)
+            floor.movers.push_back(placed(lane.movers[1], row));
+        Simulation run(floor, 7);
+        run.configure_motion(motion);
+        run.record_events(true);
+        run.run();
+        for (std::size_t row = 0; row < 3; ++row)
+            REQUIRE(run.move_to(row, {1100, 300 + float(row) * lane.dimension.y}));
+        const auto started = [&run] {
+            return std::ranges::count(run.event_log().events(), EventKind::make_way_started,
+                                      &SimulationEvent::kind);
+        };
+        while (started() < 3 && run.ticks() < 6000)
+            run.tick();
+        REQUIRE(started() == 3);
+        const auto &grid = run.floor_plan().grid();
+        const auto changed =
+            changed_floor(run, edited(resize_floor(draft_of(run), grid.width() + 1, grid.height())));
+        std::vector<std::array<std::size_t, 2>> ends, wanted;
+        for (const auto &event : changed.event_log().events())
+            if (event.kind == EventKind::make_way_ended)
+                ends.push_back({event.movers[1], event.movers[0]});
+        for (std::size_t place = 0; place < 3; ++place)
+            wanted.push_back({3 + place, lanes_of_the_parked[place]});
+        CHECK(ends == wanted);
+        for (const auto &fault : test::faults_of_change(run, changed))
+            FAIL_CHECK(fault);
+    } while (std::ranges::next_permutation(lanes_of_the_parked).found);
+}
+
 TEST_CASE("every count goes on after a change as it does in the run that was kept") {
     for (const std::string name : {"1680x960+", "3840x2400"})
         for (const auto &motion : {MotionSettings{}, test::every_switch()}) {
