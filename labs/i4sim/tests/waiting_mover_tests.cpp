@@ -600,3 +600,37 @@ TEST_CASE("a floor change that puts a wall on the place a mover left gives it an
         CHECK(mover.product == product);
     }
 }
+
+TEST_CASE("a mover that waits for its turn and makes room leaves the place where it stands") {
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    auto floor = floor_with_a_queue(400);
+    floor.dimension.x = 2600;
+    floor.producer_max_queue = 3;
+    for (const float x : {0.f, 200.f, 1400.f, 2200.f})
+        floor.zones.push_back({"wall " + std::to_string(int(x)), {x, 0}, {cell, cell}});
+    floor.producers = {{"near", Model::kuka, {-cell, -cell}, Vec2{500, 300} - Vec2{155, 155} / 2},
+                       {"far", Model::staubli, {-cell, -cell}, Vec2{1500, 300} - Vec2{155, 155} / 2}};
+    floor.movers.clear();
+    for (const Vec2 place : {Vec2{1300, 100}, Vec2{1100, 100}, Vec2{1300, 300}})
+        floor.movers.push_back({std::to_string(floor.movers.size()), Model::apm4220, place - half});
+    Simulation simulation(floor, 1);
+    simulation.record_events(true);
+    simulation.configure_motion(motion_with(Planning::reservations));
+    simulation.run();
+    const auto &movers = simulation.fleet().movers;
+    std::size_t asked_with_a_product = 0;
+    while (simulation.time() < 30) {
+        const auto before = trips(simulation);
+        simulation.tick();
+        if (trips(simulation) == before)
+            continue;
+        for (const auto &event : simulation.event_log().events())
+            if (event.kind == EventKind::make_way_started && event.tick + 1 >= simulation.ticks()) {
+                const auto &asked = movers[event.movers[1]];
+                asked_with_a_product += asked.product.has_value();
+                CHECK(kinetra::distance(asked.body.position, asked.destination) > cell / 2);
+            }
+    }
+    CHECK(asked_with_a_product >= 1);
+    CHECK(simulation.motion().contact_ticks() == 0);
+}

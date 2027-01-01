@@ -452,7 +452,7 @@ class FactoryMakeWayWorld : public MakeWayWorld {
         auto found = refuge_candidates(
             goals_, index, at_parking(m, goals_.motion.scaled(same_point_mm)) ? m.parking : m.body.position,
             refuge_cell_radius + widened(index));
-        if (at_hand_goal(goals_, m))
+        if (comes_back(goals_, m))
             leave_out_own_place(goals_, m, found);
         if (route_ties(goals_.motion.settings) == RouteTies::travel)
             sort_by_travel(goals_.place_order(travel_past(*this, goals_, index)), m.body.position, found);
