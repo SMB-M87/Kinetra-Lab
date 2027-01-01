@@ -692,6 +692,13 @@ TEST_CASE("a state with a left goal is refused under every other heading, and ev
         }
 }
 
+TEST_CASE("a state for left goals in which nobody left a goal is refused") {
+    const auto text = stored(on_the_way_to_its_refuge());
+    const std::string kept = "\nleft_goals 2 1 " + kinetra::point_text({1300, 300}) + " 0";
+    CHECK_THROWS_WITH_AS(restored(replaced(text, kept, "\nleft_goals 2 0 0")),
+                         doctest::Contains("left goals without one"), std::runtime_error);
+}
+
 TEST_CASE("a state with a left goal refuses a word too many or too few on any line, and a missing end") {
     const auto text = stored(on_the_way_to_its_refuge());
     std::size_t lines = 0;

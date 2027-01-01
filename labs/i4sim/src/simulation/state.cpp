@@ -244,6 +244,8 @@ void restore_left_goals(StateReader &in, Fleet &fleet, const FloorPlan &floor) {
             throw std::runtime_error("i4sim state: a left goal that no mover can return to");
     }
     in.end_line();
+    if (!fleet.any_left_goal())
+        throw std::runtime_error("i4sim state: left goals without one");
 }
 
 void FloorPlan::store_state(StateWriter &out) const {
