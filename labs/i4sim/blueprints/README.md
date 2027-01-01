@@ -74,7 +74,7 @@ The [README's i4sim section](../../../README.md#i4sim) shows one cycle of each s
 
 Every scene disables the workload, gives its movers goals and repeats, so the traffic situation shows again and again. A mover without a goal stays parked, as the blocker in the make-way scene does, and does not shuttle:
 
-- **Shuttle:** the movers drive back and forth between their start and their goal. A mover that arrives waits until the others have arrived too; after `shuttle_pause_seconds` (two seconds, 400 ticks at the default step) all turn at once, so every leg meets the same way. The simulation turns them inside its tick, so a replay and the batch mode `--ticks` shuttle identically.
+- **Shuttle:** the movers drive back and forth between their start and their goal. A mover that arrives waits until the others have arrived too; after `shuttle_pause_seconds` (two seconds, 400 ticks at the default step) all turn at once, so every leg meets the same way. A waiting mover that shuts another in steps aside and comes back before all turn: at its start when make way or the wait-for graph is on, at its goal only with reservations. The simulation turns them inside its tick, so a replay and the batch mode `--ticks` shuttle identically.
 - **Restart:** corridor recovery cannot drive back. Its movers start inside the corridor, and on the way back the first mover admitted would park inside it and block the other for good. After every mover has stood still for the same pause (so a restarting scene needs the workload off), the session rebuilds the scene from its blueprint, as `R` does, but keeps the speed and keeps it running. The batch mode does not restart.
 
 ## Scenario section format
