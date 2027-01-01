@@ -873,7 +873,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
         kinetra::ui::ExplainCard{
             "i4sim.menu.make_way",
             "Make way",
-            "When a parked mover blocks a stall, it leaves for a refuge and comes back.",
+            "When a parked or waiting mover blocks a stall, it leaves for a refuge and comes back.",
             "A stalled mover would otherwise wait for good; STALL REASON names the blocker.",
             "Inspect a stalled mover and read its stall rows.",
             "labs/i4sim/docs/cards.md#the-debug-menu",
@@ -1089,7 +1089,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
         kinetra::ui::ExplainCard{
             "i4sim.object.mover_making_way",
             "Mover making way",
-            "A parked mover that drives to a refuge to let a stalled one pass, then returns.",
+            "A parked or waiting mover that drives to a refuge to let a stalled one pass, then returns.",
             "MAKE WAY: a stall named it as the blocker; STALL REASON of the stalled mover says why.",
             "Inspect the stalled mover and read STALL NEIGHBOR.",
             "labs/i4sim/docs/cards.md#the-objects",

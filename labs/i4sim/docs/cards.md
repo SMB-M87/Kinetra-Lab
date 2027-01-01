@@ -44,7 +44,7 @@ try: Switch PARKING TRAFFIC off and watch the parking rows fill.
 
 ```card id=i4sim.object.mover_making_way
 title: Mover making way
-what: A parked mover that drives to a refuge to let a stalled one pass, then returns.
+what: A parked or waiting mover that drives to a refuge to let a stalled one pass, then returns.
 why: MAKE WAY: a stall named it as the blocker; STALL REASON of the stalled mover says why.
 try: Inspect the stalled mover and read STALL NEIGHBOR.
 ```
@@ -593,7 +593,7 @@ try: Inspect a mover in a pass: PASSING shows PARTNER and PHASE.
 
 ```card id=i4sim.menu.make_way
 title: Make way
-what: When a parked mover blocks a stall, it leaves for a refuge and comes back.
+what: When a parked or waiting mover blocks a stall, it leaves for a refuge and comes back.
 why: A stalled mover would otherwise wait for good; STALL REASON names the blocker.
 try: Inspect a stalled mover and read its stall rows.
 ```
