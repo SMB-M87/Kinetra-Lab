@@ -400,68 +400,80 @@ TEST_CASE("open floor is not mistaken for a corridor crossing") {
 }
 
 TEST_CASE("crossing admission works for every approach orientation") {
-    for (int orientation = 1; orientation <= 3; ++orientation) {
-        CAPTURE(orientation);
-        auto b = crossing_fixture();
-        const float angle = float(orientation) * 1.57079632679f;
-        const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
-        for (auto &m : b.movers)
-            m.position = Vec2{700, 700} + kinetra::rotated(m.position + half - Vec2{700, 700}, angle) - half;
-        Simulation rotated(b);
-        rotated.set_workload(false);
-        auto config = i4sim::test::with_planner_off();
-        config.junction_traffic = true;
-        rotated.configure_motion(config);
-        REQUIRE_MESSAGE((rotated.move_to(0, Vec2{700, 700} + kinetra::rotated({400, 0}, angle)) &&
-                         rotated.move_to(1, Vec2{700, 700} + kinetra::rotated({0, 400}, angle))),
-                        "Rotated crossing goal rejected");
-        rotated.run();
-        bool waited = false;
-        for (int t = 0; t < 1500; ++t) {
-            rotated.tick();
-            waited = waited || rotated.fleet().junction_waiting() > 0;
+    for (const auto &motion : {i4sim::test::with_plain_reciprocal(), i4sim::test::with_planner_off()})
+        for (int orientation = 1; orientation <= 3; ++orientation) {
+            CAPTURE(motion.path_planning);
+            CAPTURE(orientation);
+            auto b = crossing_fixture();
+            const float angle = float(orientation) * 1.57079632679f;
+            const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+            for (auto &m : b.movers)
+                m.position =
+                    Vec2{700, 700} + kinetra::rotated(m.position + half - Vec2{700, 700}, angle) - half;
+            Simulation rotated(b);
+            rotated.set_workload(false);
+            auto config = motion;
+            config.junction_traffic = true;
+            rotated.configure_motion(config);
+            REQUIRE_MESSAGE((rotated.move_to(0, Vec2{700, 700} + kinetra::rotated({400, 0}, angle)) &&
+                             rotated.move_to(1, Vec2{700, 700} + kinetra::rotated({0, 400}, angle))),
+                            "Rotated crossing goal rejected");
+            rotated.run();
+            bool waited = false;
+            for (int t = 0; t < 1500; ++t) {
+                rotated.tick();
+                waited = waited || rotated.fleet().junction_waiting() > 0;
+            }
+            if (!motion.path_planning)
+                CHECK_MESSAGE(waited, "Crossing admission never held a mover");
+            CHECK_MESSAGE((!rotated.fleet().movers[0].moving() && !rotated.fleet().movers[1].moving() &&
+                           rotated.motion().collisions() == 0),
+                          "Crossing admission depended on approach orientation");
         }
-        CHECK_MESSAGE(waited, "Crossing admission never held a mover");
-        CHECK_MESSAGE((!rotated.fleet().movers[0].moving() && !rotated.fleet().movers[1].moving() &&
-                       rotated.motion().collisions() == 0),
-                      "Crossing admission depended on approach orientation");
-    }
 }
 
 TEST_CASE("a T-junction admits a turning movement") {
-    auto tee_blueprint = crossing_fixture();
-    tee_blueprint.zones.push_back({"closed south", {600, 800}, {200, 600}});
-    Simulation tee(tee_blueprint);
-    tee.set_workload(false);
-    auto config = i4sim::test::with_planner_off();
-    config.junction_traffic = true;
-    tee.configure_motion(config);
-    CHECK_MESSAGE(
-        (tee.floor_plan().junction_count() == 1 && tee.move_to(0, {1100, 700}) && tee.move_to(1, {300, 700})),
-        "T-junction detection or goals failed");
-    tee.run();
-    bool waited = false;
-    for (int t = 0; t < 2000; ++t) {
-        tee.tick();
-        waited = waited || tee.fleet().junction_waiting() > 0;
+    for (const auto &motion : {i4sim::test::with_plain_reciprocal(), i4sim::test::with_planner_off()}) {
+        CAPTURE(motion.path_planning);
+        auto tee_blueprint = crossing_fixture();
+        tee_blueprint.zones.push_back({"closed south", {600, 800}, {200, 600}});
+        Simulation tee(tee_blueprint);
+        tee.set_workload(false);
+        auto config = motion;
+        config.junction_traffic = true;
+        tee.configure_motion(config);
+        CHECK_MESSAGE((tee.floor_plan().junction_count() == 1 && tee.move_to(0, {1100, 700}) &&
+                       tee.move_to(1, {300, 700})),
+                      "T-junction detection or goals failed");
+        tee.run();
+        bool waited = false;
+        for (int t = 0; t < 2000; ++t) {
+            tee.tick();
+            waited = waited || tee.fleet().junction_waiting() > 0;
+        }
+        if (!motion.path_planning)
+            CHECK_MESSAGE(waited, "The T-junction never held a mover");
+        CHECK_MESSAGE((!tee.fleet().movers[0].moving() && !tee.fleet().movers[1].moving() &&
+                       tee.motion().collisions() == 0),
+                      "T-junction admission failed to clear a turning movement");
     }
-    CHECK_MESSAGE(waited, "The T-junction never held a mover");
-    CHECK_MESSAGE((!tee.fleet().movers[0].moving() && !tee.fleet().movers[1].moving() &&
-                   tee.motion().collisions() == 0),
-                  "T-junction admission failed to clear a turning movement");
 }
 
 TEST_CASE("a cancelled approach releases its junction admission") {
-    Simulation cancelled(crossing_fixture());
-    start_crossing(cancelled, true, i4sim::test::with_planner_off());
-    cancelled.tick();
-    REQUIRE_MESSAGE(cancelled.fleet().junction_waiting() == 1, "The crossing admitted both movers");
-    REQUIRE_MESSAGE(cancelled.move_to(0, {100, 700}), "Cancelled approach goal rejected");
-    for (int t = 0; t < 1000; ++t)
+    for (const auto &motion : {i4sim::test::with_plain_reciprocal(), i4sim::test::with_planner_off()}) {
+        CAPTURE(motion.path_planning);
+        Simulation cancelled(crossing_fixture());
+        start_crossing(cancelled, true, motion);
         cancelled.tick();
-    CHECK_MESSAGE((!cancelled.fleet().movers[0].moving() && !cancelled.fleet().movers[1].moving() &&
-                   cancelled.motion().collisions() == 0),
-                  "Cancelled approach retained a stale junction admission");
+        if (!motion.path_planning)
+            REQUIRE_MESSAGE(cancelled.fleet().junction_waiting() == 1, "The crossing admitted both movers");
+        REQUIRE_MESSAGE(cancelled.move_to(0, {100, 700}), "Cancelled approach goal rejected");
+        for (int t = 0; t < 1000; ++t)
+            cancelled.tick();
+        CHECK_MESSAGE((!cancelled.fleet().movers[0].moving() && !cancelled.fleet().movers[1].moving() &&
+                       cancelled.motion().collisions() == 0),
+                      "Cancelled approach retained a stale junction admission");
+    }
 }
 
 TEST_CASE("a mover waits outside a junction until its blocked exit clears in every orientation") {
@@ -1266,31 +1278,34 @@ TEST_CASE("retreat recovery resolves a corridor standstill in every orientation"
 }
 
 TEST_CASE("retreat refuges fit long rectangular movers") {
-    auto rectangular = recovery_fixture();
-    rectangular.dimension = {1400, 2200};
-    for (auto &zone : rectangular.zones) {
-        const auto low = zone.position, high = zone.position + zone.dimension;
-        zone.position = {1400 - high.y, low.x};
-        zone.dimension = {high.y - low.y, high.x - low.x};
+    for (const auto &motion : {i4sim::test::with_plain_reciprocal(), i4sim::test::with_planner_off()}) {
+        CAPTURE(motion.path_planning);
+        auto rectangular = recovery_fixture();
+        rectangular.dimension = {1400, 2200};
+        for (auto &zone : rectangular.zones) {
+            const auto low = zone.position, high = zone.position + zone.dimension;
+            zone.position = {1400 - high.y, low.x};
+            zone.dimension = {high.y - low.y, high.x - low.x};
+        }
+        rectangular.movers = {{"long north", Model::apm4350, {622.5f, 782.5f}},
+                              {"long south", Model::apm4350, {622.5f, 1182.5f}}};
+        Simulation long_movers(rectangular);
+        long_movers.set_workload(false);
+        auto long_config = motion;
+        long_config.corridor_traffic = true;
+        long_movers.configure_motion(long_config);
+        REQUIRE_MESSAGE((long_movers.move_to(0, {700, 2050}) && long_movers.move_to(1, {700, 300})),
+                        "Long rectangular mover goals rejected");
+        long_movers.run();
+        bool long_recovery = false;
+        for (int t = 0; t < 8000; ++t) {
+            long_movers.tick();
+            long_recovery = long_recovery || long_movers.traffic().corridor_recoveries() > 0;
+        }
+        CHECK_MESSAGE((long_recovery && !long_movers.fleet().movers[0].moving() &&
+                       !long_movers.fleet().movers[1].moving() && long_movers.motion().collisions() == 0),
+                      "Retreat refuge failed to fit long rectangular movers");
     }
-    rectangular.movers = {{"long north", Model::apm4350, {622.5f, 782.5f}},
-                          {"long south", Model::apm4350, {622.5f, 1182.5f}}};
-    Simulation long_movers(rectangular);
-    long_movers.set_workload(false);
-    auto long_config = i4sim::test::with_planner_off();
-    long_config.corridor_traffic = true;
-    long_movers.configure_motion(long_config);
-    REQUIRE_MESSAGE((long_movers.move_to(0, {700, 2050}) && long_movers.move_to(1, {700, 300})),
-                    "Long rectangular mover goals rejected");
-    long_movers.run();
-    bool long_recovery = false;
-    for (int t = 0; t < 8000; ++t) {
-        long_movers.tick();
-        long_recovery = long_recovery || long_movers.traffic().corridor_recoveries() > 0;
-    }
-    CHECK_MESSAGE((long_recovery && !long_movers.fleet().movers[0].moving() &&
-                   !long_movers.fleet().movers[1].moving() && long_movers.motion().collisions() == 0),
-                  "Retreat refuge failed to fit long rectangular movers");
 }
 
 TEST_CASE("recovery avoids occupied refuges and retries once one is free") {
@@ -3505,29 +3520,33 @@ TEST_CASE("RESOLVE CONTACTS switched off neither counts nor resolves a contact")
 }
 
 TEST_CASE("PREPARE ROUTES switched off follows each route in the mover's own step") {
-    for (const bool coordinated : {false, true}) {
-        CAPTURE(coordinated);
-        Simulation prepared(corridor_fixture()), unprepared(corridor_fixture());
-        for (auto *s : {&prepared, &unprepared})
-            start_corridor(*s, coordinated, {1900, 700}, {300, 700}, i4sim::test::with_planner_off());
-        unprepared.switch_system(detail::motion_system::prepare_routes, false);
-        i4sim::test::Recorder prepared_run, unprepared_run;
-        i4sim::test::PolicyWork prepared_work, unprepared_work;
-        for (int tick = 0; tick < 6000; ++tick) {
-            prepared_run.step(prepared);
-            prepared_work.observe(prepared);
-            unprepared_run.step(unprepared);
-            unprepared_work.observe(unprepared);
+    for (const auto &motion : {i4sim::test::with_plain_reciprocal(), i4sim::test::with_planner_off()})
+        for (const bool coordinated : {false, true}) {
+            CAPTURE(motion.path_planning);
+            CAPTURE(coordinated);
+            Simulation prepared(corridor_fixture()), unprepared(corridor_fixture());
+            for (auto *s : {&prepared, &unprepared})
+                start_corridor(*s, coordinated, {1900, 700}, {300, 700}, motion);
+            unprepared.switch_system(detail::motion_system::prepare_routes, false);
+            i4sim::test::Recorder prepared_run, unprepared_run;
+            i4sim::test::PolicyWork prepared_work, unprepared_work;
+            for (int tick = 0; tick < 6000; ++tick) {
+                prepared_run.step(prepared);
+                prepared_work.observe(prepared);
+                unprepared_run.step(unprepared);
+                unprepared_work.observe(unprepared);
+            }
+            if (!motion.path_planning) {
+                CHECK((prepared_work.corridor_stops > 0) == coordinated);
+                CHECK((unprepared_work.corridor_stops > 0) == coordinated);
+            }
+            if (!coordinated)
+                CHECK(prepared_run.summary(prepared) == unprepared_run.summary(unprepared));
+            for (const auto &m : unprepared.fleet().movers) {
+                CHECK(kinetra::finite(m.body.position));
+                CHECK(m.distance > 100);
+            }
         }
-        CHECK((prepared_work.corridor_stops > 0) == coordinated);
-        CHECK((unprepared_work.corridor_stops > 0) == coordinated);
-        if (!coordinated)
-            CHECK(prepared_run.summary(prepared) == unprepared_run.summary(unprepared));
-        for (const auto &m : unprepared.fleet().movers) {
-            CHECK(kinetra::finite(m.body.position));
-            CHECK(m.distance > 100);
-        }
-    }
 }
 
 TEST_CASE("every catalog floor runs with both switchable systems off" * doctest::test_suite("long")) {
@@ -4065,44 +4084,49 @@ TEST_CASE("shuttling movers turn together after the pause") {
 }
 
 TEST_CASE("a manual goal ends shuttling for that mover only") {
-    Simulation s(crossing_fixture());
-    s.set_workload(false);
-    auto motion = i4sim::test::with_planner_off();
-    motion.junction_traffic = true;
-    s.configure_motion(motion);
-    const auto west_start = s.fleet().movers[0].body.position;
-    CHECK_FALSE(s.shuttle(0, {300, 300}));
-    CHECK_FALSE(s.shuttle().contains(0));
-    CHECK(s.fleet().movers[0].lifecycle == MoverLifecycle::idle);
-    CHECK_THROWS_AS(s.shuttle(2, {1100, 700}), std::out_of_range);
-    CHECK_FALSE(s.shuttle().contains(2));
+    for (const auto &settings : {i4sim::test::with_plain_reciprocal(), i4sim::test::with_planner_off()}) {
+        CAPTURE(settings.path_planning);
+        Simulation s(crossing_fixture());
+        s.set_workload(false);
+        auto motion = settings;
+        motion.junction_traffic = true;
+        s.configure_motion(motion);
+        const auto west_start = s.fleet().movers[0].body.position;
+        CHECK_FALSE(s.shuttle(0, {300, 300}));
+        CHECK_FALSE(s.shuttle().contains(0));
+        CHECK(s.fleet().movers[0].lifecycle == MoverLifecycle::idle);
+        CHECK_THROWS_AS(s.shuttle(2, {1100, 700}), std::out_of_range);
+        CHECK_FALSE(s.shuttle().contains(2));
 
-    REQUIRE((s.shuttle(0, {1100, 700}) && s.shuttle(1, {700, 1100})));
-    CHECK_FALSE(s.move_to(1, {300, 300}));
-    CHECK(s.shuttle().contains(1));
-    REQUIRE(s.move_to(1, {700, 1100}));
-    CHECK_FALSE(s.shuttle().contains(1));
-    CHECK(s.shuttle().contains(0));
-    s.run();
-    bool waited = false;
-    const auto run_until_idle = [&](std::size_t mover) {
-        for (int tick = 0; tick < 5000 && s.fleet().movers[mover].lifecycle != MoverLifecycle::idle; ++tick) {
+        REQUIRE((s.shuttle(0, {1100, 700}) && s.shuttle(1, {700, 1100})));
+        CHECK_FALSE(s.move_to(1, {300, 300}));
+        CHECK(s.shuttle().contains(1));
+        REQUIRE(s.move_to(1, {700, 1100}));
+        CHECK_FALSE(s.shuttle().contains(1));
+        CHECK(s.shuttle().contains(0));
+        s.run();
+        bool waited = false;
+        const auto run_until_idle = [&](std::size_t mover) {
+            for (int tick = 0; tick < 5000 && s.fleet().movers[mover].lifecycle != MoverLifecycle::idle;
+                 ++tick) {
+                s.tick();
+                waited = waited || s.fleet().junction_waiting() > 0;
+            }
+            REQUIRE(s.fleet().movers[mover].lifecycle == MoverLifecycle::idle);
+        };
+        run_until_idle(0);
+        if (!settings.path_planning)
+            CHECK_MESSAGE(waited, "The movers did not meet at the junction");
+        for (std::uint64_t tick = 0; tick < shuttle_pause_steps; ++tick)
             s.tick();
-            waited = waited || s.fleet().junction_waiting() > 0;
-        }
-        REQUIRE(s.fleet().movers[mover].lifecycle == MoverLifecycle::idle);
-    };
-    run_until_idle(0);
-    CHECK_MESSAGE(waited, "The movers did not meet at the junction");
-    for (std::uint64_t tick = 0; tick < shuttle_pause_steps; ++tick)
-        s.tick();
-    CHECK_MESSAGE(s.fleet().movers[0].moving(), "The remaining shuttling mover did not turn on its own");
-    CHECK(s.fleet().movers[0].destination == west_start);
-    run_until_idle(1);
-    for (std::uint64_t tick = 0; tick <= shuttle_pause_steps; ++tick)
-        s.tick();
-    CHECK_MESSAGE(s.fleet().movers[1].lifecycle == MoverLifecycle::idle,
-                  "A mover with a manual goal kept shuttling");
+        CHECK_MESSAGE(s.fleet().movers[0].moving(), "The remaining shuttling mover did not turn on its own");
+        CHECK(s.fleet().movers[0].destination == west_start);
+        run_until_idle(1);
+        for (std::uint64_t tick = 0; tick <= shuttle_pause_steps; ++tick)
+            s.tick();
+        CHECK_MESSAGE(s.fleet().movers[1].lifecycle == MoverLifecycle::idle,
+                      "A mover with a manual goal kept shuttling");
+    }
 }
 
 TEST_CASE("every shuttling showcase scene repeats its traffic situation") {
@@ -5253,26 +5277,30 @@ TEST_CASE("a scenario refuses a removed profile in any case and safetyStop with 
 }
 
 TEST_CASE("changing motion settings while running equals pausing around the change") {
-    auto paused_change = passing_pair(passing_with_planner_off(), false);
-    auto running_change = paused_change;
-    for (int tick = 0; tick < 200; ++tick) {
-        paused_change.tick();
-        running_change.tick();
-    }
-    REQUIRE(paused_change.passing().pairs() == 1);
-    auto config = paused_change.motion_settings();
-    config.profile = SteeringProfile::original;
-    paused_change.pause();
-    paused_change.configure_motion(config);
-    paused_change.run();
-    running_change.configure_motion(config);
-    CHECK(running_change.running());
-    for (int tick = 0; tick < 2000; ++tick) {
-        paused_change.tick();
-        running_change.tick();
-        for (std::size_t i = 0; i < 2; ++i)
-            REQUIRE(kinetra::distance(paused_change.fleet().movers[i].body.position,
-                                      running_change.fleet().movers[i].body.position) == 0);
+    for (const auto &motion : {plain_passing(), passing_with_planner_off()}) {
+        CAPTURE(motion.path_planning);
+        auto paused_change = passing_pair(motion, false);
+        auto running_change = paused_change;
+        for (int tick = 0; tick < 200; ++tick) {
+            paused_change.tick();
+            running_change.tick();
+        }
+        if (!motion.path_planning)
+            REQUIRE(paused_change.passing().pairs() == 1);
+        auto config = paused_change.motion_settings();
+        config.profile = SteeringProfile::original;
+        paused_change.pause();
+        paused_change.configure_motion(config);
+        paused_change.run();
+        running_change.configure_motion(config);
+        CHECK(running_change.running());
+        for (int tick = 0; tick < 2000; ++tick) {
+            paused_change.tick();
+            running_change.tick();
+            for (std::size_t i = 0; i < 2; ++i)
+                REQUIRE(kinetra::distance(paused_change.fleet().movers[i].body.position,
+                                          running_change.fleet().movers[i].body.position) == 0);
+        }
     }
 }
 
@@ -6487,24 +6515,30 @@ TEST_CASE("a profile that ignores the right of way ends every right of way and g
 }
 
 TEST_CASE("right of way runs from the first tick of a scene whose movers already have goals") {
-    const auto file = i4sim::test::showcase_blueprint("corridor-passing");
-    auto scenario = load_scenario(file);
-    REQUIRE(scenario);
-    scenario->motion = i4sim::test::with_planner_off(scenario->motion);
-    scenario->motion.right_of_way = true;
-    Simulation simulation(load_blueprint(file));
-    apply_scenario(*scenario, simulation);
-    REQUIRE(simulation.motion_settings().right_of_way);
-    REQUIRE(std::any_of(simulation.fleet().movers.begin(), simulation.fleet().movers.end(),
-                        [](const Mover &mover) { return mover.moving(); }));
-    REQUIRE(detail::policies_in_force(simulation.motion_settings()).right_of_way);
-    simulation.run();
-    std::size_t waited = 0;
-    for (int tick = 0; tick < 50; ++tick) {
-        REQUIRE_NOTHROW(simulation.tick());
-        waited += simulation.fleet().corridor_waiting();
+    for (const bool planner_off : {false, true}) {
+        CAPTURE(planner_off);
+        const auto file = i4sim::test::showcase_blueprint("corridor-passing");
+        auto scenario = load_scenario(file);
+        REQUIRE(scenario);
+        scenario->motion = planner_off ? i4sim::test::with_planner_off(scenario->motion)
+                                       : i4sim::test::with_plain_reciprocal(scenario->motion);
+        scenario->motion.right_of_way = true;
+        Simulation simulation(load_blueprint(file));
+        apply_scenario(*scenario, simulation);
+        REQUIRE(simulation.motion_settings().right_of_way);
+        REQUIRE(std::any_of(simulation.fleet().movers.begin(), simulation.fleet().movers.end(),
+                            [](const Mover &mover) { return mover.moving(); }));
+        if (planner_off)
+            REQUIRE(detail::policies_in_force(simulation.motion_settings()).right_of_way);
+        simulation.run();
+        std::size_t waited = 0;
+        for (int tick = 0; tick < 50; ++tick) {
+            REQUIRE_NOTHROW(simulation.tick());
+            waited += simulation.fleet().corridor_waiting();
+        }
+        if (planner_off)
+            CHECK(waited > 0);
     }
-    CHECK(waited > 0);
 }
 
 TEST_CASE("make way clears the recorded 4320x2400 departure" * doctest::test_suite("long")) {
