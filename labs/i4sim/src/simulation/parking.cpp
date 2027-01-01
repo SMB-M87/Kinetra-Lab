@@ -50,6 +50,18 @@ std::vector<Body> parked_soon(const Fleet &fleet, const PerTickSettings &motion,
     return bodies;
 }
 
+bool on_left_goal(const Goals &goals, const Body &body, Vec2 place) {
+    const auto &fleet = goals.fleet;
+    for (std::size_t mover = 0; mover < fleet.movers.size(); ++mover)
+        if (const auto left = fleet.left_goal(mover)) {
+            auto returned = fleet.movers[mover].body;
+            returned.position = *left;
+            if (swept_box_overlaps(place, place, body.half_extents + goals.motion.clearance(), returned))
+                return true;
+        }
+    return false;
+}
+
 std::vector<Vec2> way_to(const Goals &goals, const Mover &mover, Vec2 place,
                          const std::vector<Body> &bodies) {
     std::vector<const Body *> obstacles;
@@ -117,7 +129,8 @@ void take_parking(Goals &goals, std::size_t mover, std::span<const Vec2> next_wo
         const auto &other = fleet.movers[owner];
         const bool enclosed = fleet.parks_enclosed(owner);
         if (other.body.half_extents != m.body.half_extents || (enclosed && m.product) ||
-            (owner != mover && !leaves_parking(other, goals.motion)))
+            (owner != mover &&
+             (!leaves_parking(other, goals.motion) || on_left_goal(goals, m.body, other.parking))))
             continue;
         const auto neighbours = std::ranges::count_if(bodies, [&](const Body &body) {
             return swept_box_overlaps(other.parking, other.parking, m.body.half_extents + Vec2{gap, gap},
