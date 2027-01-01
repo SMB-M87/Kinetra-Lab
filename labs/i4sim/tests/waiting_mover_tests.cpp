@@ -756,3 +756,35 @@ TEST_CASE("a mover whose waiting place is the goal of the one it lets pass waits
         }
     }
 }
+
+TEST_CASE("a mover that waits for its turn does not make room on a parking place where it can be shut in") {
+    for (const auto planning : plannings) {
+        CAPTURE(int(planning));
+        const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+        const Vec2 deep{1100, 700}, entrance{1100, 500}, bay{700, 500}, other_bay{1500, 500};
+        auto floor = floor_with_a_queue(800);
+        for (int x = 0; x < 11; ++x)
+            for (const int y : {0, 2, 3}) {
+                const Vec2 corner{float(x) * cell, float(y) * cell}, center = corner + Vec2{cell, cell} / 2;
+                if (center != deep && center != entrance && center != bay && center != other_bay)
+                    floor.zones.push_back(
+                        {"wall " + std::to_string(floor.zones.size()), corner, {cell, cell}});
+            }
+        floor.movers[second].position = deep - half;
+        auto motion = motion_with(planning);
+        motion.planning.demand_parking = false;
+        auto simulation = started(with_a_third_mover(floor, entrance), motion);
+        REQUIRE(simulation.fleet().parks_enclosed(second));
+        for (const Vec2 place : {Vec2{1500, 300}, other_bay}) {
+            REQUIRE(simulation.move_to(third, place));
+            arrives(simulation, third, place);
+        }
+        let_second_wait_before_first(simulation);
+        while (!is_away(simulation)) {
+            REQUIRE(simulation.time() < 40);
+            simulation.tick();
+        }
+        CHECK(simulation.fleet().movers[second].destination == bay);
+        both_are_served(simulation);
+    }
+}

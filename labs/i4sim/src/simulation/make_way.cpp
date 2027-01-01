@@ -232,7 +232,8 @@ bool refuge_free(const Goals &goals, std::size_t index, Vec2 center) {
     const auto &grid = goals.floor.grid();
     const int cell = grid.cell(center);
     if (grid.blocked(cell) || goals.floor.closed_cell(cell) || goals.floor.processing_cell(cell) ||
-        (cell == grid.cell(m.parking) && !comes_back(goals, m)))
+        (cell == grid.cell(m.parking) &&
+         (!comes_back(goals, m) || (m.product && goals.fleet.parks_enclosed(index)))))
         return false;
     const auto extent = m.body.half_extents + goals.motion.clearance();
     if (!goals.floor.processing_clear({center - extent, center + extent}))
