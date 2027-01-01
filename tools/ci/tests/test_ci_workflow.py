@@ -694,6 +694,17 @@ class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
                                       if entry not in sanitizer_entries()[1:] + build_entries()[1:]])
             self.assertEqual([part for part in windows_parts() if self.stores("windows", "push", many, part=part)], [1])
 
+    def test_a_sanitizer_part_cancelled_in_its_tests_has_already_stored_what_it_compiled(self) -> None:
+        steps = workflow()["jobs"]["linux"]["steps"]
+        saves = [i for i, step in enumerate(steps) if str(step.get("uses", "")).startswith("actions/cache/save@")]
+        builds = [i for i, step in enumerate(steps) if "cmake --build --preset asan" in step.get("run", "")]
+        tests = [i for i, step in enumerate(steps) if "ctest --preset asan" in step.get("run", "")]
+        self.assertEqual([len(saves), len(builds), len(tests)], [1, 1, 1])
+        self.assertLess(builds[0], saves[0])
+        self.assertLess(saves[0], tests[0])
+        self.assertEqual(steps[builds[0]]["if"], steps[tests[0]]["if"])
+        self.assertNotRegex(steps[tests[0]]["if"], r"always\(|cancelled\(|failure\(")
+
     def test_a_pull_request_and_a_train_store_a_cache_only_after_compiling_much(self) -> None:
         for event, ref in (("pull_request", ""), ("push", TRAIN_REF)):
             with self.subTest(event=event):
@@ -734,6 +745,78 @@ class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
                 self.assertEqual(windows_watch.main_state(red), "red")
                 self.assertEqual(windows_watch.failures(red), [(broken, step)])
                 self.assertFalse(windows_watch.is_infra(step))
+
+
+COMPILES = re.compile(r"cmake --build|cmake --workflow|tidy_changed\.py")
+
+
+def steps_that_ran(entry: str, event: str = "push", breaks_in: str = "", ends: str = "failure") -> list[str]:
+    status, ran = "success", []
+    for step in workflow()["jobs"]["linux"]["steps"]:
+        condition = step.get("if", "1 == 1").strip().removeprefix("${{").removesuffix("}}")
+        if not re.search(r"\b(success|failure|cancelled|always)\(\)", condition):
+            condition = f"success() && ({condition})"
+        for name, value in {"success()": status == "success", "failure()": status == "failure",
+                            "cancelled()": status == "cancelled", "always()": True,
+                            "hashFiles('tidy.sarif')": "", "steps.compiled.outputs.many": "true"}.items():
+            condition = condition.replace(name, repr(value))
+        if for_entry_on(condition, entry, event):
+            does = step.get("run", "") + str(step.get("uses", ""))
+            ran.append(does)
+            if breaks_in and breaks_in in does:
+                status = ends
+    return ran
+
+
+def for_entry_on(condition: str, entry: str, event: str) -> object:
+    return evaluate(condition.replace("matrix.check", repr(entry)), "main", event, ref="refs/heads/main")
+
+
+@NEEDS_YAML
+class ASanitizerPartThatStopsEarlyTests(unittest.TestCase):
+    BUILD, SAVE, TEST = "cmake --build --preset asan", "actions/cache/save@", "ctest --preset asan"
+
+    def order(self, entry: str, **run: str) -> list[str]:
+        return [what for does in steps_that_ran(entry, **run) for what in (self.BUILD, self.SAVE, self.TEST)
+                if what in does]
+
+    def test_the_part_that_stores_keeps_its_cache_however_its_tests_end(self) -> None:
+        for ends in ("success", "failure", "cancelled"):
+            with self.subTest(ends=ends):
+                self.assertEqual(self.order("sanitizers-1", breaks_in=self.TEST, ends=ends),
+                                 [self.BUILD, self.SAVE, self.TEST])
+
+    def test_a_build_that_fails_stores_what_it_compiled_and_runs_no_test(self) -> None:
+        self.assertEqual(self.order("sanitizers-1", breaks_in=self.BUILD), [self.BUILD, self.SAVE])
+
+    def test_a_build_that_runs_out_of_time_stores_nothing_and_runs_no_test(self) -> None:
+        self.assertEqual(self.order("sanitizers-1", breaks_in=self.BUILD, ends="cancelled"), [self.BUILD])
+
+    def test_a_part_that_stores_nothing_still_runs_its_tests(self) -> None:
+        for entry in sanitizer_entries():
+            with self.subTest(entry=entry):
+                self.assertEqual(self.order(entry, event="workflow_dispatch"), [self.BUILD, self.TEST])
+                if entry != "sanitizers-1":
+                    self.assertEqual(self.order(entry), [self.BUILD, self.TEST])
+
+    def test_every_entry_has_compiled_everything_before_it_stores_its_cache(self) -> None:
+        for entry in main_linux_entries():
+            with self.subTest(entry=entry):
+                ran = steps_that_ran(entry)
+                compiled = [i for i, does in enumerate(ran) if COMPILES.search(does)]
+                self.assertTrue(compiled)
+                self.assertTrue(all(compiled[-1] < i for i, does in enumerate(ran) if self.SAVE in does), ran)
+
+    def test_a_rerun_restores_what_the_first_attempt_stored_and_stores_under_a_key_of_its_own(self) -> None:
+        steps = {s["name"]: s["with"] for s in workflow()["jobs"]["linux"]["steps"]
+                 if str(s.get("uses", "")).startswith("actions/cache/")}
+        restore, save = steps["Restore the compiler cache"], steps[SAVE_THE_CACHE]
+        first = cache_key("sanitizers-1", save["key"])
+        again = cache_key("sanitizers-1", save["key"].replace("github.run_attempt", "'2'"))
+        self.assertNotEqual(first, again)
+        for entry in sanitizer_entries():
+            with self.subTest(entry=entry):
+                self.assertTrue(first.startswith(cache_key(entry, restore["restore-keys"])))
 
 
 if __name__ == "__main__":
