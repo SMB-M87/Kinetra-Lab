@@ -2517,6 +2517,41 @@ TEST_CASE(
     "the report of a run names the broken mover in the way, and both movers of a head-on stall (#1150)") {
     i4sim::Simulation simulation(i4sim::load_blueprint(i4sim::test::showcase_blueprint("corridor-passing")));
     simulation.set_workload(false);
+    simulation.configure_motion(i4sim::test::with_plain_reciprocal());
+    REQUIRE(simulation.move_to(0, {1900, 700}));
+    std::vector<std::string> causes;
+    SUBCASE("a broken mover on the goal") {
+        simulation.toggle_mover(1);
+        causes = {"APM4220_west first blocked by APM4220_east"};
+    }
+    SUBCASE("two movers nose to nose") {
+        REQUIRE(simulation.move_to(1, {300, 700}));
+        causes = {"APM4220_east first head-on with APM4220_west",
+                  "APM4220_west first head-on with APM4220_east"};
+    }
+    simulation.run();
+    for (int tick = 0; tick < 3000; ++tick)
+        simulation.tick();
+    std::vector<std::string> shown;
+    const auto lines = stall_lines(i4sim::end_report_screen(i4sim::run_report(simulation)));
+    for (std::size_t i = 1; i < lines.size(); ++i) {
+        CAPTURE(lines[i]);
+        const std::string separator = " · ";
+        const auto mover = lines[i].find("  ") + 2;
+        const auto cause = lines[i].rfind(separator) + separator.size();
+        CHECK(lines[i].find(", still on" + separator) != std::string::npos);
+        shown.push_back(lines[i].substr(mover, lines[i].find(separator) - mover) + " " +
+                        lines[i].substr(cause));
+    }
+    std::ranges::sort(shown);
+    CHECK(shown == causes);
+}
+
+TEST_CASE(
+    "with path planning off the report of a run names the broken mover in the way, and both movers of a "
+    "head-on stall in a lane of two cells (#1150)") {
+    i4sim::Simulation simulation(i4sim::load_blueprint(i4sim::test::showcase_blueprint("corridor-passing")));
+    simulation.set_workload(false);
     simulation.configure_motion(i4sim::test::with_planner_off());
     REQUIRE(simulation.move_to(0, {1900, 700}));
     std::vector<std::string> causes;
@@ -2933,6 +2968,62 @@ bool inside(kinetra::ui::Rect rect, Vec2 viewport) {
 TEST_CASE("the session's report shows the reasons of its stalls, and leaves them out once the window shrinks "
           "(#1150)") {
     const auto file = std::filesystem::temp_directory_path() / "kinetra-i4sim-report-stalls.json";
+    {
+        std::ifstream in(i4sim::test::showcase_blueprint("corridor-passing"));
+        std::string json{std::istreambuf_iterator<char>(in), {}};
+        const auto replace_all = [&](std::string_view from, std::string_view to) {
+            REQUIRE(json.find(from) != std::string::npos);
+            for (auto at = json.find(from); at != std::string::npos; at = json.find(from, at + to.size()))
+                json.replace(at, from.size(), to);
+        };
+        replace_all("\"corridorTraffic\": true", "\"corridorTraffic\": false");
+        replace_all("\"west\"", "\"westbound_10\"");
+        replace_all("\"east\"", "\"eastbound_10\"");
+        std::ofstream(file) << json;
+    }
+    i4sim::Simulation simulation(i4sim::load_blueprint(file), 42);
+    const auto scenario = i4sim::load_scenario(file);
+    REQUIRE(scenario);
+    i4sim::apply_scenario(*scenario, simulation);
+    simulation.run();
+    for (int tick = 0; tick < 3000; ++tick)
+        simulation.tick();
+    const auto report = i4sim::run_report(simulation);
+    REQUIRE(report.stalls.size() == 2);
+
+    kinetra::Camera2D camera;
+    camera.viewport = {1280, 720};
+    auto session = i4sim::create_session(42, i4sim::default_blueprint_directory(), file, true, 200);
+    session->run_every_due_tick();
+    Runtime runtime("i4sim stalls in the report", 640, 480);
+    session->render(runtime);
+    SyntheticInput input;
+    for (int frame = 0; frame < 60; ++frame)
+        session->advance(0.25, input.next_frame(), camera);
+    session->advance(0, input.tap(Key::p).next_frame(), camera);
+    const auto full = i4sim::end_report_screen(report);
+    const auto brief = i4sim::end_report_screen(report, false);
+    int with_reasons = 0, without_reasons = 0;
+    for (float height = 1000; height >= 480; height -= 5) {
+        CAPTURE(height);
+        camera.viewport = {360, height};
+        session->advance(0, input.next_frame(), camera);
+        const auto card = card_rect(*session, i4sim::report_screen_card);
+        REQUIRE(card);
+        const auto reasoned = report_layout(full, camera.viewport);
+        const auto plain = report_layout(brief, camera.viewport);
+        const bool fits = sections_shown(reasoned) == sections_shown(plain);
+        CHECK(*card == (fits ? reasoned : plain).card);
+        if (reasoned.card.size != plain.card.size)
+            ++(fits ? with_reasons : without_reasons);
+    }
+    CHECK(with_reasons > 0);
+    CHECK(without_reasons > 0);
+}
+
+TEST_CASE("with path planning off the session's report shows the reasons of its stalls in a lane of two "
+          "cells, and leaves them out once the window shrinks (#1150)") {
+    const auto file = std::filesystem::temp_directory_path() / "kinetra-i4sim-report-stalls-lane.json";
     std::ofstream(file) << R"({
   "name": "A lane of two cells",
   "timeCap": 18000,

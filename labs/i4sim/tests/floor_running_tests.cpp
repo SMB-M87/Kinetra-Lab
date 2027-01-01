@@ -1274,12 +1274,11 @@ TEST_CASE("a station's chip that lies under the debug menu takes no press from i
         screen.click("i4sim.settings.debug_button");
         const Vec2 row = kinetra_lab::debug_row_point(hand.window, screen.session->debug_rows(), "RUNNING");
         bool covered = false;
-        for (float down = 0; down <= 100 && !covered; down += 10)
-            for (float left = -100; left <= 100 && !covered; left += 10) {
-                bring_to(screen, station, row + Vec2{left, down});
-                const auto chip = rect_of(*screen.session, disruption_chip_card);
-                covered = chip.has_value() && chip->contains(row);
-            }
+        for (float left = -100; left <= 100 && !covered; left += 10) {
+            bring_to(screen, station, row + Vec2{left, 0});
+            const auto chip = rect_of(*screen.session, disruption_chip_card);
+            covered = chip.has_value() && chip->contains(row);
+        }
         REQUIRE(covered);
         screen.press_at(row);
         CHECK(screen.session->status().ends_with(" | PAUSED"));
