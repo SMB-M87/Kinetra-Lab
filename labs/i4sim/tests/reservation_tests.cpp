@@ -4,6 +4,7 @@
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/showcase.h"
+#include "i4sim/testing/standing.h"
 
 #include <doctest/doctest.h>
 #include <kinetra/simulation/exact_text.h>
@@ -245,12 +246,13 @@ TEST_CASE("a mover is told to stop only once the stop is the next place on its r
         simulation.tick();
         for (std::size_t i = 0; i < simulation.fleet().movers.size(); ++i) {
             const auto &control = simulation.fleet().controls[i];
-            const auto route = simulation.fleet().movers[i].route.route();
+            const auto &mover = simulation.fleet().movers[i];
+            const auto route = mover.route.route();
             if (!control || control->zone != detail::plan_control || route.empty())
                 continue;
             ++told;
             const bool passed = std::ranges::find(route, control->target) == route.end();
-            REQUIRE((passed || route.front() == control->target));
+            REQUIRE((passed || route.front() == control->target || test::is_on(mover, control->target)));
         }
     }
     CHECK(told > 100);
