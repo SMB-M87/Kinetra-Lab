@@ -12,6 +12,7 @@
 #include <kinetra/simulation/snapshot.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -51,6 +52,14 @@ Simulation scene_named(const std::string &name) {
 
 Simulation with_planner_off(Simulation simulation) {
     simulation.configure_motion(i4sim::test::with_planner_off(simulation.motion_settings()));
+    return simulation;
+}
+
+Simulation corridor_scene(bool planner_off) {
+    auto simulation = showcase("corridor-passing");
+    const auto motion = simulation.motion_settings();
+    simulation.configure_motion(planner_off ? i4sim::test::with_planner_off(motion)
+                                            : i4sim::test::with_plain_reciprocal(motion));
     return simulation;
 }
 
@@ -110,8 +119,8 @@ Simulation restored_state(const std::string &text) {
     return Simulation::restored(in);
 }
 
-i4sim::MotionSettings graph_alone() {
-    auto motion = i4sim::test::with_planner_off();
+i4sim::MotionSettings graph_alone(i4sim::MotionSettings motion) {
+    motion.geometry.guaranteed_avoidance = true;
     motion.numerics.route_ties_by_travel = false;
     motion.planning = {.wait_for_graph = true,
                        .detour_clearance = false,
@@ -119,6 +128,10 @@ i4sim::MotionSettings graph_alone() {
                        .reservations = false,
                        .demand_parking = false};
     return motion;
+}
+
+std::array<i4sim::MotionSettings, 2> graph_alone_with_and_without_path_planning() {
+    return {graph_alone(i4sim::test::with_plain_reciprocal()), graph_alone(i4sim::test::with_planner_off())};
 }
 
 Simulation head_on_pair(const i4sim::MotionSettings &motion) {
@@ -376,18 +389,22 @@ TEST_CASE("an i4sim snapshot of an older version is refused by its version") {
 }
 
 TEST_CASE("an i4sim snapshot restores without running again: it costs no ticks") {
-    auto simulation = with_planner_off(showcase("corridor-passing"));
-    simulation.run();
-    i4sim::test::PolicyWork work;
-    for (int i = 0; i < 300; ++i) {
-        simulation.tick();
-        work.observe(simulation);
+    for (const bool planner_off : {false, true}) {
+        CAPTURE(planner_off);
+        auto simulation = corridor_scene(planner_off);
+        simulation.run();
+        i4sim::test::PolicyWork work;
+        for (int i = 0; i < 300; ++i) {
+            simulation.tick();
+            work.observe(simulation);
+        }
+        if (planner_off)
+            CHECK(work.corridor_stops > 0);
+        const auto text = snapshot_of(simulation);
+        CHECK(text.find("\nticks ") == std::string::npos);
+        CHECK(text.find("\nmover ") != std::string::npos);
+        CHECK(text.find("\nrandom ") != std::string::npos);
     }
-    CHECK(work.corridor_stops > 0);
-    const auto text = snapshot_of(simulation);
-    CHECK(text.find("\nticks ") == std::string::npos);
-    CHECK(text.find("\nmover ") != std::string::npos);
-    CHECK(text.find("\nrandom ") != std::string::npos);
 }
 
 TEST_CASE("a new i4sim simulation stores and restores before its first tick") {
@@ -398,19 +415,22 @@ TEST_CASE("a new i4sim simulation stores and restores before its first tick") {
 }
 
 TEST_CASE("the i4sim fingerprint changes with what decides how the simulation goes on") {
-    auto one = with_planner_off(showcase("corridor-passing")),
-         other = with_planner_off(showcase("corridor-passing"));
-    CHECK(one.fingerprint() == other.fingerprint());
-    one.run();
-    CHECK(one.fingerprint() != other.fingerprint());
-    other.run();
-    one.tick();
-    CHECK(one.fingerprint() != other.fingerprint());
-    other.tick();
-    CHECK(one.fingerprint() == other.fingerprint());
-    CHECK(other.fleet().corridor_waiting() == 1);
-    other.toggle_mover(1);
-    CHECK(one.fingerprint() != other.fingerprint());
+    for (const bool planner_off : {false, true}) {
+        CAPTURE(planner_off);
+        auto one = corridor_scene(planner_off), other = corridor_scene(planner_off);
+        CHECK(one.fingerprint() == other.fingerprint());
+        one.run();
+        CHECK(one.fingerprint() != other.fingerprint());
+        other.run();
+        one.tick();
+        CHECK(one.fingerprint() != other.fingerprint());
+        other.tick();
+        CHECK(one.fingerprint() == other.fingerprint());
+        if (planner_off)
+            CHECK(other.fleet().corridor_waiting() == 1);
+        other.toggle_mover(1);
+        CHECK(one.fingerprint() != other.fingerprint());
+    }
 }
 
 TEST_CASE("an i4sim snapshot refuses what is not one, and a state that does not fit") {
@@ -803,20 +823,23 @@ TEST_CASE("an i4sim snapshot refuses a word too many or too few on any line of i
 }
 
 TEST_CASE("an i4sim snapshot taken while a mover yields to a cycle goes on as the run does") {
-    const auto simulation = yielding_pair(graph_alone());
-    const auto text = snapshot_of(simulation);
-    CHECK(text.find("\ni4sim-state 13\n") != std::string::npos);
-    CHECK(words_of_line(text, "planning") == std::vector<std::string>{"planning", "1", "0", "0"});
-    auto going = simulation, back = restored(text);
-    CHECK(back.motion_settings().planning.wait_for_graph);
-    CHECK_FALSE(back.motion_settings().planning.detour_clearance);
-    CHECK(snapshot_of(back) == text);
-    for (int tick = 0; tick < 2000; ++tick) {
-        going.tick();
-        back.tick();
-        REQUIRE(going.fingerprint() == back.fingerprint());
+    for (const auto &motion : graph_alone_with_and_without_path_planning()) {
+        CAPTURE(motion.path_planning);
+        const auto simulation = yielding_pair(motion);
+        const auto text = snapshot_of(simulation);
+        CHECK(text.find("\ni4sim-state 13\n") != std::string::npos);
+        CHECK(words_of_line(text, "planning") == std::vector<std::string>{"planning", "1", "0", "0"});
+        auto going = simulation, back = restored(text);
+        CHECK(back.motion_settings().planning.wait_for_graph);
+        CHECK_FALSE(back.motion_settings().planning.detour_clearance);
+        CHECK(snapshot_of(back) == text);
+        for (int tick = 0; tick < 2000; ++tick) {
+            going.tick();
+            back.tick();
+            REQUIRE(going.fingerprint() == back.fingerprint());
+        }
+        CHECK(snapshot_of(back) == snapshot_of(going));
     }
-    CHECK(snapshot_of(back) == snapshot_of(going));
 }
 
 namespace {
@@ -888,19 +911,22 @@ TEST_CASE("an i4sim snapshot of a head-on pair on the wait-for graph, taken at a
 }
 
 TEST_CASE("an i4sim snapshot taken right after the wait-for graph goes off under a yielding mover goes on") {
-    auto simulation = yielding_pair(graph_alone());
-    auto motion = simulation.motion_settings();
-    motion.planning.wait_for_graph = false;
-    simulation.configure_motion(motion);
-    const auto text = snapshot_of(simulation);
-    CHECK(text.find("\ni4sim-state 11\n") != std::string::npos);
-    auto back = restored(text);
-    CHECK(snapshot_of(back) == text);
-    for (int tick = 0; tick < 2000; ++tick) {
-        simulation.tick();
-        back.tick();
+    for (auto motion : graph_alone_with_and_without_path_planning()) {
+        CAPTURE(motion.path_planning);
+        auto simulation = yielding_pair(motion);
+        motion = simulation.motion_settings();
+        motion.planning.wait_for_graph = false;
+        simulation.configure_motion(motion);
+        const auto text = snapshot_of(simulation);
+        CHECK(text.find("\ni4sim-state 11\n") != std::string::npos);
+        auto back = restored(text);
+        CHECK(snapshot_of(back) == text);
+        for (int tick = 0; tick < 2000; ++tick) {
+            simulation.tick();
+            back.tick();
+        }
+        CHECK(snapshot_of(back) == snapshot_of(simulation));
     }
-    CHECK(snapshot_of(back) == snapshot_of(simulation));
 }
 
 TEST_CASE("an i4sim snapshot keeps how often a lasting wait was tried") {
@@ -947,21 +973,25 @@ TEST_CASE("an i4sim snapshot refuses a yield whose beneficiary is beyond the fle
 }
 
 TEST_CASE("an i4sim snapshot refuses a number of yields that is not its number of movers") {
-    const auto text = snapshot_of(yielding_pair(graph_alone()));
-    const auto head = text.find("\nyields 2\n") + 1;
-    REQUIRE(head != 0);
-    const auto first = text.find('\n', head) + 1;
-    const auto second = text.find("\nyield ", first) + 1;
-    const auto rest = text.find("\nfloor_changes ", second) + 1;
-    REQUIRE((second != 0 && rest != 0));
-    for (const auto &kept : {std::pair{first, second}, std::pair{second, rest}}) {
-        const auto fewer = text.substr(0, head) + "yields 1\n" +
-                           text.substr(kept.first, kept.second - kept.first) + text.substr(rest);
-        CHECK_THROWS_WITH_AS(restored(fewer), doctest::Contains("1 yields for 2 movers"), std::runtime_error);
-        CHECK_THROWS_AS(restored_state(fewer), std::runtime_error);
+    for (const auto &motion : graph_alone_with_and_without_path_planning()) {
+        CAPTURE(motion.path_planning);
+        const auto text = snapshot_of(yielding_pair(motion));
+        const auto head = text.find("\nyields 2\n") + 1;
+        REQUIRE(head != 0);
+        const auto first = text.find('\n', head) + 1;
+        const auto second = text.find("\nyield ", first) + 1;
+        const auto rest = text.find("\nfloor_changes ", second) + 1;
+        REQUIRE((second != 0 && rest != 0));
+        for (const auto &kept : {std::pair{first, second}, std::pair{second, rest}}) {
+            const auto fewer = text.substr(0, head) + "yields 1\n" +
+                               text.substr(kept.first, kept.second - kept.first) + text.substr(rest);
+            CHECK_THROWS_WITH_AS(restored(fewer), doctest::Contains("1 yields for 2 movers"),
+                                 std::runtime_error);
+            CHECK_THROWS_AS(restored_state(fewer), std::runtime_error);
+        }
+        const auto none = text.substr(0, head) + "yields 0\n" + text.substr(rest);
+        CHECK(snapshot_of(restored(none)) == none);
     }
-    const auto none = text.substr(0, head) + "yields 0\n" + text.substr(rest);
-    CHECK(snapshot_of(restored(none)) == none);
 }
 
 TEST_CASE("the planning switches stand in an i4sim snapshot only when one is on") {
