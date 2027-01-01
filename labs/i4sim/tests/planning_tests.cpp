@@ -28,6 +28,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <iterator>
 #include <limits>
 #include <map>
@@ -3523,4 +3524,155 @@ TEST_CASE("with path planning off a mover in the factory gets corners only when 
         CHECK(simulation.motion().collisions() == 0);
     }
     CHECK(turned > 0);
+}
+
+namespace {
+Simulation behind_a_mover_and_a_wall(
+    const std::function<Vec2(Vec2)> &placed = [](Vec2 place) { return place; }, float side = 400) {
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    const auto corner = placed({2200, 2 * side + 200}), wall = placed({1500, side + 100});
+    Blueprint floor;
+    floor.name = "a mover in the way, and a wall behind it";
+    floor.dimension = {std::max(corner.x, placed({0, 0}).x), std::max(corner.y, placed({0, 0}).y)};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.zones = {{"wall", wall - Vec2{100, 100}, {200, 200}}};
+    for (const float x : {300.0f, 1100.0f})
+        floor.movers.push_back({std::to_string(int(x)), Model::apm4220, placed({x, side + 100}) - half});
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    simulation.configure_motion(test::with_planner_off());
+    REQUIRE(simulation.move_to(0, placed({1900, side + 100})));
+    REQUIRE(wall_before_goal(simulation, 0));
+    REQUIRE(corners_ahead(simulation, 0) == 0);
+    simulation.run();
+    return simulation;
+}
+
+void tick_until(Simulation &simulation, const std::function<bool()> &reached) {
+    while (!reached()) {
+        REQUIRE(simulation.ticks() < 4000);
+        simulation.tick();
+    }
+}
+
+Simulation let_pass_before_the_wall() {
+    auto simulation = behind_a_mover_and_a_wall();
+    tick_until(simulation, [&] { return corners_ahead(simulation, 0) > 0; });
+    tick_until(simulation, [&] { return simulation.fleet().movers[0].body.position.x > 1120; });
+    REQUIRE(wall_before_goal(simulation, 0));
+    return simulation;
+}
+}
+
+TEST_CASE("with path planning off a mover goes round one that stands in its way, broken down or sent there") {
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2, goal{1900, 500}, place{1100, 500};
+    Blueprint floor;
+    floor.name = "an open floor";
+    floor.dimension = {2200, 1000};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.movers = {{"0", Model::apm4220, Vec2{300, 500} - half},
+                    {"1", Model::apm4220, Vec2{1100, 300} - half}};
+    for (const bool broken_down : {false, true}) {
+        CAPTURE(broken_down);
+        Simulation simulation(floor);
+        simulation.set_workload(false);
+        simulation.configure_motion(test::with_planner_off());
+        REQUIRE(simulation.move_to(1, place));
+        simulation.run();
+        tick_until(simulation, [&] { return stands_on(simulation.fleet().movers[1], place); });
+        if (broken_down)
+            simulation.toggle_mover(1);
+        REQUIRE(simulation.move_to(0, goal));
+        CHECK(arrives(simulation, 0, goal));
+        CHECK(stands_on(simulation.fleet().movers[1], place));
+        CHECK(simulation.motion().collisions() == 0);
+    }
+}
+
+TEST_CASE("with path planning off a blocked mover goes round mover and wall, whichever way the floor lies") {
+    const std::vector<std::function<Vec2(Vec2)>> ways{
+        [](Vec2 p) { return p; }, [](Vec2 p) { return Vec2{2200 - p.x, p.y}; },
+        [](Vec2 p) { return Vec2{p.y, p.x}; }, [](Vec2 p) { return Vec2{p.y, 2200 - p.x}; }};
+    for (std::size_t way = 0; way < ways.size(); ++way) {
+        CAPTURE(way);
+        auto simulation = behind_a_mover_and_a_wall(ways[way]);
+        CHECK(arrives(simulation, 0, ways[way]({1900, 500})));
+        CHECK(stands_on(simulation.fleet().movers[1], ways[way]({1100, 500})));
+        CHECK(simulation.motion().collisions() == 0);
+    }
+}
+
+TEST_CASE("with path planning off a mover that was let pass drives straight again once it has arrived") {
+    auto simulation = let_pass_before_the_wall();
+    REQUIRE(arrives(simulation, 0, {1900, 500}));
+    tick_until(simulation, [&] { return !simulation.fleet().movers[0].moving(); });
+    REQUIRE(simulation.move_to(0, {1300, 500}));
+    REQUIRE(wall_before_goal(simulation, 0));
+    for (int tick = 0; tick < 1200; ++tick) {
+        REQUIRE(corners_ahead(simulation, 0) == 0);
+        simulation.tick();
+    }
+    CHECK(simulation.fleet().movers[0].body.position.x > 1600);
+}
+
+TEST_CASE(
+    "with path planning off a mover let pass keeps its corners through whatever plans its route again") {
+    const auto simulation = let_pass_before_the_wall();
+    const auto goes_on_round = [](Simulation run) {
+        REQUIRE(wall_before_goal(run, 0));
+        CHECK(corners_ahead(run, 0) > 0);
+        CHECK(arrives(run, 0, {1900, 500}));
+        CHECK(run.motion().collisions() == 0);
+    };
+    SUBCASE("the floor changes elsewhere") {
+        goes_on_round(with_one_row_more(simulation));
+    }
+    SUBCASE("path planning goes on, and off again") {
+        auto run = simulation;
+        auto motion = test::with_planner_off();
+        motion.path_planning = true;
+        run.configure_motion(motion);
+        run.configure_motion(test::with_planner_off());
+        goes_on_round(run);
+    }
+}
+
+TEST_CASE(
+    "with path planning off a mover let pass goes round by the aisle that is open, and by no closed one") {
+    auto simulation = behind_a_mover_and_a_wall([](Vec2 place) { return place; }, 200);
+    const auto &mover = simulation.fleet().movers[0];
+    const auto &plan = simulation.floor_plan();
+    tick_until(simulation, [&] { return corners_ahead(simulation, 0) > 0; });
+    const auto route = mover.route.route();
+    const bool low = std::ranges::any_of(route, [](Vec2 corner) { return corner.y < 200; });
+    const auto aisle = [&](bool lowest) {
+        return std::size_t(plan.grid().cell({1500, lowest ? 100.0f : 500.0f}));
+    };
+    const auto close = [&](bool lowest, bool closed) {
+        REQUIRE(simulation.disrupt({DisruptionKind::aisle_block, aisle(lowest), closed}));
+    };
+    const auto tick_outside = [&](int ticks) {
+        for (int tick = 0; tick < ticks && mover.moving(); ++tick) {
+            simulation.tick();
+            REQUIRE_FALSE(plan.closed_cell(plan.grid().cell(mover.body.position)));
+        }
+    };
+    close(low, true);
+    SUBCASE("the other aisle is open") {
+        tick_outside(3000);
+        CHECK(stands_on(mover, {1900, 300}));
+    }
+    SUBCASE("the other aisle is closed too, until later") {
+        close(!low, true);
+        tick_outside(2000);
+        CHECK(mover.body.position.x < 1000);
+        close(!low, false);
+        tick_outside(3000);
+        CHECK(stands_on(mover, {1900, 300}));
+    }
+    CHECK(simulation.motion().collisions() == 0);
 }
