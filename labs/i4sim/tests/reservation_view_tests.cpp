@@ -332,3 +332,28 @@ TEST_CASE("the bands follow the fleet through a new SPEED and through a mover ta
     REQUIRE(simulation.fleet().movers.size() == floor.movers.size());
     go_on();
 }
+
+TEST_CASE("the bands stay on the floor and with their movers when FORCE falls under way") {
+    for (const double force : {1., 1e-40}) {
+        CAPTURE(force);
+        auto simulation = test::busy_planned_run();
+        for (int tick = 0; tick < 100; ++tick)
+            simulation.tick();
+        REQUIRE_FALSE(reservation_bands(simulation).stretches.empty());
+        auto motion = simulation.motion_settings();
+        motion.acceleration_limit = force;
+        simulation.configure_motion(motion);
+        const Vec2 floor = simulation.blueprint().dimension;
+        const auto on_the_floor = [floor](Vec2 place) {
+            return place.x >= 0 && place.y >= 0 && place.x <= floor.x && place.y <= floor.y;
+        };
+        for (int tick = 0; tick < 100; ++tick) {
+            REQUIRE_NOTHROW(simulation.tick());
+            check_one_end_per_sent_mover(simulation);
+            const auto bands = reservation_bands(simulation);
+            CHECK(std::ranges::all_of(bands.ends, on_the_floor, &ReservedEnd::position));
+            CHECK(std::ranges::all_of(bands.stretches, on_the_floor, &ReservedStretch::from));
+            CHECK(std::ranges::all_of(bands.stretches, on_the_floor, &ReservedStretch::to));
+        }
+    }
+}
