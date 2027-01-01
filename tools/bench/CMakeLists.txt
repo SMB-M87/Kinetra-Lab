@@ -56,14 +56,16 @@ add_test(NAME kinetra_bench_filtered COMMAND ${CMAKE_COMMAND}
     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/filtered.cmake")
 set_tests_properties(kinetra_bench_filtered PROPERTIES LABELS unit TIMEOUT 120)
 
-foreach(check IN ITEMS "i4sim|steering_contact_s" "demo|clearance_shortfall")
+foreach(check IN ITEMS "i4sim|steering_contact_s|2" "demo|clearance_shortfall|1")
     string(REPLACE "|" ";" parts "${check}")
     list(GET parts 0 lab)
     list(GET parts 1 metric)
+    list(GET parts 2 code)
     add_test(NAME kinetra_bench_guarantee_mutation:${lab} COMMAND ${CMAKE_COMMAND}
         "-DBENCH=$<TARGET_FILE:kinetra_bench>"
         "-DEXPERIMENT=${PROJECT_SOURCE_DIR}/labs/${lab}/experiments/guarantee-mutation-smoke.json"
         -DBASELINE=reciprocal -DGUARANTEED=guaranteed -DMUTATIONS=drop-hard-constraint,minimax-relaxation
+        -DEXPECTED_CODE=${code}
         "-DMETRIC=${metric}"
         "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/guarantee-mutation-${lab}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/guarantee_mutation.cmake")
@@ -74,6 +76,7 @@ add_test(NAME kinetra_bench_reservations_mutation COMMAND ${CMAKE_COMMAND}
     "-DBENCH=$<TARGET_FILE:kinetra_bench>"
     "-DEXPERIMENT=${PROJECT_SOURCE_DIR}/labs/i4sim/experiments/reservations-mutation-smoke.json"
     -DBASELINE=astar -DGUARANTEED=reservations -DMUTATIONS=ignore-others -DMETRIC=planned_conflicts
+    -DEXPECTED_CODE=1
     "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/reservations-mutation"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/guarantee_mutation.cmake")
 set_tests_properties(kinetra_bench_reservations_mutation PROPERTIES LABELS "unit;gate" TIMEOUT 900)
