@@ -212,6 +212,14 @@ void check_each_passing(std::string_view name, std::initializer_list<PressureSce
     }
 }
 
+void check_each_with_and_without_path_planning(std::string_view name,
+                                               std::initializer_list<PressureScenario> chosen,
+                                               const FloorTransform &transform, float trajectory_mm) {
+    for (const auto &scenario : chosen)
+        check_relation(name, scenario, plain_pressure_run(), transform, trajectory_mm);
+    check_each_passing(name, chosen, transform, trajectory_mm);
+}
+
 FloorTransform turned(int quarters) {
     return {quarters, {}, {}};
 }
@@ -341,7 +349,7 @@ TEST_CASE("a half turn keeps three oncoming movers, two simultaneous pairs and t
 }
 
 TEST_CASE("three quarter turns keep every pressure scenario of square movers") {
-    check_each_passing(
+    check_each_with_and_without_path_planning(
         "three quarter turns",
         {three_oncoming_scenario(), lane_intrusion_scenario(), lane_stop_scenario(), simultaneous_scenario()},
         turned(3), divergence_mm);
@@ -1068,31 +1076,36 @@ TEST_CASE("with ties by travel a parked mover makes way into the turned bay on e
 }
 
 TEST_CASE("a move by five and three cells keeps every pressure scenario") {
-    check_each_passing("near move",
-                       {three_oncoming_scenario(), lane_intrusion_scenario(), lane_stop_scenario(),
-                        simultaneous_scenario(), narrow_aisle_scenario()},
-                       moved({1000, 600}), divergence_mm);
+    check_each_with_and_without_path_planning("near move",
+                                              {three_oncoming_scenario(), lane_intrusion_scenario(),
+                                               lane_stop_scenario(), simultaneous_scenario(),
+                                               narrow_aisle_scenario()},
+                                              moved({1000, 600}), divergence_mm);
 }
 
 TEST_CASE("a move by 2^20 mm along x or y keeps every pressure scenario") {
     for (const auto offset : {Vec2{far_mm, 0}, Vec2{0, far_mm}})
-        check_each_passing("far move",
-                           {three_oncoming_scenario(), lane_intrusion_scenario(), lane_stop_scenario(),
-                            simultaneous_scenario(), narrow_aisle_scenario()},
-                           moved(offset), divergence_mm);
+        check_each_with_and_without_path_planning("far move",
+                                                  {three_oncoming_scenario(), lane_intrusion_scenario(),
+                                                   lane_stop_scenario(), simultaneous_scenario(),
+                                                   narrow_aisle_scenario()},
+                                                  moved(offset), divergence_mm);
 }
 
 TEST_CASE("a moved floor runs bit for bit as the unmoved one") {
-    for (const auto &scenario : {lane_stop_scenario(), narrow_aisle_scenario()})
-        for (const auto offset : {Vec2{1000, 600}, Vec2{far_mm, far_mm}}) {
-            CAPTURE(scenario.fixture);
-            const auto base = run(scenario, passing_with_planner_off(), FloorTransform{});
-            const auto other = run(scenario, passing_with_planner_off(), moved(offset));
-            CHECK_FALSE(base.plans.starts_with("plans=0 "));
-            CHECK(other.centers == base.centers);
-            CHECK(other.arrival_ticks == base.arrival_ticks);
-            CHECK(other.plans == base.plans);
-        }
+    for (const auto &motion : {plain_pressure_run(), passing_with_planner_off()})
+        for (const auto &scenario : {lane_stop_scenario(), narrow_aisle_scenario()})
+            for (const auto offset : {Vec2{1000, 600}, Vec2{far_mm, far_mm}}) {
+                CAPTURE(motion.path_planning);
+                CAPTURE(scenario.fixture);
+                const auto base = run(scenario, motion, FloorTransform{});
+                const auto other = run(scenario, motion, moved(offset));
+                if (!motion.path_planning)
+                    CHECK_FALSE(base.plans.starts_with("plans=0 "));
+                CHECK(other.centers == base.centers);
+                CHECK(other.arrival_ticks == base.arrival_ticks);
+                CHECK(other.plans == base.plans);
+            }
 }
 
 TEST_CASE("movers in reverse order keep every pressure scenario") {
@@ -1572,11 +1585,17 @@ TEST_CASE(
 }
 
 TEST_CASE("movers that yield to each other in a corridor, scaled by a power of two, run bit for bit scaled") {
-    const std::vector<Vec2> goals{{1900, 700}, {300, 700}};
-    const auto base = check_scaling("corridor-passing on the wait-for graph",
-                                    load_blueprint(i4sim::test::showcase_blueprint("corridor-passing")),
-                                    i4sim::test::with_planner_off(), goals, 20);
-    CHECK(base.work.yields > 0);
+    auto graph = i4sim::test::with_plain_reciprocal();
+    graph.geometry.guaranteed_avoidance = true;
+    graph.planning.wait_for_graph = true;
+    for (const auto &motion : {graph, i4sim::test::with_planner_off()}) {
+        const std::vector<Vec2> goals{{1900, 700}, {300, 700}};
+        const auto base = check_scaling("corridor-passing on the wait-for graph",
+                                        load_blueprint(i4sim::test::showcase_blueprint("corridor-passing")),
+                                        motion, goals, 20);
+        if (!motion.path_planning)
+            CHECK(base.work.yields > 0);
+    }
 }
 
 TEST_CASE("finding: a quarter or a half turn passes a head-on pair on the other side" *
