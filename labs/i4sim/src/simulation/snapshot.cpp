@@ -289,7 +289,7 @@ Simulation Simulation::restored(std::istream &in) {
                 left == LeftGoals::reservations || left == LeftGoals::reservations_with_parking;
             motion.planning.demand_parking =
                 left == LeftGoals::reservations_with_parking || left == LeftGoals::graph_with_parking;
-            if (!motion.planning.wait_for_graph || (plans_drive(motion) && !guaranteed_avoidance(motion)))
+            if (!motion.planning.wait_for_graph)
                 throw std::runtime_error("i4sim state: a mover left its goal without the wait-for graph");
         } else if (motion.planning.demand_parking)
             state >> motion.planning.reservations;
