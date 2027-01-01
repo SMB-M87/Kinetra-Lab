@@ -83,6 +83,8 @@ void Arrive::run(MoverStep &step) const {
         tracking.no_progress = 0;
         if (m.goal_source == GoalKind::manual)
             m.goal_source = GoalKind::automatic;
+        m.stepped_aside = m.stepped_aside && (m.goal_source == GoalKind::making_way ||
+                                              m.goal_source == GoalKind::parking_staging);
         m.route.stop();
     }
 }

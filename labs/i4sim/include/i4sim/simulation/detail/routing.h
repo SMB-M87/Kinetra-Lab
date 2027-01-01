@@ -41,6 +41,8 @@ bool leg_open(const FloorPlan &floor, Vec2 position, std::span<const Vec2> remai
 bool place_taken(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion, Vec2 place,
                  Vec2 half_extents, std::optional<std::size_t> mover = {});
 
+bool goes_round_corners(const FloorPlan &floor, const Mover &mover, const PerTickSettings &motion,
+                        Vec2 destination);
 std::vector<Vec2> plan_route(const FloorPlan &floor, const Fleet &fleet, const PerTickSettings &motion,
                              std::size_t mover, Vec2 destination, bool require_departure = false);
 std::vector<bool> stops_in_reach(const FloorPlan &floor, const Mover &mover, const PerTickSettings &motion,

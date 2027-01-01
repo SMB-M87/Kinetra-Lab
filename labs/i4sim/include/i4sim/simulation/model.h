@@ -128,6 +128,7 @@ struct Mover {
     std::uint64_t idle_ticks{}, transport_ticks{}, interactions{}, collision_ticks{};
     double distance{}, contact_seconds{};
     bool detour{};
+    bool stepped_aside{};
     Coordination coordination;
     bool contacting{};
     bool moving() const { return lifecycle == MoverLifecycle::moving; }

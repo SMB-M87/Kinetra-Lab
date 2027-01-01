@@ -59,7 +59,7 @@ std::vector<Vec2> Goals::route_over_own_cell(const Mover &m, Vec2 target) const 
     auto route = grid.path(center, target, extent, ties);
     if (route.empty() || !grid.clear(position, center, extent, ties))
         return {};
-    if (motion.settings.path_planning)
+    if (goes_round_corners(floor, m, motion, target))
         route.insert(route.begin(), center);
     else
         route = {target};

@@ -145,7 +145,8 @@ std::vector<Vec2> checked_route(const Goals &goals, std::size_t index, Vec2 targ
         }
     }
     auto route = clearance_route(goals.floor, movers[index], target, obstacles,
-                                 goals.motion.settings.path_planning, route_ties(goals.motion.settings));
+                                 goes_round_corners(goals.floor, movers[index], goals.motion, target),
+                                 route_ties(goals.motion.settings));
     if (purpose == MakeWayRoute::yielding &&
         !i4sim::detail::MakeWay::traffic_clear(goals, movers[index], route))
         return {};
@@ -197,8 +198,9 @@ std::vector<Vec2> passing_route(const Goals &goals, std::size_t index, Vec2 targ
         }
         return {};
     }
-    auto route =
-        clearance_route(goals.floor, m, target, obstacles, goals.motion.settings.path_planning, ties);
+    const bool round_corners =
+        purpose == MakeWayRoute::yielding || goes_round_corners(goals.floor, m, goals.motion, target);
+    auto route = clearance_route(goals.floor, m, target, obstacles, round_corners, ties);
     if (purpose == MakeWayRoute::yielding && !i4sim::detail::MakeWay::traffic_clear(goals, m, route, regions))
         return {};
     return route;
@@ -305,6 +307,7 @@ void install_route(Goals &goals, std::size_t index, std::vector<Vec2> route, Goa
     auto &m = goals.fleet.movers[index];
     goals.set(m, route.back());
     m.goal_source = kind;
+    m.stepped_aside = m.stepped_aside || on_graph(goals);
     m.route.follow(std::move(route));
     m.lifecycle = MoverLifecycle::moving;
     auto &progress = goals.fleet.progress[index];
@@ -498,6 +501,7 @@ class FactoryMakeWayWorld : public MakeWayWorld {
         const bool home =
             m.away_from(place_to_return_to(goals_.fleet, blocker)) < goals_.motion.scaled(same_point_mm);
         m.goal_source = home || !on_graph(goals_) ? GoalKind::automatic : GoalKind::parking_staging;
+        m.stepped_aside = m.stepped_aside && !home;
     }
 
     void event(MakeWayEvent event) override {
@@ -670,6 +674,7 @@ class CycleWorld : public MakeWayWorld {
         const Vec2 position = fleet.movers[index].body.position;
         if (!yield)
             yield.emplace().origin = position;
+        fleet.movers[index].stepped_aside = true;
         yield->second = second_;
         yield->since = goals_.tick;
         yield->arrived = route.back() == position;
