@@ -398,7 +398,8 @@ TEST_CASE("a new i4sim simulation stores and restores before its first tick") {
 }
 
 TEST_CASE("the i4sim fingerprint changes with what decides how the simulation goes on") {
-    auto one = with_planner_off(showcase("corridor-passing")), other = one;
+    auto one = with_planner_off(showcase("corridor-passing")),
+         other = with_planner_off(showcase("corridor-passing"));
     CHECK(one.fingerprint() == other.fingerprint());
     one.run();
     CHECK(one.fingerprint() != other.fingerprint());

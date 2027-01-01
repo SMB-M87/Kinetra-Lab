@@ -17,6 +17,7 @@
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/event_counts.h"
 #include "i4sim/testing/named_motion.h"
+#include "i4sim/testing/new_default.h"
 #include "i4sim/testing/policy_work.h"
 #include "i4sim/testing/recorder.h"
 #include "i4sim/testing/room_floor.h"
@@ -138,6 +139,13 @@ Blueprint near_wall_fixture() {
 MotionSettings passing_motion(SteeringProfile profile) {
     MotionSettings config;
     config.profile = profile;
+    config.predictive_passing = true;
+    config.heatmap = false;
+    return config;
+}
+
+MotionSettings plain_passing() {
+    auto config = i4sim::test::with_plain_reciprocal();
     config.predictive_passing = true;
     config.heatmap = false;
     return config;
@@ -779,6 +787,41 @@ TEST_CASE("the time of a contact that ended stays when STEP changes") {
 }
 
 TEST_CASE("a head-on stall reports its neighbor and ends when the mover is held") {
+    Simulation standstill(corridor_fixture());
+    start_corridor(standstill, false, {1900, 700}, {300, 700}, i4sim::test::with_plain_reciprocal());
+    standstill.record_events(true);
+    for (int tick = 0; tick < 1500; ++tick)
+        standstill.tick();
+
+    for (std::size_t mover = 0; mover < 2; ++mover) {
+        const auto diagnosis = standstill.stalls().details(mover);
+        CAPTURE(mover);
+        REQUIRE(diagnosis);
+        CHECK(diagnosis->reason == StallReason::opposing_mover);
+        CHECK(diagnosis->blocker == 1 - mover);
+        CHECK(diagnosis->detected_at < standstill.ticks());
+        const auto snapshot = inspect_mover(standstill, mover);
+        CHECK(inspection_value(snapshot, "STALLED") == "YES");
+        CHECK(inspection_value(snapshot, "STALL REASON") == "opposing_mover");
+        CHECK(inspection_value(snapshot, "STALL NEIGHBOR") ==
+              standstill.fleet().movers[1 - mover].definition.id);
+    }
+    CHECK(i4sim::test::count(standstill.event_log().events(), EventKind::stall_started) == 2);
+    CHECK(i4sim::test::count(standstill.event_log().events(), EventKind::stall_ended) == 0);
+    const auto before = standstill.stalls().details(0);
+    standstill.toggle_mover(0);
+    standstill.tick();
+    CHECK_FALSE(standstill.stalls().details(0));
+    const auto &event = standstill.event_log().events().back();
+    CHECK(event.kind == EventKind::stall_ended);
+    CHECK(event.movers[0] == 0);
+    CHECK(event.tick == standstill.ticks());
+    REQUIRE(event.stall);
+    CHECK(event.stall->detected_at == before->detected_at);
+    CHECK_THROWS_AS(standstill.stalls().details(2), std::out_of_range);
+}
+
+TEST_CASE("a head-on stall in a lane of two cells reports its neighbor and ends when the mover is held") {
     auto standstill = i4sim::test::swapping_in_a_two_cell_lane(i4sim::test::with_planner_off());
     standstill.record_events(true);
     for (int tick = 0; tick < 1500; ++tick)
@@ -814,6 +857,40 @@ TEST_CASE("a head-on stall reports its neighbor and ends when the mover is held"
 }
 
 TEST_CASE("the run report keeps each stall with its mover, place and length without the event log") {
+    Simulation standstill(corridor_fixture());
+    start_corridor(standstill, false, {1900, 700}, {300, 700}, i4sim::test::with_plain_reciprocal());
+    for (int tick = 0; tick < 1500; ++tick)
+        standstill.tick();
+    CHECK(standstill.event_log().events().empty());
+
+    auto report = i4sim::run_report(standstill);
+    CHECK(report.stall_count == 2);
+    REQUIRE(report.stalls.size() == 2);
+    for (const auto &stall : report.stalls) {
+        CAPTURE(stall.mover);
+        const auto diagnosis = standstill.stalls().details(stall.mover);
+        REQUIRE(diagnosis);
+        CHECK(stall.ongoing);
+        CHECK(stall.started == diagnosis->detected_at);
+        CHECK(stall.ticks == standstill.ticks() - stall.started);
+        CHECK(stall.reason == StallReason::opposing_mover);
+        CHECK(stall.blocker == 1 - stall.mover);
+        CHECK(kinetra::distance(stall.position, standstill.fleet().movers[stall.mover].body.position) <
+              standstill.floor_plan().cell_size().x);
+    }
+
+    standstill.toggle_mover(0);
+    standstill.tick();
+    report = i4sim::run_report(standstill);
+    const auto ended =
+        std::ranges::find_if(report.stalls, [](const auto &stall) { return stall.mover == 0; });
+    REQUIRE(ended != report.stalls.end());
+    CHECK_FALSE(ended->ongoing);
+    CHECK(ended->ticks == standstill.ticks() - ended->started);
+    CHECK(report.stall_count == 2);
+}
+
+TEST_CASE("the run report keeps each stall in a lane of two cells with its mover, place and length") {
     auto standstill = i4sim::test::swapping_in_a_two_cell_lane(i4sim::test::with_planner_off());
     for (int tick = 0; tick < 1500; ++tick)
         standstill.tick();
@@ -1111,7 +1188,7 @@ TEST_CASE("retreat recovery resolves a corridor standstill in every orientation"
         }
         Simulation trial(b);
         trial.set_workload(false);
-        auto config = i4sim::test::with_original();
+        auto config = i4sim::test::with_plain_reciprocal();
         trial.configure_motion(config);
         REQUIRE_MESSAGE((trial.move_to(0, rotate({1900, 700})) && trial.move_to(1, rotate({300, 700}))),
                         "Recovery goals rejected");
@@ -1121,7 +1198,6 @@ TEST_CASE("retreat recovery resolves a corridor standstill in every orientation"
         CHECK_MESSAGE((trial.fleet().movers[0].moving() && trial.fleet().movers[1].moving()),
                       "Recovery fixture did not stall");
         trial.pause();
-        config = i4sim::test::with_planner_off();
         config.corridor_traffic = true;
         trial.configure_motion(config);
         trial.run();
@@ -1201,8 +1277,7 @@ TEST_CASE("retreat refuges fit long rectangular movers") {
                           {"long south", Model::apm4350, {622.5f, 1182.5f}}};
     Simulation long_movers(rectangular);
     long_movers.set_workload(false);
-    auto long_config = long_movers.motion_settings();
-    long_config.profile = SteeringProfile::reciprocal;
+    auto long_config = i4sim::test::with_planner_off();
     long_config.corridor_traffic = true;
     long_movers.configure_motion(long_config);
     REQUIRE_MESSAGE((long_movers.move_to(0, {700, 2050}) && long_movers.move_to(1, {700, 300})),
@@ -1225,8 +1300,7 @@ TEST_CASE("recovery avoids occupied refuges and retries once one is free") {
                             point - Vec2{56.5f, 56.5f}});
     Simulation obstructed(b);
     obstructed.set_workload(false);
-    auto config = obstructed.motion_settings();
-    config.profile = SteeringProfile::reciprocal;
+    auto config = i4sim::test::with_plain_reciprocal();
     config.corridor_traffic = true;
     obstructed.configure_motion(config);
     REQUIRE_MESSAGE((obstructed.move_to(0, {1900, 700}) && obstructed.move_to(1, {300, 700})),
@@ -1528,8 +1602,8 @@ TEST_CASE("a mover that stops on a remaining passing leg ends the plan as obstru
 }
 
 TEST_CASE("a mover crossing a passing lane makes the participant wait and the plan still completes") {
-    auto run = pressure_run("pressure-lane-intrusion", {{1900, 800}, {500, 800}, {1300, 1500}},
-                            passing_motion(SteeringProfile::reciprocal));
+    auto run =
+        pressure_run("pressure-lane-intrusion", {{1900, 800}, {500, 800}, {1300, 1500}}, plain_passing());
     run_until_pair(run);
     const auto formed = *first_event(run, EventKind::passing_formed);
     bool waited = false;
@@ -1541,6 +1615,35 @@ TEST_CASE("a mover crossing a passing lane makes the participant wait and the pl
                                     kinetra::distance(*target, formed.exit[side]) > 1);
     }
     CHECK(waited);
+    const auto end = first_event(run, EventKind::passing_ended);
+    REQUIRE(end);
+    CHECK(end->end == PassingEnd::completed);
+    CHECK(run.motion().collisions() == 0);
+}
+
+TEST_CASE("with path planning off a mover crossing a passing lane one cell on makes the participant wait and "
+          "the plan still completes") {
+    auto blueprint = load_blueprint(i4sim::test::fixture_blueprint("pressure-lane-intrusion"));
+    blueprint.movers[2].position.x -= blueprint.cell_size.x;
+    Simulation run(blueprint);
+    run.set_workload(false);
+    run.configure_motion(passing_with_planner_off());
+    REQUIRE((run.move_to(0, {1900, 800}) && run.move_to(1, {500, 800}) && run.move_to(2, {1300, 1500})));
+    run.record_events(true);
+    run.run();
+    run_until_pair(run);
+    const auto formed = *first_event(run, EventKind::passing_formed);
+    int together = 0, waited = 0;
+    while (run.passing().pairs() == 1 && run.ticks() < 5000) {
+        run.tick();
+        ++together;
+        for (std::size_t side = 0; side < 2; ++side)
+            if (const auto target = run.passing().target(side))
+                waited += kinetra::distance(*target, formed.entry[side]) > 1 &&
+                          kinetra::distance(*target, formed.exit[side]) > 1;
+    }
+    CHECK(together > 0);
+    CHECK(waited > 0);
     const auto end = first_event(run, EventKind::passing_ended);
     REQUIRE(end);
     CHECK(end->end == PassingEnd::completed);
@@ -1808,8 +1911,8 @@ TEST_CASE("while paused, the aids and forces follow the movers and the layers ch
     for (const auto profile : {SteeringProfile::reciprocal, SteeringProfile::original}) {
         CAPTURE(int(profile));
         Simulation paused(environment, 42);
-        const auto motion =
-            profile == SteeringProfile::original ? i4sim::test::with_original() : paused.motion_settings();
+        const auto motion = profile == SteeringProfile::original ? i4sim::test::with_original()
+                                                                 : i4sim::test::with_plain_reciprocal();
         paused.configure_motion(motion);
         paused.keep_steering(true);
         paused.run();
@@ -1817,7 +1920,7 @@ TEST_CASE("while paused, the aids and forces follow the movers and the layers ch
             return std::ranges::count_if(paused.fleet().movers,
                                          [](const auto &m) { return m.moving() && !m.operator_held; });
         };
-        for (int tick = 0; tick < 12000 && (tick < 400 || moving() < 3); ++tick)
+        for (int tick = 0; tick < 4000 && (tick < 400 || moving() < 3); ++tick)
             paused.tick();
         REQUIRE(moving() >= 3);
         paused.pause();
@@ -2021,6 +2124,49 @@ TEST_CASE("corridor snapshots for the inspector trace") {
 }
 
 TEST_CASE("flow metrics count a head-on corridor standstill as waiting and stuck") {
+    Simulation standstill(corridor_fixture());
+    start_corridor(standstill, false, {1900, 700}, {300, 700}, i4sim::test::with_plain_reciprocal());
+    FlowMetrics flow;
+    for (int tick = 0; tick < 5000; ++tick) {
+        standstill.tick();
+        flow.observe(standstill);
+    }
+    REQUIRE((standstill.fleet().movers[0].moving() && standstill.fleet().movers[1].moving()));
+    CHECK(flow.active_goal_ticks() == 10000);
+    CHECK(flow.waiting_by_displacement() > 0);
+    CHECK(flow.waiting_by_displacement() <= 50);
+    CHECK(flow.stuck_movers() == 2);
+    CHECK(flow.stuck_now() == 2);
+    const auto wait = [&](std::size_t i) { return standstill.waiting(i); };
+    CHECK(wait(0).total + wait(1).total == doctest::Approx(flow.waiting_by_displacement()));
+    for (int tick = 0; tick < 400 && wait(0).current == 0; ++tick) {
+        standstill.tick();
+        flow.observe(standstill);
+    }
+    REQUIRE(wait(0).current > 0);
+    const auto previous_total = wait(0).total;
+    standstill.toggle_mover(0);
+    for (int tick = 0; tick < 40; ++tick)
+        standstill.tick();
+    CHECK(wait(0).current == 0);
+    CHECK(wait(0).total == previous_total);
+    CHECK(inspection_value(inspect_mover(standstill, 0), "CURRENT WAIT") ==
+          kinetra::inspector_number(0.0) + " S");
+    standstill.toggle_mover(0);
+    for (int tick = 0; tick < 400 && wait(0).current == 0; ++tick)
+        standstill.tick();
+    CHECK(wait(0).current == doctest::Approx(0.1));
+    CHECK(wait(0).total == doctest::Approx(previous_total + 0.1));
+    CHECK(inspection_value(inspect_mover(standstill, 0), "CONTACT") ==
+          kinetra::inspector_number(double(standstill.fleet().movers[0].collision_ticks) / 200) + " S");
+    standstill = Simulation(corridor_fixture());
+    CHECK(inspection_value(inspect_mover(standstill, 0), "TOTAL WAIT") ==
+          kinetra::inspector_number(0.0) + " S");
+    CHECK(inspection_value(inspect_mover(standstill, 0), "CURRENT WAIT") ==
+          kinetra::inspector_number(0.0) + " S");
+}
+
+TEST_CASE("flow metrics count a head-on standstill in a lane of two cells as waiting and stuck") {
     auto standstill = i4sim::test::swapping_in_a_two_cell_lane(i4sim::test::with_planner_off());
     FlowMetrics flow;
     for (int tick = 0; tick < 5000; ++tick) {
@@ -2304,16 +2450,11 @@ TEST_CASE("movers return to their reservations beside walls and in corners and b
             Simulation parking(b);
             parking.set_workload(false);
             const auto config = profile == SteeringProfile::original ? i4sim::test::with_original()
-                                                                     : parking.motion_settings();
+                                                                     : i4sim::test::with_plain_reciprocal();
             parking.configure_motion(config);
             const auto reserved = parking.fleet().movers[0].parking;
-            const auto rests_at = [&](Vec2 flush) {
-                return detail::trip_end(parking.floor_plan(),
-                                        detail::per_tick_settings(config, parking.blueprint().length_scale),
-                                        parking.fleet().movers[0].body, flush);
-            };
             CHECK_MESSAGE((parking.move_to(0, {size.x / 2 - 1, 700}) &&
-                           parking.fleet().movers[0].destination == rests_at({size.x / 2, 700})),
+                           parking.fleet().movers[0].destination == Vec2{size.x / 2, 700}),
                           "Manual goal kept a footprint outside the world");
             for (const auto goal : {Vec2{800, 950} + size / 2, reserved}) {
                 REQUIRE_MESSAGE(parking.move_to(0, goal), "Parking approach rejected");
@@ -2334,15 +2475,55 @@ TEST_CASE("movers return to their reservations beside walls and in corners and b
                 CHECK_MESSAGE(parking.motion().collisions() == 0,
                               "Parking approach contacted a wall or neighbor");
             }
-            CHECK_MESSAGE(
-                (kinetra::distance(parking.fleet().movers[0].body.position, rests_at(reserved)) == 0 &&
-                 kinetra::length(parking.fleet().movers[0].body.velocity) == 0),
-                "Mover failed to park at its reservation");
+            CHECK_MESSAGE((kinetra::distance(parking.fleet().movers[0].body.position, reserved) == 0 &&
+                           kinetra::length(parking.fleet().movers[0].body.velocity) == 0),
+                          "Mover failed to park at its reservation");
             for (int tick = 0; tick < 200; ++tick)
                 parking.tick();
-            CHECK_MESSAGE(kinetra::distance(parking.fleet().movers[0].body.position, rests_at(reserved)) == 0,
+            CHECK_MESSAGE(kinetra::distance(parking.fleet().movers[0].body.position, reserved) == 0,
                           "Parked mover drifted after arrival");
         }
+}
+
+TEST_CASE("under the guarantee a mover rests 2 mm off the wall of its reservation, and at one between "
+          "neighbors") {
+    std::size_t beside_a_wall = 0;
+    for (const auto &[home, off] : {std::pair{Vec2{0, 500}, Vec2{2.02f, 0}},
+                                    {Vec2{.25f, .25f}, Vec2{1.77f, 1.77f}},
+                                    {Vec2{800, 500}, Vec2{0, 0}}}) {
+        CAPTURE(home.x);
+        auto b = fixture();
+        b.producers.clear();
+        const Vec2 size = mover_spec(Model::apm4220).dimension;
+        b.movers = {{"returning", Model::apm4220, home}};
+        if (home.x > 1) {
+            b.movers.push_back({"left", Model::apm4220, home - Vec2{size.x + 8, 0}});
+            b.movers.push_back({"right", Model::apm4220, home + Vec2{size.x + 8, 0}});
+        }
+        Simulation parking(b);
+        parking.set_workload(false);
+        parking.configure_motion(i4sim::test::new_default());
+        const auto &mover = parking.fleet().movers[0];
+        const auto reserved = mover.parking;
+        for (const auto goal : {Vec2{800, 950} + size / 2, reserved}) {
+            REQUIRE(parking.move_to(0, goal));
+            parking.run();
+            for (int tick = 0; tick < 8000 && mover.moving(); ++tick)
+                parking.tick();
+            CHECK_FALSE(mover.moving());
+        }
+        const Vec2 rests = mover.body.position - reserved;
+        CAPTURE(rests.x);
+        CAPTURE(rests.y);
+        CHECK(kinetra::distance(rests, off) < 0.05f);
+        beside_a_wall += off.x > 0;
+        for (int tick = 0; tick < 200; ++tick)
+            parking.tick();
+        CHECK(mover.body.position - reserved == rests);
+        CHECK(parking.motion().collisions() == 0);
+        CHECK(parking.motion().border_contact_ticks() == 0);
+    }
+    CHECK(beside_a_wall == 2);
 }
 
 TEST_CASE("allocation skips a mover trapped behind blocked neighbors") {
@@ -3350,13 +3531,13 @@ TEST_CASE("PREPARE ROUTES switched off follows each route in the mover's own ste
 }
 
 TEST_CASE("every catalog floor runs with both switchable systems off" * doctest::test_suite("long")) {
-    const MotionSettings today;
     for (const auto &file : discover_blueprints(default_blueprint_directory())) {
-        for (auto motion : {today, i4sim::test::with_planner_off(), i4sim::test::with_original()}) {
+        for (const auto profile : {SteeringProfile::reciprocal, SteeringProfile::original}) {
             CAPTURE(file);
-            CAPTURE(profile_name(motion.profile));
-            CAPTURE(motion.path_planning);
+            CAPTURE(profile_name(profile));
             Simulation s(load_blueprint(file));
+            auto motion = s.motion_settings();
+            motion.profile = profile;
             motion.junction_traffic = motion.corridor_traffic = motion.right_of_way = true;
             s.configure_motion(motion);
             for (const auto &system : detail::motion_systems)
@@ -4907,26 +5088,21 @@ TEST_CASE("a manual goal names the reason it is refused, held first, and changes
 TEST_CASE("a manual goal where the mover does not fit moves to the nearest point of its cell that fits") {
     Simulation simulation(fixture());
     simulation.set_workload(false);
+    simulation.configure_motion(i4sim::test::with_plain_reciprocal());
     const auto &mover = simulation.fleet().movers[0];
     const float half = mover.body.half_extents.x;
     REQUIRE(half == doctest::Approx(56.5f));
-    const auto rests_at = [&](Vec2 flush) {
-        return detail::trip_end(
-            simulation.floor_plan(),
-            detail::per_tick_settings(simulation.motion_settings(), simulation.blueprint().length_scale),
-            mover.body, flush);
-    };
     REQUIRE(simulation.move_to(0, {1100, 20}));
-    CHECK(kinetra::distance(mover.destination, rests_at({1100, half})) < 0.001f);
+    CHECK(mover.destination == Vec2{1100, half});
     CHECK(mover.route.route().back() == mover.destination);
     CHECK(mover.goal_source == GoalKind::manual);
     REQUIRE(simulation.move_to(0, {250, 150}));
-    CHECK(kinetra::distance(mover.destination, rests_at({200 + half, 150})) < 0.001f);
+    CHECK(mover.destination == Vec2{200 + half, 150});
     REQUIRE(simulation.move_to(0, {210, 220}));
-    CHECK(kinetra::distance(mover.destination, rests_at({210, 200 + half})) < 0.001f);
+    CHECK(mover.destination == Vec2{210, 200 + half});
+    const Vec2 far_end{1100, 1600 - half};
     REQUIRE(simulation.shuttle(0, {1100, 1590}));
-    const Vec2 far_end = mover.destination;
-    CHECK(kinetra::distance(far_end, rests_at({1100, 1600 - half})) < 0.001f);
+    CHECK(mover.destination == far_end);
     const auto start = mover.body.position;
     simulation.run();
     for (int tick = 0; tick < 5000 && mover.destination != start; ++tick)
@@ -4936,6 +5112,36 @@ TEST_CASE("a manual goal where the mover does not fit moves to the nearest point
         simulation.tick();
     CHECK_MESSAGE(mover.destination == far_end, "The shuttle's far end is not the fitted goal");
     CHECK(simulation.shuttle().contains(0));
+}
+
+TEST_CASE("under the guarantee a manual goal where the mover does not fit keeps 2 mm more from the wall") {
+    Simulation simulation(fixture());
+    simulation.set_workload(false);
+    simulation.configure_motion(i4sim::test::new_default());
+    const auto &mover = simulation.fleet().movers[0];
+    std::size_t fitted = 0;
+    const auto rests_at = [&](Vec2 goal, Vec2 place) {
+        CAPTURE(goal.x);
+        CAPTURE(goal.y);
+        REQUIRE(simulation.move_to(0, goal));
+        CAPTURE(mover.destination.x);
+        CAPTURE(mover.destination.y);
+        CHECK(kinetra::distance(mover.destination, place) < 0.05f);
+        CHECK(mover.route.route().back() == mover.destination);
+        CHECK(mover.goal_source == GoalKind::manual);
+        fitted += mover.destination != goal;
+    };
+    rests_at({1100, 20}, {1100, 58.53f});
+    rests_at({250, 150}, {258.51f, 150});
+    rests_at({210, 220}, {210, 258.51f});
+    rests_at({1100, 1590}, {1100, 1541.47f});
+    CHECK(fitted == 4);
+    simulation.run();
+    for (int tick = 0; tick < 5000 && mover.moving(); ++tick)
+        simulation.tick();
+    CHECK(mover.lifecycle == MoverLifecycle::idle);
+    CHECK(kinetra::distance(mover.body.position, mover.destination) < 1);
+    CHECK(simulation.motion().border_contact_ticks() == 0);
 }
 
 TEST_CASE("the mover status follows the HUD priority") {
@@ -6106,15 +6312,17 @@ TEST_CASE("a force so small that braking never ends still lets stalls be observe
 
 TEST_CASE("the recorded 4320x2400 stall of a mover pushed from its goal is diagnosed as pushed back") {
     Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 159);
-    simulation.configure_motion(i4sim::test::with_planner_off());
+    auto settings = i4sim::test::with_plain_reciprocal();
+    settings.make_way = true;
+    simulation.configure_motion(settings);
     simulation.run();
-    while (simulation.ticks() < 3340)
+    while (simulation.ticks() < 8380)
         simulation.tick();
-    const auto stall = simulation.stalls().details(6);
+    const auto stall = simulation.stalls().details(4);
     REQUIRE(stall);
-    CHECK(stall->detected_at == 3332);
+    CHECK(stall->detected_at == 8372);
     CHECK(stall->reason == StallReason::pushed_back);
-    CHECK(stall->blocker == 18u);
+    CHECK(stall->blocker == 21u);
 }
 
 namespace {

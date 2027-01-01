@@ -94,8 +94,7 @@ std::string stored(const Simulation &simulation) {
 }
 }
 
-MotionSettings every_switch() {
-    MotionSettings motion;
+MotionSettings every_switch(MotionSettings motion) {
     motion.profile = SteeringProfile::reciprocal;
     motion.route_recovery = motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic = true;
     motion.predictive_passing = motion.make_way = motion.departure_check = motion.right_of_way = true;

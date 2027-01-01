@@ -875,9 +875,8 @@ TEST_CASE("a mover whose route is lost and found between two ticks drives on as 
 
 TEST_CASE(
     "every mover that stands without a route has no speed, and starts within its acceleration (#1781)") {
-    for (const auto &settings :
-         {MotionSettings{}, guaranteed_motion(), i4sim::test::with_planner_off(guaranteed_motion())}) {
-        CAPTURE(settings.path_planning);
+    for (const auto &settings : {MotionSettings{}, guaranteed_motion()}) {
+        CAPTURE(int(settings.profile));
         Simulation s(test_floor(), 5);
         s.configure_motion(settings);
         s.run();

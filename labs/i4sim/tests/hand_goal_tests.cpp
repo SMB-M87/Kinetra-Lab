@@ -361,7 +361,8 @@ TEST_CASE("a mover that makes room is on its way to its hand goal whenever the r
     int moments = 0;
     while (simulation.fleet().left_goal(0)) {
         REQUIRE(simulation.time() < 20);
-        for (const auto &motion : {without, test::with_planner_off(), test::with_original()}) {
+        for (const auto &motion :
+             {without, test::with_plain_reciprocal(), test::with_planner_off(), test::with_original()}) {
             auto run = simulation;
             run.configure_motion(motion);
             const auto &mover = run.fleet().movers[0];

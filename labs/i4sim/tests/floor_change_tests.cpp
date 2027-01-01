@@ -2,7 +2,6 @@
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/control/blueprint_session.h"
 #include "i4sim/simulation/detail/motion_step.h"
-#include "i4sim/simulation/detail/mover_steering.h"
 #include "i4sim/simulation/detail/planning.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 #include "i4sim/simulation/event_log_entry.h"
@@ -14,6 +13,7 @@
 #include "i4sim/testing/floors.h"
 #include "i4sim/testing/invariants.h"
 #include "i4sim/testing/named_motion.h"
+#include "i4sim/testing/new_default.h"
 #include "i4sim/testing/walled_floor.h"
 
 #include <doctest/doctest.h>
@@ -561,7 +561,8 @@ TEST_CASE("a mover on its way to a spot beside a new wall ends its trip in the s
     auto floor = hall();
     floor.movers = {{"mover", Model::apm4220, {40, 40}}};
     const Vec2 center{1500, 700};
-    for (const auto &motion : {MotionSettings{}, test::every_switch()})
+    for (const auto &motion :
+         {test::with_plain_reciprocal(), test::every_switch(test::with_plain_reciprocal())})
         for (const Vec2 side : {Vec2{-1, 0}, Vec2{1, 0}, Vec2{0, -1}, Vec2{0, 1}, Vec2{1, 1}, Vec2{-1, 1}}) {
             CAPTURE(side.x);
             CAPTURE(side.y);
@@ -579,15 +580,45 @@ TEST_CASE("a mover on its way to a spot beside a new wall ends its trip in the s
             CHECK(mover.goal_source == GoalKind::manual);
             CHECK(changed.floor_plan().grid().cell(mover.destination) ==
                   changed.floor_plan().grid().cell(center));
-            const auto end = detail::trip_end(
-                changed.floor_plan(),
-                detail::per_tick_settings(changed.motion_settings(), changed.blueprint().length_scale),
-                mover.body, mover.destination);
+            const auto end = mover.destination;
             tick(changed, 3000);
             CHECK(mover.lifecycle == MoverLifecycle::idle);
             CHECK(kinetra::distance(mover.body.position, end) < 1);
             CHECK(changed.motion().border_contact_ticks() == 0);
         }
+}
+
+TEST_CASE("under the guarantee a mover on its way to a spot beside a new wall rests in the same cell, 2 mm "
+          "further from the wall") {
+    auto floor = hall();
+    floor.movers = {{"mover", Model::apm4220, {40, 40}}};
+    const Vec2 center{1500, 700};
+    const auto motion = test::new_default();
+    std::size_t moved_off = 0;
+    for (const Vec2 side : {Vec2{-1, 0}, Vec2{1, 0}, Vec2{0, -1}, Vec2{0, 1}, Vec2{1, 1}, Vec2{-1, 1}}) {
+        CAPTURE(side.x);
+        CAPTURE(side.y);
+        auto run = hall_run(floor);
+        run.configure_motion(motion);
+        REQUIRE(run.move_to(0, center + side * 90));
+        tick(run, 100);
+        REQUIRE(run.fleet().movers[0].moving());
+        auto changed = changed_floor(run, walled(floor, center + side * 200));
+        const auto &mover = changed.fleet().movers[0];
+        const Vec2 flush = mover.destination;
+        tick(changed, 3000);
+        CHECK(mover.lifecycle == MoverLifecycle::idle);
+        CHECK(changed.floor_plan().grid().cell(mover.body.position) ==
+              changed.floor_plan().grid().cell(center));
+        const Vec2 off = mover.body.position - flush;
+        CAPTURE(off.x);
+        CAPTURE(off.y);
+        const Vec2 away = side.y == 0 ? side * -2.03f : Vec2{0, side.y * -2.03f};
+        CHECK(kinetra::distance(off, away) < 0.05f);
+        moved_off += kinetra::length(off) > 1;
+        CHECK(changed.motion().border_contact_ticks() == 0);
+    }
+    CHECK(moved_off == 6);
 }
 
 TEST_CASE("a mover sent back and forth keeps both ends when a wall comes beside one") {

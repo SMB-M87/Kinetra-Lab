@@ -20,7 +20,7 @@ inline Blueprint edited(EditResult result) {
 inline Blueprint draft_of(const Simulation &simulation) {
     return edited(open_floor(simulation.blueprint()));
 }
-MotionSettings every_switch();
+MotionSettings every_switch(MotionSettings motion = {});
 
 struct RandomEdits {
     std::filesystem::path floor;
