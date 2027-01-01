@@ -87,6 +87,12 @@ MotionSettings plain_reciprocal() {
     return motion;
 }
 
+MotionSettings plain_steering() {
+    auto motion = i4sim::test::with_plain_reciprocal();
+    motion.heatmap = false;
+    return motion;
+}
+
 Outcome run(const PressureScenario &scenario, MotionSettings motion, unsigned steps_per_second,
             const Watch &watch) {
     Simulation simulation(load_blueprint(fixture_blueprint(scenario.fixture)));
@@ -288,7 +294,7 @@ TEST_CASE("three oncoming movers under reciprocal steering arrive at the same ti
 
 TEST_CASE("a mover crossing passing lanes under reciprocal steering arrives with the pair at the same times "
           "at every step") {
-    check_convergence("lane intrusion", lane_intrusion, plain_reciprocal());
+    check_convergence("lane intrusion", lane_intrusion, plain_steering());
 }
 
 TEST_CASE("a mover stopping on a passing target under reciprocal steering is passed at every step with "

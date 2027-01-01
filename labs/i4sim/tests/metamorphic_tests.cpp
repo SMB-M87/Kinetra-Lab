@@ -189,6 +189,13 @@ void check_each(std::string_view name, std::initializer_list<PressureScenario> c
         check_relation(name, scenario, profile, transform, trajectory_mm, numerics);
 }
 
+MotionSettings plain_pressure_run() {
+    auto motion = i4sim::test::with_plain_reciprocal();
+    motion.predictive_passing = true;
+    motion.heatmap = false;
+    return motion;
+}
+
 MotionSettings passing_with_planner_off() {
     auto motion = i4sim::test::with_planner_off();
     motion.predictive_passing = true;
@@ -991,6 +998,16 @@ YieldingRun check_yields_turn(const Blueprint &floor, std::span<const std::optio
     return base;
 }
 
+MotionSettings plainly_on_the_graph() {
+    auto motion = i4sim::test::with_plain_reciprocal();
+    motion.heatmap = false;
+    motion.steps_per_second = steps_per_second;
+    motion.numerics = ties_by_travel;
+    motion.geometry.guaranteed_avoidance = true;
+    motion.planning.wait_for_graph = true;
+    return motion;
+}
+
 using Goals = std::vector<std::optional<Vec2>>;
 constexpr float shifts_mm[] = {-0.0005f, 0.f, 0.0005f};
 }
@@ -1006,9 +1023,35 @@ TEST_CASE("with ties by travel a mover yields to a cycle at the turned refuge on
             CAPTURE(start);
             CAPTURE(shift);
             const auto floor = lane_with_two_bays(from, to, {300, 500}, {start, 500 + shift});
-            const auto base = check_yields_turn(floor, Goals{Vec2{1900, 500}, Vec2{300, 500}});
+            const auto base =
+                check_yields_turn(floor, Goals{Vec2{1900, 500}, Vec2{300, 500}}, plainly_on_the_graph());
             CHECK(base.yielded[0] + base.yielded[1] > 0);
         }
+}
+
+TEST_CASE(
+    "with path planning off one of a head-on pair yields at the turned refuge and both arrive, on every "
+    "turned floor") {
+    auto motion = i4sim::test::with_planner_off();
+    motion.steps_per_second = steps_per_second;
+    for (const auto &[from, to, start] : {std::tuple{1000.f, 1200.f, 1500.f},
+                                          {1000.f, 1200.f, 1600.f},
+                                          {1000.f, 1200.f, 1900.f},
+                                          {800.f, 1400.f, 1400.f},
+                                          {800.f, 1400.f, 1500.f}})
+        for (const float shift : shifts_mm)
+            for (const int quarters : {0, 1, 2, 3}) {
+                CAPTURE(from);
+                CAPTURE(start);
+                CAPTURE(shift);
+                CAPTURE(quarters);
+                const auto floor = lane_with_two_bays(from, to, {300, 500}, {start, 500 + shift});
+                const Goals goals{Vec2{1900, 500}, Vec2{300, 500}};
+                const auto outcome = run_on_the_graph(floor, goals, quarters, motion);
+                CHECK(outcome.yielded[0] + outcome.yielded[1] > 0);
+                CHECK(outcome.arrived == goals.size());
+                CHECK(outcome.contacts == 0);
+            }
 }
 
 TEST_CASE("with ties by travel a parked mover makes way into the turned bay on every turned floor") {
@@ -1055,8 +1098,15 @@ TEST_CASE("a moved floor runs bit for bit as the unmoved one") {
 TEST_CASE("movers in reverse order keep every pressure scenario") {
     for (const auto &scenario : {three_oncoming_scenario(), lane_intrusion_scenario(), lane_stop_scenario(),
                                  simultaneous_scenario(), narrow_aisle_scenario()})
-        check_relation("reverse order", scenario, SteeringProfile::reciprocal,
-                       reversed(scenario.goals.size()), divergence_mm);
+        check_relation("reverse order", scenario, plain_pressure_run(), reversed(scenario.goals.size()),
+                       divergence_mm);
+}
+
+TEST_CASE(
+    "with path planning off movers in reverse order keep every pressure scenario and its passing plans") {
+    for (const auto &scenario : {three_oncoming_scenario(), lane_intrusion_scenario(), lane_stop_scenario(),
+                                 simultaneous_scenario(), narrow_aisle_scenario()})
+        check_each_passing("reverse order", {scenario}, reversed(scenario.goals.size()), divergence_mm);
 }
 
 namespace {
