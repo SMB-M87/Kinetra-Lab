@@ -176,17 +176,17 @@ void check_relation(std::string_view name, const PressureScenario &scenario, con
         CHECK_MESSAGE(parted.farthest <= *trajectory_mm, "A mover leaves its transformed path");
 }
 
-void check_relation(std::string_view name, const PressureScenario &scenario, SteeringProfile profile,
-                    const FloorTransform &transform, std::optional<float> trajectory_mm = std::nullopt,
-                    const NumericsSettings &numerics = {}) {
-    check_relation(name, scenario, pressure_run(profile, numerics), transform, trajectory_mm);
+void check_each(std::string_view name, std::initializer_list<PressureScenario> chosen,
+                const MotionSettings &motion, const FloorTransform &transform,
+                std::optional<float> trajectory_mm = std::nullopt) {
+    for (const auto &scenario : chosen)
+        check_relation(name, scenario, motion, transform, trajectory_mm);
 }
 
 void check_each(std::string_view name, std::initializer_list<PressureScenario> chosen,
                 SteeringProfile profile, const FloorTransform &transform,
                 std::optional<float> trajectory_mm = std::nullopt, const NumericsSettings &numerics = {}) {
-    for (const auto &scenario : chosen)
-        check_relation(name, scenario, profile, transform, trajectory_mm, numerics);
+    check_each(name, chosen, pressure_run(profile, numerics), transform, trajectory_mm);
 }
 
 MotionSettings plain_pressure_run() {
@@ -215,8 +215,7 @@ void check_each_passing(std::string_view name, std::initializer_list<PressureSce
 void check_each_with_and_without_path_planning(std::string_view name,
                                                std::initializer_list<PressureScenario> chosen,
                                                const FloorTransform &transform, float trajectory_mm) {
-    for (const auto &scenario : chosen)
-        check_relation(name, scenario, plain_pressure_run(), transform, trajectory_mm);
+    check_each(name, chosen, plain_pressure_run(), transform, trajectory_mm);
     check_each_passing(name, chosen, transform, trajectory_mm);
 }
 
@@ -339,13 +338,13 @@ constexpr NumericsSettings ties_by_travel{.route_ties_by_travel = true};
 }
 
 TEST_CASE("a quarter turn keeps three oncoming movers and two simultaneous pairs") {
-    check_each("quarter turn", {three_oncoming_scenario(), simultaneous_scenario()},
-               SteeringProfile::reciprocal, turned(1));
+    check_each("quarter turn", {three_oncoming_scenario(), simultaneous_scenario()}, plain_pressure_run(),
+               turned(1));
 }
 
 TEST_CASE("a half turn keeps three oncoming movers, two simultaneous pairs and the narrow aisle") {
     check_each("half turn", {three_oncoming_scenario(), simultaneous_scenario(), narrow_aisle_scenario()},
-               SteeringProfile::reciprocal, turned(2));
+               plain_pressure_run(), turned(2));
 }
 
 TEST_CASE("three quarter turns keep every pressure scenario of square movers") {
@@ -1596,21 +1595,36 @@ TEST_CASE("movers that yield to each other in a corridor, scaled by a power of t
     }
 }
 
+TEST_CASE("a passing plan forms in every scene that a quarter or a half turn is compared on, turned or not") {
+    const auto forms = [](const PressureScenario &scenario, std::initializer_list<int> turns) {
+        for (const int quarters : turns) {
+            CAPTURE(quarters);
+            const auto outcome = run(scenario, plain_pressure_run(), turned(quarters));
+            CHECK_MESSAGE(!outcome.plans.starts_with("plans=0 "),
+                          scenario.fixture << ": no passing plan formed");
+        }
+    };
+    for (const auto &scenario : {three_oncoming_scenario(), simultaneous_scenario(),
+                                 lane_intrusion_scenario(), lane_stop_scenario()})
+        forms(scenario, {0, 1, 2});
+    forms(narrow_aisle_scenario(), {0, 2});
+}
+
 TEST_CASE("finding: a quarter or a half turn passes a head-on pair on the other side" *
           doctest::should_fail()) {
     for (const int quarters : {1, 2})
         check_each("turned, by path", {three_oncoming_scenario(), simultaneous_scenario()},
-                   SteeringProfile::reciprocal, turned(quarters), divergence_mm);
+                   plain_pressure_run(), turned(quarters), divergence_mm);
 }
 
 TEST_CASE("finding: a quarter turn changes how the lane intrusion and lane stop scenarios end" *
           doctest::should_fail()) {
-    check_each("quarter turn", {lane_intrusion_scenario(), lane_stop_scenario()}, SteeringProfile::reciprocal,
+    check_each("quarter turn", {lane_intrusion_scenario(), lane_stop_scenario()}, plain_pressure_run(),
                turned(1));
 }
 
 TEST_CASE("finding: a half turn changes how the lane intrusion and lane stop scenarios end" *
           doctest::should_fail()) {
-    check_each("half turn", {lane_intrusion_scenario(), lane_stop_scenario()}, SteeringProfile::reciprocal,
+    check_each("half turn", {lane_intrusion_scenario(), lane_stop_scenario()}, plain_pressure_run(),
                turned(2));
 }
