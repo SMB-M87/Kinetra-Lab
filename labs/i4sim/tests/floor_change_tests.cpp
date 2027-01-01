@@ -14,12 +14,14 @@
 #include "i4sim/testing/invariants.h"
 #include "i4sim/testing/named_motion.h"
 #include "i4sim/testing/new_default.h"
+#include "i4sim/testing/showcase.h"
 #include "i4sim/testing/walled_floor.h"
 
 #include <doctest/doctest.h>
 #include <kinetra/simulation/math.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -1195,6 +1197,56 @@ TEST_CASE("a safety stop that goes on through changes is one stop") {
               }) == 1);
     CHECK(changed.motion().safety_stops() == std::uint64_t(test::count(events, EventKind::safety_stop)));
     CHECK(changed.motion().safety_stop_ticks() == changed.motion().safety_stops() + 10);
+}
+
+TEST_CASE("the ends of a change stand by the mover that makes way, also when the trips cross") {
+    auto motion = test::with_plain_reciprocal();
+    motion.heatmap = false;
+    motion.make_way = true;
+    const auto lane = load_blueprint(test::showcase_blueprint("make-way"));
+    auto lanes = lane;
+    lanes.dimension.y *= 2;
+    const Vec2 below{0, lane.dimension.y};
+    for (auto zone : lane.zones) {
+        zone.id += " below";
+        zone.position += below;
+        lanes.zones.push_back(zone);
+    }
+    auto through = lane.movers[0], parked = lane.movers[1];
+    for (auto *mover : {&through, &parked}) {
+        mover->id += " below";
+        mover->position += below;
+    }
+    for (const bool crossed : {false, true}) {
+        CAPTURE(crossed);
+        lanes.movers = crossed ? std::vector{through, lane.movers[0], lane.movers[1], parked}
+                               : std::vector{lane.movers[0], through, lane.movers[1], parked};
+        Simulation run(lanes, 7);
+        run.configure_motion(motion);
+        run.record_events(true);
+        run.run();
+        const Vec2 goal{1100, 300};
+        run.move_to(crossed ? 1 : 0, goal);
+        run.move_to(crossed ? 0 : 1, goal + below);
+        const auto started = [&run] {
+            return std::ranges::count(run.event_log().events(), EventKind::make_way_started,
+                                      &SimulationEvent::kind);
+        };
+        while (started() < 2 && run.ticks() < 6000)
+            run.tick();
+        REQUIRE(started() == 2);
+        const auto &grid = run.floor_plan().grid();
+        const auto changed =
+            changed_floor(run, edited(resize_floor(draft_of(run), grid.width() + 1, grid.height())));
+        std::vector<std::array<std::size_t, 2>> ends;
+        for (const auto &event : changed.event_log().events())
+            if (event.kind == EventKind::make_way_ended)
+                ends.push_back({event.movers[0], event.movers[1]});
+        CHECK(ends == (crossed ? std::vector<std::array<std::size_t, 2>>{{1, 2}, {0, 3}}
+                               : std::vector<std::array<std::size_t, 2>>{{0, 2}, {1, 3}}));
+        for (const auto &fault : test::faults_of_change(run, changed))
+            FAIL_CHECK(fault);
+    }
 }
 
 TEST_CASE("every count goes on after a change as it does in the run that was kept") {
