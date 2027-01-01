@@ -2719,7 +2719,28 @@ TEST_CASE("with path planning off the mover let pass drives straight, in a corri
     }
 }
 
-TEST_CASE("with path planning off a stalled mover keeps its straight way, and the parked one leaves it") {
+namespace {
+bool straight_way_hits(const Simulation &simulation, std::size_t mover, std::size_t other) {
+    const auto &m = simulation.fleet().movers[mover];
+    return kinetra::swept_box_overlaps(m.body.position, m.destination, m.body.half_extents,
+                                       simulation.fleet().movers[other].body);
+}
+
+bool blocked_by_a_mover(const Simulation &simulation, std::size_t mover) {
+    const auto &movers = simulation.fleet().movers;
+    const auto &m = movers[mover];
+    const float cell = simulation.floor_plan().cell_size().x;
+    const Vec2 ahead = m.body.position + kinetra::limited(m.destination - m.body.position, cell);
+    const Vec2 extent = m.body.half_extents + simulation.floor_plan().clearance();
+    for (std::size_t other = 0; other < movers.size(); ++other)
+        if (other != mover && kinetra::swept_box_overlaps(m.body.position, ahead, extent, movers[other].body))
+            return true;
+    return !simulation.wait_graph().holders(mover).empty();
+}
+}
+
+TEST_CASE("with path planning off a mover keeps its straight way until the parked one blocks it, and the "
+          "parked one leaves it") {
     Blueprint floor;
     floor.name = "an open floor";
     floor.dimension = {2200, 1000};
@@ -2734,12 +2755,16 @@ TEST_CASE("with path planning off a stalled mover keeps its straight way, and th
     simulation.configure_motion(test::with_planner_off());
     REQUIRE(simulation.move_to(0, goal));
     simulation.run();
-    bool made_way = false;
+    bool made_way = false, goes_round = false;
     for (int tick = 0; tick < 8000; ++tick) {
         simulation.tick();
-        REQUIRE(simulation.fleet().movers[0].route.route().size() <= 1);
+        if (!goes_round && simulation.fleet().movers[0].route.route().size() > 1) {
+            goes_round = true;
+            CHECK(blocked_by_a_mover(simulation, 0));
+        }
         made_way = made_way || simulation.fleet().movers[1].goal_source == GoalKind::making_way;
     }
+    CHECK(goes_round);
     CHECK(made_way);
     CHECK(stands_on(simulation.fleet().movers[0], goal));
     CHECK(stands_on(simulation.fleet().movers[1], parked));
@@ -3291,26 +3316,6 @@ TEST_CASE("with path planning off a mover that stepped aside drives straight whe
     CHECK(detail::plan_route(floor, fleet, motion, 1, walled).size() > 1);
 }
 
-namespace {
-bool straight_way_hits(const Simulation &simulation, std::size_t mover, std::size_t other) {
-    const auto &m = simulation.fleet().movers[mover];
-    return kinetra::swept_box_overlaps(m.body.position, m.destination, m.body.half_extents,
-                                       simulation.fleet().movers[other].body);
-}
-
-bool blocked_by_a_mover(const Simulation &simulation, std::size_t mover) {
-    const auto &movers = simulation.fleet().movers;
-    const auto &m = movers[mover];
-    const float cell = simulation.floor_plan().cell_size().x;
-    const Vec2 ahead = m.body.position + kinetra::limited(m.destination - m.body.position, cell);
-    const Vec2 extent = m.body.half_extents + simulation.floor_plan().clearance();
-    for (std::size_t other = 0; other < movers.size(); ++other)
-        if (other != mover && kinetra::swept_box_overlaps(m.body.position, ahead, extent, movers[other].body))
-            return true;
-    return !simulation.wait_graph().holders(mover).empty();
-}
-}
-
 TEST_CASE("with path planning off the mover let pass goes round a held mover, out of a corridor") {
     const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
     auto floor = load_blueprint(test::showcase_blueprint("corridor-passing"));
@@ -3371,7 +3376,9 @@ TEST_CASE("with path planning off only the blocked mover gets corners, the other
     auto motion = test::with_planner_off();
     motion.path_planning = true;
     simulation.configure_motion(motion);
-    REQUIRE(way_to(simulation, walled, goals[walled]).size() > 1);
+    REQUIRE(detail::plan_route(simulation.floor_plan(), simulation.fleet(),
+                               detail::per_tick_settings(motion, floor.length_scale), walled, goals[walled])
+                .size() > 1);
     simulation.configure_motion(test::with_planner_off());
     for (std::size_t i = 0; i < goals.size(); ++i)
         REQUIRE(simulation.move_to(i, goals[i]));
