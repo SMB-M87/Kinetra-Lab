@@ -6,6 +6,7 @@
 #include "i4sim/testing/event_counts.h"
 #include "i4sim/testing/named_motion.h"
 #include "i4sim/testing/new_default.h"
+#include "i4sim/testing/standing.h"
 
 #include <doctest/doctest.h>
 #include <kinetra/simulation/exact_text.h>
@@ -17,6 +18,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
 using namespace i4sim;
 using kinetra::Vec2;
@@ -461,4 +463,131 @@ TEST_CASE("with path planning off a mover behind one that is being processed wai
     CHECK(mover.body.position.y < 320);
     CHECK_FALSE(mover.stepped_aside);
     CHECK(simulation.motion().contact_ticks() == 0);
+}
+
+namespace {
+constexpr std::size_t third = 2;
+
+Blueprint with_a_third_mover(Blueprint floor, Vec2 place) {
+    floor.movers.push_back({"third", Model::apm4220, place - mover_spec(Model::apm4220).dimension / 2});
+    return floor;
+}
+
+Simulation first_has_passed(const Blueprint &floor, Planning planning) {
+    auto simulation = second_waits_before_first(floor, planning);
+    while (simulation.fleet().movers[first].body.position.x > 850) {
+        REQUIRE(simulation.time() < 20);
+        simulation.tick();
+    }
+    REQUIRE(is_away(simulation));
+    REQUIRE(simulation.fleet().left_goal(second) == Vec2{1100, 300});
+    return simulation;
+}
+}
+
+TEST_CASE("a mover that waits for its turn lets an empty one sent by hand pass, there and back") {
+    for (const auto planning : plannings) {
+        CAPTURE(int(planning));
+        auto floor = with_a_third_mover(lane_with_a_bay(), {2100, 300});
+        floor.movers[first].position.x -= 1800;
+        Simulation simulation(floor);
+        simulation.set_workload(false);
+        simulation.record_events(true);
+        simulation.configure_motion(motion_with(planning));
+        simulation.run();
+        simulation.toggle_mover(second);
+        simulation.toggle_mover(third);
+        simulation.add_product(ProductKind::trimmer);
+        tick(simulation, 0.01);
+        simulation.toggle_mover(first);
+        simulation.toggle_mover(second);
+        simulation.add_product(ProductKind::trimmer);
+        tick(simulation, 6);
+        const auto &movers = simulation.fleet().movers;
+        const Vec2 waiting_place{1100, 300};
+        REQUIRE(movers[second].product);
+        REQUIRE(test::stands_on(movers[second], waiting_place));
+        simulation.toggle_mover(third);
+        std::size_t passes = 0;
+        for (const Vec2 place : {Vec2{900, 300}, Vec2{1900, 300}}) {
+            REQUIRE(simulation.move_to(third, place));
+            tick(simulation, 10);
+            CHECK(test::stands_on(movers[third], place));
+            CHECK(test::stands_on(movers[second], waiting_place));
+            CHECK(trips(simulation) == ++passes);
+        }
+        simulation.toggle_mover(first);
+        both_are_served(simulation);
+    }
+}
+
+TEST_CASE(
+    "a mover whose waiting place is taken while it stands aside gets its turn once that is free again") {
+    for (const auto planning : plannings) {
+        CAPTURE(int(planning));
+        auto simulation = first_has_passed(with_a_third_mover(lane_with_a_bay(), {2100, 300}), planning);
+        const auto &movers = simulation.fleet().movers;
+        const Vec2 waiting_place{1100, 300};
+        simulation.toggle_mover(second);
+        REQUIRE(simulation.move_to(third, waiting_place));
+        while (!test::stands_on(movers[third], waiting_place)) {
+            REQUIRE(simulation.time() < 20);
+            simulation.tick();
+        }
+        simulation.toggle_mover(second);
+        REQUIRE(is_away(simulation));
+        const Vec2 aside = movers[second].body.position;
+        tick(simulation, 2);
+        for (int seconds = 0; seconds < 5; ++seconds) {
+            tick(simulation, 1);
+            CHECK(test::stands_on(movers[second], aside));
+        }
+        tick(simulation, 8);
+        CHECK(movers[second].product);
+        REQUIRE(simulation.move_to(third, {1900, 300}));
+        both_are_served(simulation);
+    }
+}
+
+TEST_CASE("a mover whose waiting place is closed while it stands aside gets its turn once that is open") {
+    for (const auto planning : plannings) {
+        CAPTURE(int(planning));
+        auto simulation = first_has_passed(lane_with_a_bay(), planning);
+        const auto aisle = std::size_t(simulation.floor_plan().grid().cell({1100, 300}));
+        REQUIRE(simulation.disrupt({DisruptionKind::aisle_block, aisle, true}));
+        tick(simulation, 1);
+        const auto text = stored(simulation);
+        auto again = restored(text);
+        CHECK(stored(again) == text);
+        for (auto *run : {&simulation, &again}) {
+            tick(*run, 15);
+            CHECK(run->fleet().movers[second].product);
+            CHECK(run->fleet().movers[second].body.position.y < 200);
+            REQUIRE(run->disrupt({DisruptionKind::aisle_block, aisle, false}));
+            both_are_served(*run);
+        }
+        CHECK(again.fingerprint() == simulation.fingerprint());
+    }
+}
+
+TEST_CASE("a floor change that puts a wall on the place a mover left gives it another waiting place") {
+    for (const auto planning : plannings) {
+        CAPTURE(int(planning));
+        auto lane = lane_with_a_bay();
+        std::erase_if(lane.zones, [](const Zone &wall) { return wall.position == Vec2{1200, 0}; });
+        auto simulation = first_has_passed(lane, planning);
+        const auto product = simulation.fleet().movers[second].product;
+        auto floor = simulation.blueprint();
+        floor.dimension.y += cell;
+        floor.zones.push_back({"a new wall", {1000, 200}, {cell, cell}});
+        auto changed = changed_floor(simulation, floor);
+        const auto &mover = changed.fleet().movers[second];
+        CHECK(mover.product == product);
+        CHECK(mover.goal_source == GoalKind::automatic);
+        CHECK_FALSE(changed.fleet().any_left_goal());
+        const auto &grid = changed.floor_plan().grid();
+        CHECK_FALSE(grid.blocked(grid.cell(mover.destination)));
+        both_are_served(changed);
+        CHECK(mover.product == product);
+    }
 }
