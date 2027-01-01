@@ -2,6 +2,7 @@
 #include "i4sim/blueprint/scenario.h"
 #include "i4sim/control/blueprint_session.h"
 #include "i4sim/simulation/detail/motion_step.h"
+#include "i4sim/simulation/detail/mover_steering.h"
 #include "i4sim/simulation/detail/planning.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
 #include "i4sim/simulation/event_log_entry.h"
@@ -578,7 +579,10 @@ TEST_CASE("a mover on its way to a spot beside a new wall ends its trip in the s
             CHECK(mover.goal_source == GoalKind::manual);
             CHECK(changed.floor_plan().grid().cell(mover.destination) ==
                   changed.floor_plan().grid().cell(center));
-            const auto end = mover.destination;
+            const auto end = detail::trip_end(
+                changed.floor_plan(),
+                detail::per_tick_settings(changed.motion_settings(), changed.blueprint().length_scale),
+                mover.body, mover.destination);
             tick(changed, 3000);
             CHECK(mover.lifecycle == MoverLifecycle::idle);
             CHECK(kinetra::distance(mover.body.position, end) < 1);

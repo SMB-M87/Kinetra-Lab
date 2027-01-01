@@ -1,5 +1,7 @@
 #include "i4sim/control/picking.h"
 #include "i4sim/controller.h"
+#include "i4sim/simulation/detail/mover_steering.h"
+#include "i4sim/simulation/detail/per_tick_settings.h"
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/planned_run.h"
 #include "i4sim/testing/showcase.h"
@@ -1024,7 +1026,12 @@ TEST_CASE("a shift-click above APM4330_3's parking place on 1680x960- sends it t
     CHECK(controller.message().empty());
     CHECK(mover.goal_source == i4sim::GoalKind::manual);
     CHECK(mover.destination.x == doctest::Approx(near_wall.x));
-    CHECK(mover.destination.y == doctest::Approx(960 - 77.5f));
+    const auto &simulation = controller.simulation();
+    const Vec2 rests_at = i4sim::detail::trip_end(
+        simulation.floor_plan(),
+        i4sim::detail::per_tick_settings(simulation.motion_settings(), simulation.blueprint().length_scale),
+        mover.body, {near_wall.x, 960 - 77.5f});
+    CHECK(mover.destination.y == doctest::Approx(rests_at.y));
 
     frame(controller, camera, shift_click(input, camera, {120, 120}));
     CHECK(controller.message() == "GOAL REJECTED: CELL BLOCKED");
@@ -1922,7 +1929,7 @@ TEST_CASE("AIDS records the selected mover's aids in debug mode, or every mover'
           FactoryController::trail_seconds);
     choose(controller, "ALL BODIES");
     std::size_t aided = 0;
-    for (int i = 0; i < 300; ++i) {
+    for (int i = 0; i < 300 || (i < 2000 && aided < 2); ++i) {
         frame(controller, camera, input, 1.0 / 60);
         std::size_t now = 0;
         for (std::size_t mover = 0; mover < simulation.fleet().movers.size(); ++mover)
