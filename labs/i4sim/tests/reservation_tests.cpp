@@ -94,6 +94,29 @@ Simulation crossing() {
     return simulation;
 }
 
+Simulation three_in_a_lane_with_two_bays() {
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    Blueprint floor;
+    floor.name = "a lane with two bays";
+    floor.dimension = {1000, 400};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    for (const float x : {0.f, 400.f, 800.f})
+        floor.zones.push_back({"wall", {x, 0}, {200, 200}});
+    floor.movers = {{"0", Model::apm4220, Vec2{900, 300} - half},
+                    {"1", Model::apm4220, Vec2{300, 300} - half},
+                    {"2", Model::apm4220, Vec2{500, 300} - half}};
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    simulation.configure_motion(driving());
+    REQUIRE(simulation.move_to(0, {300, 300}));
+    REQUIRE(simulation.move_to(1, {700, 300}));
+    REQUIRE(simulation.move_to(2, {700, 100}));
+    simulation.run();
+    return simulation;
+}
+
 Simulation meeting_in_a_hall() {
     const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
     const Vec2 left{100, 100}, right{2500, 700};
@@ -256,6 +279,32 @@ TEST_CASE("a mover is told to stop only once the stop is the next place on its r
         }
     }
     CHECK(told > 100);
+}
+
+TEST_CASE("a mover whose plan comes back over the stop it stands on is told of that stop again only as its "
+          "next place") {
+    auto simulation = three_in_a_lane_with_two_bays();
+    const auto &mover = simulation.fleet().movers[2];
+    const Vec2 stop{500, 300};
+    int stood = 0, left = 0, again = 0;
+    while (again == 0) {
+        REQUIRE(simulation.ticks() < 2000);
+        simulation.tick();
+        const auto route = mover.route.route();
+        const auto &control = simulation.fleet().controls[2];
+        const bool told = control && control->zone == detail::plan_control && control->target == stop;
+        const bool later =
+            !route.empty() && route.front() != stop && std::ranges::find(route, stop) != route.end();
+        if (!test::is_on(mover, stop)) {
+            left += later;
+            REQUIRE_FALSE((told && later));
+        } else if (left == 0) {
+            stood += told && later;
+        }
+        again += left > 0 && told && !route.empty() && route.front() == stop;
+    }
+    CHECK(stood > 0);
+    CHECK(left > 0);
 }
 
 TEST_CASE("a mover drives to a stop at full speed and stands on it when the plan does") {
