@@ -3672,6 +3672,40 @@ TEST_CASE("with path planning off a mover held by a broken down and a parked one
     }
 }
 
+TEST_CASE("with path planning off a parked mover and the one that passes it get home though FORCE fell") {
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    const Vec2 goal{1900, 2338.5f}, parking{1100, 2338.5f};
+    Blueprint floor;
+    floor.name = "a mover parked at the edge";
+    floor.dimension = {2200, 2400};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.movers = {{"0", Model::apm4220, Vec2{300, goal.y} - half}, {"1", Model::apm4220, parking - half}};
+    for (const std::uint64_t fall : {880U, 940U, 1000U}) {
+        CAPTURE(fall);
+        Simulation simulation(floor);
+        simulation.set_workload(false);
+        const auto motion = test::with_planner_off();
+        simulation.configure_motion(motion);
+        REQUIRE(simulation.move_to(0, goal));
+        simulation.run();
+        tick_until(simulation, [&] { return simulation.ticks() == fall; });
+        auto low = motion;
+        low.acceleration_limit = 0.02;
+        simulation.configure_motion(low);
+        tick_until(simulation, [&] { return simulation.ticks() == fall + 400; });
+        const auto &movers = simulation.fleet().movers;
+        REQUIRE(std::ranges::any_of(
+            movers, [&](const Mover &mover) { return mover.body.position.y + half.y > floor.dimension.y; }));
+        simulation.configure_motion(motion);
+        CHECK(arrives(simulation, 0, goal));
+        tick_until(simulation, [&] { return !movers[0].moving() && !movers[1].moving(); });
+        CHECK(stands_on(movers[0], goal));
+        CHECK(stands_on(movers[1], parking));
+    }
+}
+
 TEST_CASE("with path planning off a blocked mover goes round mover and wall, whichever way the floor lies") {
     const std::vector<std::function<Vec2(Vec2)>> ways{
         [](Vec2 p) { return p; }, [](Vec2 p) { return Vec2{2200 - p.x, p.y}; },
