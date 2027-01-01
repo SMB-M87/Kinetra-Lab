@@ -112,13 +112,18 @@ i4sim::MotionSettings graph_alone() {
     return motion;
 }
 
-Simulation yielding_pair(const i4sim::MotionSettings &motion = i4sim::test::with_planner_off()) {
+Simulation head_on_pair(const i4sim::MotionSettings &motion) {
     Simulation simulation(i4sim::load_blueprint(i4sim::test::showcase_blueprint("corridor-passing")));
     simulation.set_workload(false);
     simulation.configure_motion(motion);
     REQUIRE(simulation.move_to(0, {1900, 700}));
     REQUIRE(simulation.move_to(1, {300, 700}));
     simulation.run();
+    return simulation;
+}
+
+Simulation yielding_pair(const i4sim::MotionSettings &motion = i4sim::test::with_planner_off()) {
+    auto simulation = head_on_pair(motion);
     while (!simulation.fleet().yields_to_cycle(0) && !simulation.fleet().yields_to_cycle(1)) {
         REQUIRE(simulation.ticks() < 4000);
         simulation.tick();
@@ -779,9 +784,51 @@ TEST_CASE("an i4sim snapshot taken while a mover yields to a cycle goes on as th
     CHECK(snapshot_of(back) == snapshot_of(going));
 }
 
+namespace {
+struct Sampled {
+    std::size_t yielding{}, lasting{}, remedied{};
+};
+
+bool a_remedy_was_given(const std::string &text) {
+    constexpr std::size_t words_after_remedies = 4;
+    for (auto at = text.find("\nwait 1 "); at != std::string::npos; at = text.find("\nwait 1 ", at + 1)) {
+        const auto words = words_of_line(text.substr(at), "wait");
+        REQUIRE(words.size() > words_after_remedies);
+        if (std::stoul(words[words.size() - 1 - words_after_remedies]) > 0)
+            return true;
+    }
+    return false;
+}
+
+void goes_on_from_any_tick(Simulation simulation, int ticks, Sampled &sampled) {
+    for (int tick = 0; tick < ticks; ++tick) {
+        simulation.tick();
+        const auto &fleet = simulation.fleet();
+        bool yields = false;
+        for (std::size_t i = 0; i < fleet.movers.size(); ++i)
+            yields = yields || fleet.yields_to_cycle(i);
+        if (tick % (yields ? 40 : 400) != 0)
+            continue;
+        CAPTURE(tick);
+        const auto text = snapshot_of(simulation);
+        sampled.yielding += yields ? 1U : 0U;
+        sampled.lasting += text.find("\nwait 1 ") != std::string::npos ? 1U : 0U;
+        sampled.remedied += a_remedy_was_given(text) ? 1U : 0U;
+        auto again = restored(text);
+        REQUIRE(snapshot_of(again) == text);
+        auto ran_on = simulation;
+        for (int i = 0; i < 200; ++i) {
+            ran_on.tick();
+            again.tick();
+        }
+        REQUIRE(snapshot_of(again) == snapshot_of(ran_on));
+    }
+}
+}
+
 TEST_CASE(
     "an i4sim snapshot of a factory on the wait-for graph, taken at any tick, goes on as the run does") {
-    std::size_t yielding = 0, lasting = 0;
+    Sampled sampled;
     for (const std::uint32_t seed : {2U, 9U}) {
         CAPTURE(seed);
         Simulation simulation(i4sim::load_blueprint(i4sim::test::fixture_blueprint("test-environment")),
@@ -791,30 +838,18 @@ TEST_CASE(
             motion.predictive_passing = motion.right_of_way = true;
         simulation.configure_motion(motion);
         simulation.run();
-        for (int tick = 0; tick < 12000; ++tick) {
-            simulation.tick();
-            const auto &fleet = simulation.fleet();
-            bool yields = false;
-            for (std::size_t i = 0; i < fleet.movers.size(); ++i)
-                yields = yields || fleet.yields_to_cycle(i);
-            if (tick % (yields ? 40 : 400) != 0)
-                continue;
-            CAPTURE(tick);
-            const auto text = snapshot_of(simulation);
-            yielding += yields ? 1U : 0U;
-            lasting += text.find("\nwait 1 ") != std::string::npos ? 1U : 0U;
-            auto again = restored(text);
-            REQUIRE(snapshot_of(again) == text);
-            auto ran_on = simulation;
-            for (int i = 0; i < 200; ++i) {
-                ran_on.tick();
-                again.tick();
-            }
-            REQUIRE(snapshot_of(again) == snapshot_of(ran_on));
-        }
+        goes_on_from_any_tick(std::move(simulation), 12000, sampled);
     }
-    CHECK(yielding > 0);
-    CHECK(lasting > 0);
+    CHECK(sampled.remedied > 0);
+    CHECK(sampled.lasting > 0);
+}
+
+TEST_CASE("an i4sim snapshot of a head-on pair on the wait-for graph, taken at any tick, goes on as the run "
+          "does") {
+    Sampled sampled;
+    goes_on_from_any_tick(head_on_pair(i4sim::test::with_planner_off()), 6000, sampled);
+    CHECK(sampled.yielding > 0);
+    CHECK(sampled.lasting > 0);
 }
 
 TEST_CASE("an i4sim snapshot taken right after the wait-for graph goes off under a yielding mover goes on") {

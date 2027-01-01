@@ -198,9 +198,7 @@ std::vector<Vec2> passing_route(const Goals &goals, std::size_t index, Vec2 targ
         }
         return {};
     }
-    const bool round_corners =
-        purpose == MakeWayRoute::yielding || goes_round_corners(goals.floor, m, goals.motion, target);
-    auto route = clearance_route(goals.floor, m, target, obstacles, round_corners, ties);
+    auto route = clearance_route(goals.floor, m, target, obstacles, true, ties);
     if (purpose == MakeWayRoute::yielding && !i4sim::detail::MakeWay::traffic_clear(goals, m, route, regions))
         return {};
     return route;
@@ -420,7 +418,7 @@ class FactoryMakeWayWorld : public MakeWayWorld {
                 ? std::optional{waits_[beneficiary]->holder}
                 : parked_blocker(goals_, shuttle_, beneficiary);
         if (!index)
-            return std::nullopt;
+            return standing_for_good(beneficiary);
         const auto &m = goals_.fleet.movers[*index];
         const auto product = std::find_if(products_.begin(), products_.end(), [&](const Product &candidate) {
             return candidate.id == m.product;
@@ -483,6 +481,7 @@ class FactoryMakeWayWorld : public MakeWayWorld {
         if (purpose == MakeWayRoute::beneficiary && on_graph(goals_)) {
             count_remedy(waits_[index], goals_);
             goals_.redirect(index, std::move(route));
+            goals_.fleet.movers[index].stepped_aside = true;
             return;
         }
         if (purpose == MakeWayRoute::yielding)
@@ -522,6 +521,17 @@ class FactoryMakeWayWorld : public MakeWayWorld {
     }
 
   private:
+    std::optional<MakeWayBlocker> standing_for_good(std::size_t beneficiary) const {
+        if (goals_.motion.settings.path_planning || beneficiary >= waits_.size() || !waits_[beneficiary])
+            return std::nullopt;
+        const auto &wait = *waits_[beneficiary];
+        const auto &movers = goals_.fleet.movers;
+        if (!wait.sealed || wait.cycle || goals_.fleet.yields_to_cycle(beneficiary) ||
+            coordinated(movers[beneficiary]) || can_make_way(goals_, movers[wait.holder]))
+            return std::nullopt;
+        return MakeWayBlocker{wait.holder, false};
+    }
+
     void remember_place(std::size_t index) {
         const auto &m = goals_.fleet.movers[index];
         if (m.goal_source == GoalKind::making_way)
@@ -669,6 +679,7 @@ class CycleWorld : public MakeWayWorld {
             if (!is_let_pass(index))
                 count_remedy(waits_[index], goals_);
             goals_.redirect(index, std::move(route));
+            goals_.fleet.movers[index].stepped_aside = true;
             return;
         }
         auto &yield = fleet.yields[index];
