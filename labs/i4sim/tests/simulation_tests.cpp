@@ -779,8 +779,7 @@ TEST_CASE("the time of a contact that ended stays when STEP changes") {
 }
 
 TEST_CASE("a head-on stall reports its neighbor and ends when the mover is held") {
-    Simulation standstill(corridor_fixture());
-    start_corridor(standstill, false, {1900, 700}, {300, 700});
+    auto standstill = i4sim::test::swapping_in_a_two_cell_lane(i4sim::test::with_planner_off());
     standstill.record_events(true);
     for (int tick = 0; tick < 1500; ++tick)
         standstill.tick();
@@ -804,8 +803,9 @@ TEST_CASE("a head-on stall reports its neighbor and ends when the mover is held"
     standstill.toggle_mover(0);
     standstill.tick();
     CHECK_FALSE(standstill.stalls().details(0));
-    const auto &event = standstill.event_log().events().back();
-    CHECK(event.kind == EventKind::stall_ended);
+    CHECK(i4sim::test::count(standstill.event_log().events(), EventKind::stall_ended) == 1);
+    const auto &event = *std::ranges::find(standstill.event_log().events(), EventKind::stall_ended,
+                                           [](const auto &each) { return each.kind; });
     CHECK(event.movers[0] == 0);
     CHECK(event.tick == standstill.ticks());
     REQUIRE(event.stall);
@@ -814,8 +814,7 @@ TEST_CASE("a head-on stall reports its neighbor and ends when the mover is held"
 }
 
 TEST_CASE("the run report keeps each stall with its mover, place and length without the event log") {
-    Simulation standstill(corridor_fixture());
-    start_corridor(standstill, false, {1900, 700}, {300, 700});
+    auto standstill = i4sim::test::swapping_in_a_two_cell_lane(i4sim::test::with_planner_off());
     for (int tick = 0; tick < 1500; ++tick)
         standstill.tick();
     CHECK(standstill.event_log().events().empty());
@@ -1112,8 +1111,7 @@ TEST_CASE("retreat recovery resolves a corridor standstill in every orientation"
         }
         Simulation trial(b);
         trial.set_workload(false);
-        auto config = trial.motion_settings();
-        config.profile = SteeringProfile::reciprocal;
+        auto config = i4sim::test::with_original();
         trial.configure_motion(config);
         REQUIRE_MESSAGE((trial.move_to(0, rotate({1900, 700})) && trial.move_to(1, rotate({300, 700}))),
                         "Recovery goals rejected");
@@ -1123,6 +1121,7 @@ TEST_CASE("retreat recovery resolves a corridor standstill in every orientation"
         CHECK_MESSAGE((trial.fleet().movers[0].moving() && trial.fleet().movers[1].moving()),
                       "Recovery fixture did not stall");
         trial.pause();
+        config = i4sim::test::with_planner_off();
         config.corridor_traffic = true;
         trial.configure_motion(config);
         trial.run();
@@ -2022,8 +2021,7 @@ TEST_CASE("corridor snapshots for the inspector trace") {
 }
 
 TEST_CASE("flow metrics count a head-on corridor standstill as waiting and stuck") {
-    Simulation standstill(corridor_fixture());
-    start_corridor(standstill, false, {1900, 700}, {300, 700});
+    auto standstill = i4sim::test::swapping_in_a_two_cell_lane(i4sim::test::with_planner_off());
     FlowMetrics flow;
     for (int tick = 0; tick < 5000; ++tick) {
         standstill.tick();
@@ -6096,18 +6094,15 @@ TEST_CASE("a force so small that braking never ends still lets stalls be observe
 
 TEST_CASE("the recorded 4320x2400 stall of a mover pushed from its goal is diagnosed as pushed back") {
     Simulation simulation(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 159);
-    auto settings = simulation.motion_settings();
-    settings.profile = SteeringProfile::reciprocal;
-    settings.make_way = true;
-    simulation.configure_motion(settings);
+    simulation.configure_motion(i4sim::test::with_planner_off());
     simulation.run();
-    while (simulation.ticks() < 8380)
+    while (simulation.ticks() < 3340)
         simulation.tick();
-    const auto stall = simulation.stalls().details(4);
+    const auto stall = simulation.stalls().details(6);
     REQUIRE(stall);
-    CHECK(stall->detected_at == 8372);
+    CHECK(stall->detected_at == 3332);
     CHECK(stall->reason == StallReason::pushed_back);
-    CHECK(stall->blocker == 21u);
+    CHECK(stall->blocker == 18u);
 }
 
 namespace {

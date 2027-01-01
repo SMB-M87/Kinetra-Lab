@@ -13,7 +13,9 @@
 #include "i4sim/presentation/session.h"
 #include "i4sim/presentation/theme.h"
 #include "i4sim/simulation/run_report.h"
+#include "i4sim/testing/named_motion.h"
 #include "i4sim/testing/showcase.h"
+#include "i4sim/testing/two_cell_lane.h"
 #include "kinetra_lab/guide.h"
 #include "kinetra_lab/route.h"
 #include "kinetra_lab/testing/explain_session.h"
@@ -2515,10 +2517,7 @@ TEST_CASE(
     "the report of a run names the broken mover in the way, and both movers of a head-on stall (#1150)") {
     i4sim::Simulation simulation(i4sim::load_blueprint(i4sim::test::showcase_blueprint("corridor-passing")));
     simulation.set_workload(false);
-    auto motion = simulation.motion_settings();
-    motion.profile = i4sim::SteeringProfile::reciprocal;
-    motion.corridor_traffic = false;
-    simulation.configure_motion(motion);
+    simulation.configure_motion(i4sim::test::with_planner_off());
     REQUIRE(simulation.move_to(0, {1900, 700}));
     std::vector<std::string> causes;
     SUBCASE("a broken mover on the goal") {
@@ -2526,9 +2525,8 @@ TEST_CASE(
         causes = {"APM4220_west first blocked by APM4220_east"};
     }
     SUBCASE("two movers nose to nose") {
-        REQUIRE(simulation.move_to(1, {300, 700}));
-        causes = {"APM4220_east first head-on with APM4220_west",
-                  "APM4220_west first head-on with APM4220_east"};
+        simulation = i4sim::test::swapping_in_a_two_cell_lane(i4sim::test::with_planner_off());
+        causes = {"east first head-on with west", "west first head-on with east"};
     }
     simulation.run();
     for (int tick = 0; tick < 3000; ++tick)
@@ -2935,19 +2933,30 @@ bool inside(kinetra::ui::Rect rect, Vec2 viewport) {
 TEST_CASE("the session's report shows the reasons of its stalls, and leaves them out once the window shrinks "
           "(#1150)") {
     const auto file = std::filesystem::temp_directory_path() / "kinetra-i4sim-report-stalls.json";
-    {
-        std::ifstream in(i4sim::test::showcase_blueprint("corridor-passing"));
-        std::string json{std::istreambuf_iterator<char>(in), {}};
-        const auto replace_all = [&](std::string_view from, std::string_view to) {
-            REQUIRE(json.find(from) != std::string::npos);
-            for (auto at = json.find(from); at != std::string::npos; at = json.find(from, at + to.size()))
-                json.replace(at, from.size(), to);
-        };
-        replace_all("\"corridorTraffic\": true", "\"corridorTraffic\": false");
-        replace_all("\"west\"", "\"westbound_10\"");
-        replace_all("\"east\"", "\"eastbound_10\"");
-        std::ofstream(file) << json;
-    }
+    std::ofstream(file) << R"({
+  "name": "A lane of two cells",
+  "timeCap": 18000,
+  "dimension": {"x": 400, "y": 200},
+  "cellsize": {"x": 200, "y": 200},
+  "moverMaxExtent": 155,
+  "producerMaxQueue": 2,
+  "movers": [
+    {"id": "westbound_10", "model": "APM4220", "position": {"x": 43.5, "y": 43.5}},
+    {"id": "eastbound_10", "model": "APM4220", "position": {"x": 243.5, "y": 43.5}}
+  ],
+  "producers": [],
+  "forbiddenZones": [],
+  "scenario": {
+    "description": "Two movers swap their places in a lane that has no room to pass.",
+    "motion": {"profile": "reciprocal", "pathPlanning": false},
+    "workload": false,
+    "repeat": "shuttle",
+    "goals": [
+      {"mover": "westbound_10", "position": {"x": 300, "y": 100}},
+      {"mover": "eastbound_10", "position": {"x": 100, "y": 100}}
+    ]
+  }
+})";
     i4sim::Simulation simulation(i4sim::load_blueprint(file), 42);
     const auto scenario = i4sim::load_scenario(file);
     REQUIRE(scenario);
