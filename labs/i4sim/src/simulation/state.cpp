@@ -80,10 +80,16 @@ void check_contact_seconds(double seconds) {
         throw std::runtime_error("i4sim state: invalid contact seconds");
 }
 
+enum class Way { planned, detour, back, back_by_detour };
+Way way_of(const Mover &m) {
+    if (m.stepped_aside)
+        return m.detour ? Way::back_by_detour : Way::back;
+    return m.detour ? Way::detour : Way::planned;
+}
 void store_mover(StateWriter &out, const Mover &m) {
     out.line("mover") << m.previous_position << m.parking << m.destination << m.lifecycle << m.goal_source
                       << m.operator_held << m.product << m.idle_ticks << m.transport_ticks << m.interactions
-                      << m.collision_ticks << m.contact_seconds << m.distance << m.detour << m.contacting;
+                      << m.collision_ticks << m.contact_seconds << m.distance << way_of(m) << m.contacting;
     kinetra::store_state(out, m.body);
     m.route.store_state(out);
     out.line("forces") << m.forces.acceleration;
@@ -94,7 +100,11 @@ void restore_mover(StateReader &in, Mover &m) {
     m.lifecycle = in.choice(MoverLifecycle::unreachable);
     m.goal_source = in.choice(GoalKind::making_way);
     in >> m.operator_held >> m.product >> m.idle_ticks >> m.transport_ticks >> m.interactions >>
-        m.collision_ticks >> m.contact_seconds >> m.distance >> m.detour >> m.contacting;
+        m.collision_ticks >> m.contact_seconds >> m.distance;
+    const auto way = in.choice(Way::back_by_detour);
+    m.detour = way == Way::detour || way == Way::back_by_detour;
+    m.stepped_aside = way == Way::back || way == Way::back_by_detour;
+    in >> m.contacting;
     check_contact_seconds(m.contact_seconds);
     const auto built = m.body;
     kinetra::restore_state(in, m.body);

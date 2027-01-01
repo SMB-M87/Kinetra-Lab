@@ -285,6 +285,7 @@ void carry_mover(Mover &mover, const Mover &before, bool moved) {
     mover.destination = before.destination;
     mover.lifecycle = before.lifecycle;
     mover.goal_source = before.goal_source;
+    mover.stepped_aside = before.stepped_aside;
     mover.contacting = before.contacting;
 }
 

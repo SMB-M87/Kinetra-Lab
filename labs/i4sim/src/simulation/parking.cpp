@@ -67,7 +67,8 @@ std::vector<Vec2> way_to(const Goals &goals, const Mover &mover, Vec2 place,
     std::vector<const Body *> obstacles;
     for (const auto &body : bodies)
         obstacles.push_back(&body);
-    return clearance_route(goals.floor, mover, place, obstacles, goals.motion.settings.path_planning,
+    return clearance_route(goals.floor, mover, place, obstacles,
+                           goes_round_corners(goals.floor, mover, goals.motion, place),
                            route_ties(goals.motion.settings));
 }
 

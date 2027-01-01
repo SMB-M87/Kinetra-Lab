@@ -22,6 +22,14 @@ void Goals::set(Mover &m, Vec2 target) {
     set(m, target, {});
 }
 void Goals::set(Mover &m, Vec2 target, std::vector<Vec2> route) {
+    if (target != m.destination)
+        m.stepped_aside = false;
+    drive(m, target, std::move(route));
+}
+void Goals::bring_back(Mover &m, Vec2 target) {
+    drive(m, target, {});
+}
+void Goals::drive(Mover &m, Vec2 target, std::vector<Vec2> route) {
     traffic.cancel_corridor_recovery(fleet, fleet.index(m), tick);
     passing.cancel(floor, fleet, motion, fleet.index(m), tick, log);
     if (m.goal_source == GoalKind::parking_staging || m.goal_source == GoalKind::making_way)
@@ -40,10 +48,10 @@ void Goals::set(Mover &m, Vec2 target, std::vector<Vec2> route) {
     tracking.make_way_braking = false;
 }
 void Goals::resume(Mover &m, Vec2 target) {
-    set(m, target);
+    bring_back(m, target);
     if (m.lifecycle == MoverLifecycle::unreachable)
         if (auto route = route_over_own_cell(m, target); !route.empty())
-            set(m, target, std::move(route));
+            drive(m, target, std::move(route));
 }
 bool Goals::reaches(const Mover &m, Vec2 target) const {
     if (!PlacesInReach(floor, m.body.position, m.body.half_extents).may_reach(target))
@@ -59,7 +67,7 @@ std::vector<Vec2> Goals::route_over_own_cell(const Mover &m, Vec2 target) const 
     auto route = grid.path(center, target, extent, ties);
     if (route.empty() || !grid.clear(position, center, extent, ties))
         return {};
-    if (motion.settings.path_planning)
+    if (goes_round_corners(floor, m, motion, target))
         route.insert(route.begin(), center);
     else
         route = {target};
@@ -79,10 +87,7 @@ void Goals::redirect(std::size_t mover, std::vector<Vec2> route) {
 }
 std::vector<Vec2> Goals::onward_route(std::size_t mover) const {
     const auto &m = fleet.movers[mover];
-    auto steering = motion;
-    if (!floor.grid().clear(m.body.position, m.destination, m.body.half_extents, route_ties(motion.settings)))
-        steering.settings.path_planning = true;
-    auto route = plan_route(floor, fleet, steering, mover, m.destination);
+    auto route = plan_route(floor, fleet, motion, mover, m.destination);
     if (route.empty())
         route.assign(m.route.route().begin(), m.route.route().end());
     return route;
@@ -270,7 +275,7 @@ void Goals::coordinate_parking() {
             continue;
         if (!conflict(m)) {
             if (staging) {
-                set(m, m.parking);
+                bring_back(m, m.parking);
                 driving.reset();
             }
             continue;
