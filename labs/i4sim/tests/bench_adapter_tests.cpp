@@ -1065,10 +1065,16 @@ TEST_CASE("a move that skips SAFETY STOP is an overlap at the tick its movers fi
     CHECK(checker.first_tick() == touched);
     CHECK(checker.first_violation().rfind("overlap at tick 6915: ", 0) == 0);
     CHECK(checker.first_violation().find("with SAFETY STOP on") != std::string::npos);
-    InvariantChecker unguarded(mutated, load_blueprint(floor).dimension);
-    CHECK(run_checked(mutated, touching_seed, 8000, unguarded, floor) == touched);
-    CHECK(unguarded.violations() == 0);
-    CHECK(unguarded.first_violation().empty());
+    InvariantChecker guarded(mutated, load_blueprint(floor).dimension);
+    CHECK(run_checked(mutated, touching_seed, 8000, guarded, floor) == touched);
+    CHECK(guarded.violations(Invariant::overlap) == checker.violations(Invariant::overlap));
+    CHECK(guarded.first_tick() == touched);
+    CHECK(guarded.first_violation().rfind("overlap at tick 6915: ", 0) == 0);
+    CHECK(guarded.first_violation().find("under the guarantee") != std::string::npos);
+    mutated.geometry.guarantee_mutation = kinetra::GuaranteeMutation::none;
+    InvariantChecker kept(mutated, load_blueprint(floor).dimension);
+    CHECK_FALSE(run_checked(mutated, touching_seed, 8000, kept, floor));
+    CHECK(kept.violations() == 0);
 }
 
 TEST_CASE("motion above the limits the run was asked for is a motion violation") {

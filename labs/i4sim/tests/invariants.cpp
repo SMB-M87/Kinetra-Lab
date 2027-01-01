@@ -115,10 +115,10 @@ void InvariantChecker::check_overlap(const Simulation &simulation) {
     const auto contact_ticks = simulation.motion().contact_ticks();
     const auto touching = contact_ticks - contact_ticks_;
     contact_ticks_ = contact_ticks;
-    if (safety_stop_ && touching > 0)
+    if (touching > 0)
         violate(Invariant::overlap, simulation.ticks(), touching,
                 std::to_string(touching) + (touching == 1 ? " pair" : " pairs") +
-                    " touching with SAFETY STOP on");
+                    (safety_stop_ ? " touching with SAFETY STOP on" : " touching under the guarantee"));
 }
 
 void InvariantChecker::check_motion(const Simulation &simulation) {

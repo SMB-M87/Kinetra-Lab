@@ -98,7 +98,7 @@ if(NOT error MATCHES "ran different experiments")
 endif()
 bench(2 --output "${TEST_DIR}/first" --compare "${TEST_DIR}/first")
 bench_command(2 run "${VIOLATION}" --output "${TEST_DIR}/violation")
-if(NOT output MATCHES "Invariant violated: reciprocal/[^\n]*touching-start\\.json/1: overlap [0-9]+, first overlap at tick 1: 1 pair touching with SAFETY STOP on"
+if(NOT output MATCHES "Invariant violated: reciprocal/[^\n]*touching-start\\.json/1: overlap [0-9]+, first overlap at tick 1: 1 pair touching (with SAFETY STOP on|under the guarantee)"
    OR NOT output MATCHES "replay: kinetra_bench run [^\n]*violation\\.json --variant reciprocal --scenario [^\n]*touching-start\\.json --seed 1"
    OR NOT output MATCHES "1 runs violated an invariant")
     message(FATAL_ERROR "The seeded violation was not reported with its replay command:\n${output}")
