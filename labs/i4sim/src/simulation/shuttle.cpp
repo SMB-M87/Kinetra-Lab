@@ -1,18 +1,20 @@
 #include "i4sim/simulation/detail/shuttle.h"
 #include "i4sim/simulation/detail/goals.h"
 #include "i4sim/simulation/detail/mover_steering.h"
+#include "i4sim/simulation/detail/simulation_constants.h"
 
 #include <algorithm>
 
 namespace i4sim::detail {
 namespace {
-bool parks_at(const Goals &goals, const Mover &m, Vec2 end) {
-    const Vec2 parked = trip_end(goals.floor, goals.motion, m.body, m.parking);
-    const Vec2 stop = trip_end(goals.floor, goals.motion, m.body, end);
-    return kinetra::distance(parked, stop) <= goals.motion.same_point(parked, stop);
+bool same_stop(const Goals &goals, const Mover &m, Vec2 a, Vec2 b) {
+    const auto stop = [&](Vec2 place) {
+        return resting_place(goals.floor, goals.motion, m.body, place).value_or(place);
+    };
+    return kinetra::distance(stop(a), stop(b)) < goals.motion.scaled(same_point_mm);
 }
 
-bool has_arrived(const Mover &m) {
+bool waits(const Mover &m) {
     return m.lifecycle == MoverLifecycle::idle && m.goal_source == GoalKind::automatic && !m.operator_held;
 }
 }
@@ -36,22 +38,27 @@ std::vector<ShuttleLeg> Shuttle::update(const Goals &goals, std::uint64_t pause_
         const bool sent_to_park = m.goal_source == GoalKind::parking_staging ||
                                   (m.moving() && m.goal_source == GoalKind::automatic);
         return m.lifecycle == MoverLifecycle::unreachable || m.product ||
-               (sent_to_park && !parks_at(goals, m, member.ends[member.heading]));
+               (sent_to_park && !same_stop(goals, m, m.parking, member.ends[member.heading]));
     });
-    const bool all_arrived =
-        !members_.empty() && std::all_of(members_.begin(), members_.end(), [&](const Member &member) {
-            return has_arrived(movers[member.mover]);
-        });
+    std::vector<ShuttleLeg> legs;
+    bool all_arrived = !members_.empty();
+    for (const auto &member : members_) {
+        const auto &m = movers[member.mover];
+        const Vec2 end = member.ends[member.heading];
+        const bool arrived = waits(m) && same_stop(goals, m, m.destination, end);
+        if (waits(m) && !arrived)
+            legs.push_back({member.mover, end});
+        all_arrived = all_arrived && arrived;
+    }
     if (!all_arrived) {
         arrived_.reset();
-        return {};
+        return legs;
     }
     if (!arrived_)
         arrived_ = goals.tick;
     if (goals.tick - *arrived_ < pause_steps)
         return {};
     arrived_.reset();
-    std::vector<ShuttleLeg> legs;
     for (auto &member : members_) {
         member.heading = 1 - member.heading;
         legs.push_back({member.mover, member.ends[member.heading]});
