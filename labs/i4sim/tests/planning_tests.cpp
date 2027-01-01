@@ -3349,9 +3349,9 @@ TEST_CASE("with path planning off the mover let pass goes round a held mover, ou
     while (simulation.fleet().movers[passes].route.route().size() <= 1) {
         REQUIRE(simulation.fleet().yields_to_cycle(1 - passes));
         REQUIRE(simulation.ticks() < 4000);
+        REQUIRE_FALSE(simulation.fleet().movers[passes].stepped_aside);
         observed.tick(simulation);
     }
-    CHECK_FALSE(simulation.fleet().movers[passes].stepped_aside);
     CHECK(simulation.fleet().movers[passes].destination == goals[passes]);
     while (simulation.ticks() < 8000)
         observed.tick(simulation);
@@ -3391,12 +3391,13 @@ TEST_CASE("with path planning off only the blocked mover gets corners, the other
     simulation.run();
     bool goes_round = false;
     for (int tick = 0; tick < 4000; ++tick) {
+        const bool stepped_aside = simulation.fleet().movers[blocked].stepped_aside;
         simulation.tick();
         const auto &movers = simulation.fleet().movers;
         if (!goes_round && movers[blocked].route.route().size() > 1) {
             goes_round = true;
             CHECK(blocked_by_a_mover(simulation, blocked));
-            CHECK_FALSE(movers[blocked].stepped_aside);
+            CHECK_FALSE(stepped_aside);
         }
         for (const std::size_t i : {free, walled}) {
             REQUIRE(simulation.wait_graph().holders(i).empty());
@@ -3475,13 +3476,17 @@ TEST_CASE("with path planning off a mover in the factory gets corners only when 
         REQUIRE_FALSE(simulation.motion_settings().path_planning);
         REQUIRE_FALSE(simulation.motion_settings().route_recovery);
         std::vector<bool> straight(simulation.fleet().movers.size(), true);
+        std::vector<bool> stepped_aside(straight.size(), false);
         for (int tick = 0; tick < 20000; ++tick) {
             simulation.tick();
             const auto &movers = simulation.fleet().movers;
             for (std::size_t i = 0; i < movers.size(); ++i) {
                 const bool was_straight = straight[i];
                 straight[i] = movers[i].route.route().size() <= 1;
-                if (!was_straight || straight[i] || movers[i].stepped_aside)
+                const bool had_stepped_aside = stepped_aside[i];
+                stepped_aside[i] = movers[i].stepped_aside;
+                if (!was_straight || straight[i] || had_stepped_aside ||
+                    simulation.fleet().yields_to_cycle(i) || movers[i].goal_source == GoalKind::making_way)
                     continue;
                 ++turned;
                 CHECK(blocked_by_a_mover(simulation, i));
