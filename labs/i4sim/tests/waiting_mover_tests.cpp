@@ -11,6 +11,7 @@
 #include <doctest/doctest.h>
 #include <kinetra/simulation/exact_text.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <optional>
@@ -786,5 +787,233 @@ TEST_CASE("a mover that waits for its turn does not make room on a parking place
         }
         CHECK(simulation.fleet().movers[second].destination == bay);
         both_are_served(simulation);
+    }
+}
+
+namespace {
+constexpr std::size_t in_the_row = 2, caller = 4, broken_down = 5;
+const Vec2 place_in_the_row{476, 658};
+
+Blueprint floor_with_a_row() {
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    Blueprint floor;
+    floor.name = "a row of parked movers";
+    floor.dimension = {1200, 720};
+    floor.cell_size = {240, 240};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    for (const Vec2 place :
+         {Vec2{240, 658}, Vec2{358, 658}, place_in_the_row, Vec2{594, 658}, Vec2{840, 360}})
+        floor.movers.push_back({std::to_string(floor.movers.size()), Model::apm4220, place - half});
+    floor.zones = {{"wall", {720, 480}, {240, 240}}};
+    return floor;
+}
+
+MotionSettings with_reservations(bool demand_parking) {
+    auto motion = motion_with(Planning::reservations);
+    motion.planning.demand_parking = demand_parking;
+    return motion;
+}
+
+bool makes_way(const Simulation &simulation, std::size_t mover) {
+    return simulation.fleet().movers[mover].goal_source == GoalKind::making_way;
+}
+
+void asks_it_aside(Simulation &simulation) {
+    REQUIRE(simulation.move_to(caller, {178, 626}));
+    const double start = simulation.time();
+    while (!makes_way(simulation, in_the_row)) {
+        REQUIRE(simulation.time() < start + 10);
+        simulation.tick();
+    }
+}
+
+void turns_back(Simulation &simulation) {
+    const double start = simulation.time();
+    while (simulation.fleet().movers[in_the_row].destination != place_in_the_row) {
+        REQUIRE(simulation.time() < start + 10);
+        simulation.tick();
+    }
+}
+}
+
+TEST_CASE("a mover with a product that made way gets back in between its two parked neighbors") {
+    Blueprint floor;
+    floor.name = "a row of parked movers below four stations";
+    floor.dimension = {1680, 960};
+    floor.cell_size = {240, 240};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 4;
+    for (int i = 0; i < 8; ++i)
+        floor.movers.push_back({std::to_string(i), Model::apm4220, {190 + 118 * float(i), 5}});
+    const Vec2 half = Vec2{155, 155} / 2;
+    floor.producers = {{"s0", Model::kuka, {-240, -240}, Vec2{1320, 600} - half},
+                       {"s1", Model::staubli, {-240, -240}, Vec2{120, 360} - half},
+                       {"s2", Model::viper, {-240, -240}, Vec2{360, 840} - half},
+                       {"s3", Model::manuel, {-240, -240}, Vec2{600, 360} - half}};
+    Simulation simulation(floor, 1);
+    simulation.record_events(true);
+    simulation.configure_motion(with_reservations(true));
+    simulation.run();
+    const auto &movers = simulation.fleet().movers;
+    std::vector<int> away(movers.size());
+    int longest = 0;
+    std::size_t asked_with_a_product = 0;
+    while (simulation.time() < 95) {
+        simulation.tick();
+        for (std::size_t i = 0; i < movers.size(); ++i) {
+            away[i] = makes_way(simulation, i) ? away[i] + 1 : 0;
+            asked_with_a_product += away[i] == 1 && movers[i].product;
+            longest = std::max(longest, away[i]);
+            REQUIRE(movers[i].goal_source != GoalKind::manual);
+        }
+    }
+    CHECK(asked_with_a_product == 1);
+    CHECK(longest < 5 * simulation.motion_settings().steps_per_second);
+    CHECK(simulation.motion().contact_ticks() == 0);
+}
+
+TEST_CASE("an empty mover that made way gets back in between its two parked neighbors") {
+    for (const bool demand_parking : {true, false}) {
+        CAPTURE(demand_parking);
+        auto simulation = started(floor_with_a_row(), with_reservations(demand_parking));
+        asks_it_aside(simulation);
+        turns_back(simulation);
+        arrives(simulation, in_the_row, place_in_the_row, 5);
+        CHECK(simulation.fleet().movers[in_the_row].goal_source == GoalKind::automatic);
+        CHECK(simulation.motion().contact_ticks() == 0);
+    }
+}
+
+TEST_CASE("a mover that made way gets back to the place in between two parked ones that it was sent to") {
+    for (const bool demand_parking : {true, false}) {
+        CAPTURE(demand_parking);
+        auto floor = floor_with_a_row();
+        floor.movers[in_the_row].position = Vec2{600, 120} - mover_spec(Model::apm4220).dimension / 2;
+        auto simulation = started(floor, with_reservations(demand_parking));
+        REQUIRE(simulation.move_to(in_the_row, place_in_the_row));
+        arrives(simulation, in_the_row, place_in_the_row);
+        asks_it_aside(simulation);
+        REQUIRE(simulation.fleet().left_goal(in_the_row) == place_in_the_row);
+        turns_back(simulation);
+        const auto &mover = simulation.fleet().movers[in_the_row];
+        const double start = simulation.time();
+        while (mover.moving()) {
+            REQUIRE(simulation.time() < start + 5);
+            REQUIRE(mover.goal_source != GoalKind::automatic);
+            simulation.tick();
+        }
+        CHECK(test::stands_on(mover, place_in_the_row));
+        CHECK(simulation.fleet().movers[in_the_row].goal_source == GoalKind::automatic);
+        CHECK(simulation.motion().contact_ticks() == 0);
+    }
+}
+
+namespace {
+Simulation one_breaks_down_on_its_way_back(Vec2 goal, int sent_after, int held_after) {
+    auto simulation = started(with_a_third_mover(floor_with_a_row(), {600, 480}), with_reservations(false));
+    const auto ticks = [&](int count) {
+        for (int i = 0; i < count; ++i)
+            simulation.tick();
+    };
+    asks_it_aside(simulation);
+    turns_back(simulation);
+    ticks(sent_after);
+    REQUIRE(simulation.move_to(broken_down, goal));
+    ticks(held_after);
+    simulation.toggle_mover(broken_down);
+    return simulation;
+}
+}
+
+TEST_CASE("a mover on its way back goes round one that breaks down before its place") {
+    for (const Vec2 goal : {Vec2{476, 520}, Vec2{440, 500}}) {
+        CAPTURE(goal.x);
+        auto simulation = one_breaks_down_on_its_way_back(goal, 60, 100);
+        arrives(simulation, in_the_row, place_in_the_row, 6);
+        CHECK(simulation.fleet().movers[broken_down].operator_held);
+        CHECK(simulation.motion().contact_ticks() == 0);
+    }
+}
+
+TEST_CASE("a mover that one breaks down before on its way out stops and goes on making way") {
+    auto simulation = started(with_a_third_mover(floor_with_a_row(), {600, 480}), with_reservations(false));
+    asks_it_aside(simulation);
+    const auto &mover = simulation.fleet().movers[in_the_row];
+    const Vec2 aside = mover.destination;
+    REQUIRE(simulation.move_to(broken_down, aside));
+    for (int i = 0; i < 90; ++i)
+        simulation.tick();
+    REQUIRE(mover.destination == aside);
+    simulation.toggle_mover(broken_down);
+    simulation.tick();
+    CHECK(mover.destination != aside);
+    CHECK(makes_way(simulation, in_the_row));
+    arrives(simulation, in_the_row, place_in_the_row);
+    CHECK(simulation.motion().contact_ticks() == 0);
+}
+
+TEST_CASE("a mover whose place is taken on its way back stops for that one and gets home after it") {
+    auto simulation = one_breaks_down_on_its_way_back({440, 560}, 0, 130);
+    simulation.tick();
+    const auto &mover = simulation.fleet().movers[in_the_row];
+    CHECK(makes_way(simulation, in_the_row));
+    CHECK(mover.destination != place_in_the_row);
+    tick(simulation, 5);
+    CHECK(kinetra::distance(mover.body.position, place_in_the_row) > 100);
+    simulation.toggle_mover(broken_down);
+    REQUIRE(simulation.move_to(broken_down, {840, 120}));
+    arrives(simulation, in_the_row, place_in_the_row, 20);
+    CHECK(simulation.motion().contact_ticks() == 0);
+}
+
+namespace {
+const Vec2 before_the_crossing{500, 500};
+
+Simulation leaves_the_crossing_free(Planning planning) {
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    Blueprint floor;
+    floor.name = "a crossing of two lanes";
+    floor.dimension = {1400, 1000};
+    floor.cell_size = {cell, cell};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    for (int x = 0; x < 7; ++x)
+        for (int y = 0; y < 5; ++y)
+            if (x != 3 && y != 2)
+                floor.zones.push_back({"wall " + std::to_string(floor.zones.size()),
+                                       {float(x) * cell, float(y) * cell},
+                                       {cell, cell}});
+    floor.movers = {{"passing", Model::apm4220, Vec2{100, 500} - half},
+                    {"parked", Model::apm4220, before_the_crossing - half}};
+    auto simulation = started(floor, motion_with(planning));
+    REQUIRE(simulation.floor_plan().junction_count() == 1);
+    REQUIRE(simulation.move_to(first, {1300, 500}));
+    while (!makes_way(simulation, second)) {
+        REQUIRE(simulation.time() < 15);
+        simulation.tick();
+    }
+    return simulation;
+}
+}
+
+TEST_CASE("a mover whose way back is forbidden while it drives brakes, and gets home by the rules of the "
+          "crossing") {
+    for (const auto planning : {Planning::off, Planning::on}) {
+        CAPTURE(int(planning));
+        auto simulation = leaves_the_crossing_free(planning);
+        const auto &mover = simulation.fleet().movers[second];
+        while (mover.destination != before_the_crossing) {
+            REQUIRE(simulation.time() < 15);
+            simulation.tick();
+        }
+        auto motion = simulation.motion_settings();
+        motion.junction_traffic = true;
+        simulation.configure_motion(motion);
+        simulation.tick();
+        CHECK(makes_way(simulation, second));
+        CHECK(kinetra::distance(mover.destination, before_the_crossing) > cell / 2);
+        arrives(simulation, second, before_the_crossing);
+        CHECK(simulation.motion().contact_ticks() == 0);
     }
 }

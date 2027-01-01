@@ -511,6 +511,8 @@ class FactoryMakeWayWorld : public MakeWayWorld {
     }
 
     void brake(std::size_t blocker) override {
+        if (drives_on_home(blocker))
+            return;
         install_route(goals_, blocker, {goals_.fleet.movers[blocker].body.position}, GoalKind::making_way);
         goals_.fleet.progress[blocker].make_way_braking = true;
     }
@@ -551,6 +553,19 @@ class FactoryMakeWayWorld : public MakeWayWorld {
             coordinated(movers[beneficiary]) || can_make_way(goals_, products_, movers[wait.holder]))
             return std::nullopt;
         return MakeWayBlocker{wait.holder, false};
+    }
+
+    bool drives_on_home(std::size_t index) {
+        const auto &m = goals_.fleet.movers[index];
+        const Vec2 home = place_to_return_to(goals_.fleet, index);
+        if (!on_graph(goals_) || m.destination != home)
+            return false;
+        auto way = route(index, home, MakeWayRoute::yielding, std::nullopt);
+        if (way.empty())
+            return false;
+        const bool by_hand = goals_.fleet.left_goal(index) && !m.product;
+        install_route(goals_, index, std::move(way), by_hand ? GoalKind::manual : GoalKind::automatic);
+        return true;
     }
 
     void remember_place(std::size_t index) {
