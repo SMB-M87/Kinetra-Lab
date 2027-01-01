@@ -1,14 +1,22 @@
 #include "i4sim/blueprint/blueprint.h"
+#include "i4sim/blueprint/floor_edit.h"
+#include "i4sim/simulation/deletion_forecast.h"
+#include "i4sim/simulation/floor_change.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/event_counts.h"
 #include "i4sim/testing/named_motion.h"
 #include "i4sim/testing/new_default.h"
 
 #include <doctest/doctest.h>
+#include <kinetra/simulation/exact_text.h>
 
 #include <array>
 #include <cstddef>
+#include <optional>
+#include <sstream>
+#include <stdexcept>
 #include <string>
+#include <string_view>
 
 using namespace i4sim;
 using kinetra::Vec2;
@@ -54,32 +62,51 @@ Blueprint lane_with_a_bay() {
     return floor;
 }
 
-Simulation second_waits_before_first(const Blueprint &floor, Planning planning) {
+void tick(Simulation &simulation, double seconds) {
+    for (int i = 0; i < int(seconds * simulation.motion_settings().steps_per_second); ++i)
+        simulation.tick();
+}
+
+Simulation second_waits_before_first(const Blueprint &floor, const MotionSettings &motion,
+                                     std::optional<Vec2> by_hand = {}) {
     Simulation simulation(floor);
     simulation.set_workload(false);
     simulation.record_events(true);
-    simulation.configure_motion(motion_with(planning));
+    simulation.configure_motion(motion);
     simulation.run();
     const auto &movers = simulation.fleet().movers;
-    simulation.toggle_mover(second);
+    if (by_hand) {
+        REQUIRE(simulation.move_to(second, *by_hand));
+        tick(simulation, 3);
+        REQUIRE(movers[second].body.position == *by_hand);
+    }
+    for (std::size_t other = second; other < movers.size(); ++other)
+        simulation.toggle_mover(other);
     simulation.add_product(ProductKind::trimmer);
     while (movers[first].body.position.x > 1700) {
-        REQUIRE(simulation.time() < 10);
+        REQUIRE(simulation.time() < 20);
         simulation.tick();
     }
     simulation.toggle_mover(first);
-    simulation.toggle_mover(second);
+    for (std::size_t other = second; other < movers.size(); ++other)
+        simulation.toggle_mover(other);
     simulation.add_product(ProductKind::trimmer);
     simulation.tick();
     while (movers[second].moving()) {
-        REQUIRE(simulation.time() < 20);
+        REQUIRE(simulation.time() < 30);
         simulation.tick();
     }
     REQUIRE(movers[first].destination == station);
     REQUIRE(movers[second].product);
-    REQUIRE(movers[second].destination != movers[second].parking);
     REQUIRE(movers[second].body.position.y == station.y);
     simulation.toggle_mover(first);
+    return simulation;
+}
+
+Simulation second_waits_before_first(const Blueprint &floor, Planning planning) {
+    auto simulation = second_waits_before_first(floor, motion_with(planning));
+    const auto &mover = simulation.fleet().movers[second];
+    REQUIRE(mover.destination != mover.parking);
     return simulation;
 }
 
@@ -89,6 +116,15 @@ std::size_t trips(const Simulation &simulation) {
 
 bool is_away(const Simulation &simulation) {
     return simulation.fleet().movers[second].goal_source == GoalKind::making_way;
+}
+
+Simulation second_steps_aside(Planning planning) {
+    auto simulation = second_waits_before_first(lane_with_a_bay(), planning);
+    while (!is_away(simulation)) {
+        REQUIRE(simulation.time() < 20);
+        simulation.tick();
+    }
+    return simulation;
 }
 
 std::size_t steps_done(const Simulation &simulation) {
@@ -107,6 +143,22 @@ void both_are_served(Simulation &simulation, double seconds = 50) {
     CHECK(simulation.motion().contact_ticks() == 0);
 }
 
+std::string stored(const Simulation &simulation) {
+    std::ostringstream text;
+    simulation.store(text);
+    return text.str();
+}
+
+Simulation restored(const std::string &text) {
+    std::istringstream in(text);
+    return Simulation::restored(in);
+}
+
+std::string replaced(std::string text, std::string_view from, std::string_view to) {
+    const auto at = text.find(from);
+    REQUIRE(at != std::string::npos);
+    return text.replace(at, from.size(), to);
+}
 }
 
 TEST_CASE("with path planning off the mover whose turn is first goes round one that waits for its turn") {
@@ -141,4 +193,272 @@ TEST_CASE("a mover that waits for its turn in a lane lets the one before it pass
         CHECK(trips(simulation) == 1);
         both_are_served(simulation);
     }
+}
+
+TEST_CASE("a mover whose turn comes while it stands aside gets its turn, and the other one after it") {
+    for (const auto planning : plannings) {
+        CAPTURE(int(planning));
+        auto simulation = second_steps_aside(planning);
+        const auto product = *simulation.fleet().movers[second].product;
+        SUBCASE("the other one breaks down") {
+            simulation.toggle_mover(first);
+            tick(simulation, 20);
+            CHECK_FALSE(is_away(simulation));
+            simulation.toggle_mover(first);
+        }
+        SUBCASE("its order is rushed") {
+            REQUIRE(simulation.disrupt({DisruptionKind::rush_order, std::size_t(product), true}));
+            simulation.tick();
+            REQUIRE(simulation.production().producers()[0].queue.front() == product);
+        }
+        both_are_served(simulation);
+    }
+}
+
+TEST_CASE("a run in which a mover left its waiting place goes on as before after a store, at any moment") {
+    for (const auto planning : plannings) {
+        CAPTURE(int(planning));
+        for (const bool demand_parking : {true, false}) {
+            CAPTURE(demand_parking);
+            auto simulation = second_steps_aside(planning);
+            auto motion = motion_with(planning);
+            motion.planning.demand_parking = demand_parking;
+            simulation.configure_motion(motion);
+            REQUIRE(is_away(simulation));
+            int stores = 0;
+            for (; is_away(simulation); ++stores) {
+                REQUIRE(simulation.time() < 30);
+                const auto text = stored(simulation);
+                CHECK(text.starts_with("i4sim-state 16\n"));
+                auto again = restored(text);
+                CHECK(again.motion_settings().planning.demand_parking == demand_parking);
+                CHECK(again.motion_settings().planning.reservations == motion.planning.reservations);
+                CHECK(stored(again) == text);
+                for (int i = 0; i < 60; ++i) {
+                    simulation.tick();
+                    again.tick();
+                }
+                CHECK(again.fingerprint() == simulation.fingerprint());
+            }
+            CHECK(stores >= 3);
+            CHECK_FALSE(stored(simulation).starts_with("i4sim-state 16\n"));
+        }
+    }
+}
+
+TEST_CASE("a state without reservations takes a left place only of a mover with a product, on the graph") {
+    for (const auto planning : {Planning::off, Planning::on}) {
+        CAPTURE(int(planning));
+        const auto text = stored(second_steps_aside(planning));
+        const std::string place = kinetra::point_text({1100, 300});
+        const std::string kept = "\nleft_goals 2 0 1 " + place;
+        REQUIRE_NOTHROW(restored(text));
+        CHECK_THROWS_AS(restored(replaced(text, kept, "\nleft_goals 2 1 " + place + " 0")),
+                        std::runtime_error);
+        CHECK_THROWS_AS(restored(replaced(text, kept, "\nleft_goals 2 0 0")), std::runtime_error);
+        CHECK_THROWS_WITH_AS(restored(replaced(text, " 1 3 0 1 2 ", " 1 3 0 0 ")),
+                             doctest::Contains("no mover can return to"), std::runtime_error);
+        const std::string switches = "\nplanning 1 1 1 3";
+        CHECK_THROWS_WITH_AS(restored(replaced(text, switches, "\nplanning 0 1 1 3")),
+                             doctest::Contains("wait-for graph"), std::runtime_error);
+        for (const std::string other : {"1", "4", "-1"}) {
+            CAPTURE(other);
+            CHECK_THROWS_AS(restored(replaced(text, switches, "\nplanning 1 1 1 " + other)),
+                            std::runtime_error);
+        }
+    }
+}
+
+TEST_CASE("a mover that left its waiting place goes back to it when the settings change on the way") {
+    for (const auto planning : plannings) {
+        CAPTURE(int(planning));
+        auto simulation = second_steps_aside(planning);
+        const auto &mover = simulation.fleet().movers[second];
+        const Vec2 waiting_place{1100, 300};
+        REQUIRE(simulation.fleet().left_goal(second) == waiting_place);
+        auto motion = simulation.motion_settings();
+        SUBCASE("FORCE falls") {
+            motion.acceleration_limit = 2400;
+            simulation.configure_motion(motion);
+            CHECK(simulation.fleet().left_goal(second) == waiting_place);
+        }
+        SUBCASE("reservations go on, or off") {
+            motion = motion_with(planning == Planning::reservations ? Planning::on : Planning::reservations);
+            simulation.configure_motion(motion);
+            CHECK(simulation.fleet().left_goal(second) == waiting_place);
+        }
+        SUBCASE("PATH PLANNING goes off, or on") {
+            motion = motion_with(planning == Planning::off ? Planning::on : Planning::off);
+            simulation.configure_motion(motion);
+            CHECK(simulation.fleet().left_goal(second) == waiting_place);
+        }
+        SUBCASE("the wait-for graph goes off") {
+            motion = motion_with(Planning::off);
+            motion.planning.wait_for_graph = false;
+            simulation.configure_motion(motion);
+            CHECK_FALSE(simulation.fleet().any_left_goal());
+            CHECK(mover.destination == waiting_place);
+            CHECK(mover.goal_source == GoalKind::automatic);
+            CHECK_NOTHROW(restored(stored(simulation)));
+            simulation.configure_motion(motion_with(planning));
+        }
+        both_are_served(simulation);
+    }
+}
+
+TEST_CASE("a mover that breaks down while it stands aside goes back to its waiting place after the repair") {
+    for (const auto planning : plannings) {
+        CAPTURE(int(planning));
+        for (const double moment : {0.0, 0.5, 1.5}) {
+            CAPTURE(moment);
+            auto simulation = second_steps_aside(planning);
+            tick(simulation, moment);
+            REQUIRE(is_away(simulation));
+            simulation.toggle_mover(second);
+            tick(simulation, 8);
+            CHECK(is_away(simulation));
+            simulation.toggle_mover(second);
+            both_are_served(simulation);
+        }
+    }
+}
+
+TEST_CASE("a mover that waits for its turn and is broken down stays, and steps aside after the repair") {
+    for (const auto planning : plannings) {
+        CAPTURE(int(planning));
+        auto simulation = second_waits_before_first(lane_with_a_bay(), planning);
+        simulation.toggle_mover(second);
+        tick(simulation, 20);
+        CHECK(trips(simulation) == 0);
+        CHECK(simulation.fleet().movers[second].body.position == Vec2{1100, 300});
+        simulation.toggle_mover(second);
+        both_are_served(simulation);
+    }
+}
+
+TEST_CASE("a mover with a product takes no goal by hand while it stands aside") {
+    for (const auto planning : plannings) {
+        CAPTURE(int(planning));
+        auto simulation = second_steps_aside(planning);
+        CHECK(simulation.move_to(second, {1100, 300}).rejection == GoalRejection::carrying);
+        CHECK(is_away(simulation));
+        both_are_served(simulation);
+    }
+}
+
+TEST_CASE("a floor change sends a mover that stands aside back to its waiting place, with its work") {
+    for (const auto planning : plannings) {
+        CAPTURE(int(planning));
+        auto simulation = second_steps_aside(planning);
+        auto floor = simulation.blueprint();
+        SUBCASE("a row more") {
+            floor.dimension.y += cell;
+            auto changed = changed_floor(simulation, floor);
+            CHECK(changed.fleet().movers[second].destination == Vec2{1100, 300});
+            CHECK(changed.fleet().movers[second].goal_source == GoalKind::automatic);
+            CHECK_FALSE(changed.fleet().any_left_goal());
+            both_are_served(changed);
+        }
+        SUBCASE("without the one it lets pass") {
+            floor.movers.erase(floor.movers.begin());
+            auto changed = changed_floor(simulation, floor);
+            const auto &mover = changed.fleet().movers[0];
+            CHECK(mover.destination == Vec2{1100, 300});
+            tick(changed, 30);
+            CHECK(steps_done(changed) >= 2);
+        }
+        SUBCASE("without its station") {
+            const auto forecast = deletion_forecast(simulation, floor, {PieceKind::station, 0});
+            REQUIRE(forecast);
+            CHECK(forecast->size() == 2);
+            floor.producers.clear();
+            auto changed = changed_floor(simulation, floor);
+            tick(changed, 20);
+            CHECK_FALSE(changed.fleet().movers[second].moving());
+            CHECK(changed.fleet().movers[second].goal_source == GoalKind::automatic);
+            CHECK(changed.motion().contact_ticks() == 0);
+        }
+    }
+}
+
+TEST_CASE("a mover that waits for its turn goes to its own parking cell when no other is free") {
+    for (const auto planning : plannings) {
+        CAPTURE(int(planning));
+        auto floor = lane_with_a_bay();
+        const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+        floor.movers.push_back({"in the bay", Model::apm4220, Vec2{1100, 100} - half});
+        Simulation simulation = second_waits_before_first(floor, planning);
+        const auto &mover = simulation.fleet().movers[second];
+        while (!is_away(simulation)) {
+            REQUIRE(simulation.time() < 40);
+            simulation.tick();
+        }
+        CHECK(mover.destination == Vec2{300, 100});
+        both_are_served(simulation);
+    }
+}
+
+TEST_CASE("a mover that waits for its turn on its parking place has no left place while it stands aside") {
+    for (const auto planning : plannings) {
+        CAPTURE(int(planning));
+        auto floor = lane_with_a_bay();
+        const Vec2 place{1100, 300};
+        floor.movers[second].position = place - mover_spec(Model::apm4220).dimension / 2;
+        auto simulation = second_waits_before_first(floor, motion_with(planning), Vec2{1100, 100});
+        const auto &mover = simulation.fleet().movers[second];
+        REQUIRE(mover.parking == place);
+        while (!is_away(simulation)) {
+            REQUIRE(simulation.time() < 20);
+            simulation.tick();
+        }
+        CHECK_FALSE(simulation.fleet().any_left_goal());
+        while (is_away(simulation)) {
+            REQUIRE(simulation.time() < 30);
+            simulation.tick();
+        }
+        CHECK(mover.body.position == place);
+        both_are_served(simulation);
+    }
+}
+
+TEST_CASE("without the wait-for graph a mover that waits for its turn stays, also with MAKE WAY on") {
+    for (const bool path_planning : {false, true}) {
+        CAPTURE(path_planning);
+        auto motion = test::with_planner_off();
+        motion.path_planning = path_planning;
+        motion.planning.wait_for_graph = false;
+        REQUIRE(motion.make_way);
+        auto simulation = second_waits_before_first(lane_with_a_bay(), motion);
+        tick(simulation, 30);
+        CHECK(trips(simulation) == 0);
+        CHECK(simulation.fleet().movers[second].body.position == Vec2{1100, 300});
+    }
+}
+
+TEST_CASE("with path planning off a mover behind one that is being processed waits for the station and asks "
+          "for no way round") {
+    auto floor = open_floor();
+    floor.producers[0].processing_position = Vec2{1100, 300} - Vec2{155, 155} / 2;
+    floor.movers[first].position.x = 1400;
+    floor.movers[second].position = Vec2{300, 300} - mover_spec(Model::apm4220).dimension / 2;
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    simulation.configure_motion(motion_with(Planning::off));
+    simulation.run();
+    simulation.toggle_mover(second);
+    simulation.add_product(ProductKind::trimmer);
+    const auto &station_now = simulation.production().producers()[0];
+    while (!station_now.product) {
+        REQUIRE(simulation.time() < 20);
+        simulation.tick();
+    }
+    simulation.toggle_mover(second);
+    REQUIRE(simulation.move_to(second, {1900, 300}));
+    tick(simulation, 5);
+    REQUIRE(station_now.product);
+    const auto &mover = simulation.fleet().movers[second];
+    CHECK(mover.body.position.x < 1000);
+    CHECK(mover.body.position.y < 320);
+    CHECK_FALSE(mover.stepped_aside);
+    CHECK(simulation.motion().contact_ticks() == 0);
 }
