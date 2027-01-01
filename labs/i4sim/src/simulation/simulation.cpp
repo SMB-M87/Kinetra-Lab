@@ -197,12 +197,14 @@ void Simulation::configure_motion(MotionSettings settings) {
         auto goals_now = goals();
         make_way_.forget_waits(goals_now);
     }
-    if (!plans_drive(motion_))
-        for (std::size_t i = 0; i < fleet_.movers.size(); ++i)
-            if (const auto left = fleet_.left_goal(i)) {
-                goals().resume(fleet_.movers[i], *left);
-                fleet_.movers[i].goal_source = GoalKind::manual;
-            }
+    for (std::size_t i = 0; i < fleet_.movers.size(); ++i)
+        if (const auto left = fleet_.left_goal(i)) {
+            auto &m = fleet_.movers[i];
+            if (m.product ? motion_.planning.wait_for_graph : plans_drive(motion_))
+                continue;
+            goals().resume(m, *left);
+            m.goal_source = m.product ? GoalKind::automatic : GoalKind::manual;
+        }
     if (motion_.planning.assignment == WorkAssignment::nearest)
         production_.forget_matching();
     if (parking_ends) {

@@ -243,13 +243,14 @@ void store_left_goals(StateWriter &out, const Fleet &fleet) {
     for (std::size_t i = 0; i < fleet.movers.size(); ++i)
         out << fleet.left_goal(i);
 }
-void restore_left_goals(StateReader &in, Fleet &fleet, const FloorPlan &floor) {
+void restore_left_goals(StateReader &in, Fleet &fleet, const FloorPlan &floor, bool reservations) {
     fleet.left_goals.assign(in.count("left_goals"), std::nullopt);
     check_count(fleet.left_goals.size(), fleet.movers.size(), "left goal");
     for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
         in >> fleet.left_goals[i];
         if (const auto &left = fleet.left_goals[i];
-            left && (fleet.movers[i].goal_source != GoalKind::making_way || !kinetra::finite(*left) ||
+            left && ((!reservations && !fleet.movers[i].product) ||
+                     fleet.movers[i].goal_source != GoalKind::making_way || !kinetra::finite(*left) ||
                      floor.grid().cell(*left) < 0))
             throw std::runtime_error("i4sim state: a left goal that no mover can return to");
     }
