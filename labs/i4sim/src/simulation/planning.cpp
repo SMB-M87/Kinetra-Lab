@@ -544,8 +544,8 @@ bool Planning::leads_on(const Fleet &fleet, std::size_t index, Vec2 place, doubl
         .has_value();
 }
 
-bool Planning::finds_a_way(const Fleet &fleet, std::size_t index, const ReservationTable &table,
-                           const ReservationFilter &others, double now) {
+bool Planning::finds_a_way(const Fleet &fleet, const PerTickSettings &motion, std::size_t index,
+                           const ReservationTable &table, const ReservationFilter &others, double now) {
     Body body = fleet.movers[index].body;
     const auto way = trip(body.half_extents, body.position, plans_[index].destination);
     body.position = {};
@@ -555,6 +555,7 @@ bool Planning::finds_a_way(const Fleet &fleet, std::size_t index, const Reservat
                  {.start = way.start,
                   .goal = way.goal,
                   .start_time = now,
+                  .speed = float(motion.settings.speed),
                   .shape = {convex_shape(body), braking_},
                   .max_expansions = planning_expansions,
                   .node_margins = node_margins_,
@@ -562,7 +563,8 @@ bool Planning::finds_a_way(const Fleet &fleet, std::size_t index, const Reservat
         .has_value();
 }
 
-bool Planning::others_can_pass(const Fleet &fleet, std::size_t index, double now) {
+bool Planning::others_can_pass(const Fleet &fleet, const PerTickSettings &motion, std::size_t index,
+                               double now) {
     ReservationTable here(table_);
     for (std::size_t other = 0; other < plans_.size(); ++other) {
         if (other != index && (!plans_[other].moving || plans_[other].planned))
@@ -587,10 +589,10 @@ bool Planning::others_can_pass(const Fleet &fleet, std::size_t index, double now
             continue;
         for (std::size_t third = 0; third < plans_.size(); ++third)
             ignored[third] = third != index && gives_way(fleet, third, other);
-        if (finds_a_way(fleet, other, here, {ignored, now}, now))
+        if (finds_a_way(fleet, motion, other, here, {ignored, now}, now))
             continue;
         ignored[index] = 1;
-        if (plan.planned || finds_a_way(fleet, other, here, {ignored, now}, now))
+        if (plan.planned || finds_a_way(fleet, motion, other, here, {ignored, now}, now))
             return false;
     }
     return true;
@@ -691,7 +693,7 @@ bool Planning::plan(const Fleet &fleet, const PerTickSettings &motion, std::size
         const MoverPlan shut_in = plan;
         if (!drive(resting, tight_at_start(resting), goal_tight || resting.conflicts(wide, stay, others)) ||
             !end_where_it_can_wait(plan, plan.segments, now, others)) {
-            if (others_can_pass(fleet, index, now))
+            if (others_can_pass(fleet, motion, index, now))
                 return no_place_to_wait();
             plan = shut_in;
         }
