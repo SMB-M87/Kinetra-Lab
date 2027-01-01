@@ -1,0 +1,35 @@
+{
+  "lab": "i4sim",
+  "description": "The hard floor of #1808, 1680x960- with one more row, a wall, and movers and stations added and moved, seeds 1 to 6, 300 s without warm-up: products with the new default, on the train; no gate is written for it",
+  "seconds": 300,
+  "budgetSeconds": 600,
+  "scenarios": [
+    "floors/hard-floor.json"
+  ],
+  "seeds": {
+    "from": 1,
+    "count": 6
+  },
+  "variants": {
+    "new-default": {
+      "profile": "reciprocal",
+      "geometry": {
+        "guaranteedAvoidance": true
+      },
+      "heatmap": false,
+      "parkingTraffic": true,
+      "makeWay": true,
+      "departureCheck": true,
+      "numerics": {
+        "routeTiesByTravel": true
+      },
+      "planning": {
+        "waitForGraph": true,
+        "detourClearance": true,
+        "assignment": "together",
+        "reservations": true,
+        "demandParking": true
+      }
+    }
+  }
+}
