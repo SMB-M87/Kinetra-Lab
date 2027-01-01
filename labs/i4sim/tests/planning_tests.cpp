@@ -3676,3 +3676,257 @@ TEST_CASE("a shuttle that breaks down on its way back gets past its partner that
         CHECK(simulation.motion().collisions() == 0);
     }
 }
+
+namespace {
+constexpr Vec2 before_the_bay{700, 300}, in_the_bay{700, 500};
+using Ends = std::array<Vec2, 2>;
+
+Blueprint lane_with_a_bay(const std::vector<Ends> &shuttles, std::vector<Vec2> parked) {
+    Blueprint floor;
+    floor.name = "a one-cell lane with a bay below its middle";
+    floor.dimension = {1400, 600};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.zones = {{"north", {0, 0}, {1400, 200}},
+                   {"southwest", {0, 400}, {600, 200}},
+                   {"southeast", {800, 400}, {600, 200}}};
+    std::vector<Vec2> centers;
+    for (const auto &ends : shuttles)
+        centers.push_back(ends[0]);
+    centers.insert(centers.end(), parked.begin(), parked.end());
+    for (std::size_t i = 0; i < centers.size(); ++i)
+        floor.movers.push_back(
+            {std::to_string(i), Model::apm4220, centers[i] - mover_spec(Model::apm4220).dimension / 2});
+    return floor;
+}
+
+class LaneShuttles {
+  public:
+    LaneShuttles(const MotionSettings &motion, std::vector<Ends> ends, std::vector<Vec2> parked = {})
+        : simulation(lane_with_a_bay(ends, std::move(parked))), ends_(std::move(ends)) {
+        simulation.set_workload(false);
+        simulation.configure_motion(motion);
+        for (std::size_t i = 0; i < ends_.size(); ++i)
+            REQUIRE(simulation.shuttle(i, ends_[i][1]));
+        simulation.run();
+    }
+
+    void tick() {
+        const auto before = simulation.fleet().movers;
+        simulation.tick();
+        std::size_t there = 0, leave = 0;
+        for (std::size_t i = 0; i < ends_.size(); ++i) {
+            there += stands_on(before[i], end(i)) ? 1U : 0U;
+            leave += drives_to(i, ends_[i][1 - heading_]) ? 1U : 0U;
+        }
+        const bool all_there = there == ends_.size(), all_leave = leave == ends_.size();
+        turns_from_its_ends &= leave == 0 || (all_leave && all_there);
+        if (!all_there)
+            last_away_ = simulation.ticks();
+        if (!all_leave)
+            return;
+        pauses.push_back(simulation.ticks() - last_away_);
+        heading_ = 1 - heading_;
+    }
+
+    template <class Reached> bool runs_until(Reached reached, double seconds = 20) {
+        for (const double until = simulation.time() + seconds; !reached(); tick())
+            if (simulation.time() >= until)
+                return false;
+        return true;
+    }
+    void run(double seconds) {
+        runs_until([] { return false; }, seconds);
+    }
+    bool turns_again(std::size_t times) {
+        const std::size_t goal = pauses.size() + times;
+        return runs_until([&] { return pauses.size() >= goal; }, 20 * double(times));
+    }
+
+    const Mover &mover(std::size_t index) const { return simulation.fleet().movers[index]; }
+    Vec2 end(std::size_t index) const { return ends_[index][heading_]; }
+    bool at_its_end(std::size_t index) const { return stands_on(mover(index), end(index)); }
+    bool makes_way(std::size_t index) const { return mover(index).goal_source == GoalKind::making_way; }
+    bool stands_aside(std::size_t index) const {
+        return makes_way(index) && !mover(index).moving() && !at_its_end(index);
+    }
+    bool all_shuttle() const {
+        for (std::size_t i = 0; i < ends_.size(); ++i)
+            if (!simulation.shuttle().contains(i))
+                return false;
+        return true;
+    }
+
+    Simulation simulation;
+    std::vector<std::uint64_t> pauses;
+    bool turns_from_its_ends{true};
+
+  private:
+    bool drives_to(std::size_t index, Vec2 place) const {
+        return mover(index).moving() && mover(index).goal_source == GoalKind::manual &&
+               kinetra::distance(mover(index).destination, place) < 1;
+    }
+
+    std::vector<Ends> ends_;
+    std::size_t heading_{1};
+    std::uint64_t last_away_{};
+};
+
+const Ends through_the_lane{Vec2{1300, 300}, Vec2{500, 300}};
+
+MotionSettings make_way_alone() {
+    auto motion = reciprocal(false);
+    motion.heatmap = false;
+    motion.make_way = true;
+    return motion;
+}
+
+struct WayToMakeWay {
+    std::string_view name;
+    MotionSettings motion;
+};
+std::vector<WayToMakeWay> on_the_graph() {
+    return {{"wait-for graph", on_graph(reciprocal(true))},
+            {"path planning", with_planning(true, false)},
+            {"reservations", with_planning(true, true)}};
+}
+std::vector<WayToMakeWay> every_way() {
+    auto ways = on_the_graph();
+    ways.push_back({"make way", make_way_alone()});
+    ways.push_back({"no path planning", with_planning(false, false)});
+    return ways;
+}
+
+LaneShuttles waiting_at_home_in_the_lane(const MotionSettings &motion) {
+    LaneShuttles lane(motion, {{before_the_bay, Vec2{900, 300}}, {Vec2{100, 300}, Vec2{300, 300}}},
+                      {Vec2{1300, 300}});
+    REQUIRE(lane.turns_again(1));
+    lane.simulation.toggle_mover(1);
+    REQUIRE(lane.runs_until([&] { return lane.at_its_end(0); }));
+    REQUIRE(lane.simulation.move_to(2, {500, 300}));
+    return lane;
+}
+}
+
+TEST_CASE("a shuttle at home makes way for a mover that is no shuttle, and turns only once it is back and "
+          "its partner is home") {
+    for (const auto &[name, motion] : every_way()) {
+        CAPTURE(name);
+        auto lane = waiting_at_home_in_the_lane(motion);
+        CHECK(lane.runs_until([&] { return lane.makes_way(0); }));
+        CHECK(lane.runs_until([&] { return stands_on(lane.mover(2), {500, 300}); }));
+        CHECK(lane.runs_until([&] { return lane.at_its_end(0); }));
+        lane.run(5);
+        CHECK(lane.at_its_end(0));
+        CHECK(lane.pauses.size() == 1);
+        lane.simulation.toggle_mover(1);
+        CHECK(lane.turns_again(2));
+        CHECK(lane.turns_from_its_ends);
+        CHECK_FALSE(lane.simulation.shuttle().contains(2));
+        CHECK(lane.simulation.motion().collisions() == 0);
+    }
+}
+
+TEST_CASE("without make way and without the wait-for graph a shuttle at home stays where it waits") {
+    for (const bool guaranteed : {false, true}) {
+        CAPTURE(guaranteed);
+        auto lane = waiting_at_home_in_the_lane(reciprocal(guaranteed));
+        for (int i = 0; i < 1000; ++i) {
+            lane.tick();
+            REQUIRE(lane.mover(0).body.position == before_the_bay);
+        }
+        CHECK(lane.mover(2).moving());
+    }
+}
+
+TEST_CASE("shuttles of which one is in the lane of another turn all at once, two seconds after the last is "
+          "back at its end") {
+    const Ends out_of_the_lane{before_the_bay, in_the_bay}, into_the_lane{in_the_bay, before_the_bay};
+    const Ends beside{Vec2{100, 300}, Vec2{300, 300}};
+    const auto turn_together = [](const MotionSettings &motion, const std::vector<Ends> &ends) {
+        CAPTURE(ends.size());
+        LaneShuttles lane(motion, ends);
+        CHECK(lane.turns_again(4));
+        for (const auto pause : lane.pauses)
+            CHECK(pause == 400);
+        CHECK(lane.turns_from_its_ends);
+        CHECK(lane.all_shuttle());
+        CHECK(lane.simulation.motion().collisions() == 0);
+    };
+    for (const auto &[name, motion] : every_way()) {
+        CAPTURE(name);
+        turn_together(motion, {out_of_the_lane, through_the_lane});
+        turn_together(motion, {out_of_the_lane, through_the_lane, beside});
+    }
+    turn_together(with_planning(true, true), {into_the_lane, {through_the_lane[1], through_the_lane[0]}});
+}
+
+TEST_CASE("shuttles go on turning when one breaks down or every remedy goes off while one stands aside") {
+    enum class Trouble { it_breaks_down, its_partner_breaks_down, remedies_off };
+    for (const auto &[name, motion] : on_the_graph()) {
+        CAPTURE(name);
+        LaneShuttles aside(motion, {{before_the_bay, in_the_bay}, through_the_lane});
+        REQUIRE(aside.runs_until([&] { return aside.stands_aside(0); }, 40));
+        for (const auto trouble :
+             {Trouble::it_breaks_down, Trouble::its_partner_breaks_down, Trouble::remedies_off}) {
+            CAPTURE(static_cast<int>(trouble));
+            auto lane = aside;
+            if (trouble == Trouble::remedies_off) {
+                lane.simulation.configure_motion(reciprocal(false));
+                CHECK(lane.runs_until([&] { return lane.at_its_end(0); }));
+                lane.simulation.configure_motion(motion);
+            } else {
+                const std::size_t broken = trouble == Trouble::it_breaks_down ? 0 : 1;
+                lane.simulation.toggle_mover(broken);
+                lane.run(5);
+                lane.simulation.toggle_mover(broken);
+            }
+            CHECK(lane.turns_again(2));
+            CHECK(lane.turns_from_its_ends);
+            CHECK(lane.all_shuttle());
+        }
+    }
+}
+
+TEST_CASE("a goal by hand takes a shuttle that stands aside out of the shuttle, and its partner turns "
+          "without it") {
+    const Vec2 goal{100, 300};
+    for (const auto &[name, motion] : on_the_graph()) {
+        CAPTURE(name);
+        LaneShuttles lane(motion, {{before_the_bay, in_the_bay}, through_the_lane});
+        REQUIRE(lane.runs_until([&] { return lane.stands_aside(0); }, 40));
+        const Vec2 home = lane.end(1);
+        REQUIRE(lane.simulation.move_to(0, goal));
+        CHECK_FALSE(lane.simulation.shuttle().contains(0));
+        CHECK(lane.runs_until([&] { return stands_on(lane.mover(0), goal); }));
+        CHECK(lane.runs_until([&] {
+            return lane.mover(1).moving() && kinetra::distance(lane.mover(1).destination, home) > 1;
+        }));
+        lane.run(5);
+        CHECK(stands_on(lane.mover(0), goal));
+    }
+}
+
+TEST_CASE("a shuttle that its broken-down partner keeps from its far end turns only once it is back there") {
+    LaneShuttles lane(with_planning(true, true),
+                      {{in_the_bay, before_the_bay}, {through_the_lane[1], through_the_lane[0]}});
+    REQUIRE(lane.runs_until([&] { return lane.makes_way(0); }));
+    REQUIRE(lane.runs_until([&] { return lane.mover(1).body.position.x > before_the_bay.x; }));
+    lane.simulation.toggle_mover(1);
+    lane.run(12);
+    lane.simulation.toggle_mover(1);
+    CHECK(lane.turns_again(1));
+    CHECK(lane.turns_from_its_ends);
+}
+
+TEST_CASE("two shuttles that pass each other at a bay go on turning, whatever plans them") {
+    for (const auto &[name, motion] : on_the_graph()) {
+        CAPTURE(name);
+        LaneShuttles lane(motion, {{Vec2{300, 300}, Vec2{1100, 300}}, {before_the_bay, Vec2{300, 300}}});
+        CHECK(lane.turns_again(4));
+        CHECK(lane.turns_from_its_ends);
+        CHECK(lane.all_shuttle());
+        CHECK(lane.simulation.motion().collisions() == 0);
+    }
+}
