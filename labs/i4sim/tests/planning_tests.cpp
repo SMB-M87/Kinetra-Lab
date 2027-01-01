@@ -2667,3 +2667,190 @@ TEST_CASE("the wait-for graph parts every ring of three, over seven starts no la
         CHECK(on_the_graph <= by_policies);
     }
 }
+
+namespace {
+Simulation corridor_from_north_to_south() {
+    auto floor = load_blueprint(test::showcase_blueprint("corridor-passing"));
+    const auto turn = [](Vec2 &place) { std::swap(place.x, place.y); };
+    turn(floor.dimension);
+    for (auto &mover : floor.movers)
+        turn(mover.position);
+    for (auto &zone : floor.zones) {
+        turn(zone.position);
+        turn(zone.dimension);
+    }
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    simulation.configure_motion(test::with_planner_off());
+    REQUIRE(simulation.move_to(0, {700, 1900}));
+    REQUIRE(simulation.move_to(1, {700, 300}));
+    simulation.run();
+    return simulation;
+}
+
+bool stands_on(const Mover &mover, Vec2 place) {
+    return !mover.moving() && kinetra::distance(mover.body.position, place) < 1;
+}
+
+bool wall_before_goal(const Simulation &simulation, std::size_t mover) {
+    const auto &m = simulation.fleet().movers[mover];
+    return !simulation.floor_plan().grid().clear(m.body.position, m.destination, m.body.half_extents,
+                                                 kinetra::RouteTies::travel);
+}
+}
+
+TEST_CASE("with path planning off the mover let pass drives straight, in a corridor along x and along y") {
+    for (const bool turned : {false, true}) {
+        CAPTURE(turned);
+        auto simulation = turned ? corridor_from_north_to_south() : corridor(test::with_planner_off());
+        const std::vector<Vec2> goals{simulation.fleet().movers[0].destination,
+                                      simulation.fleet().movers[1].destination};
+        drive_until_yielding(simulation);
+        const std::size_t passes = simulation.fleet().yields_to_cycle(0) ? 1 : 0;
+        for (int tick = 0; tick < 8000; ++tick) {
+            simulation.tick();
+            REQUIRE_FALSE(simulation.fleet().yields_to_cycle(passes));
+            REQUIRE(simulation.fleet().movers[passes].route.route().size() <= 1);
+        }
+        for (const std::size_t i : {0U, 1U})
+            CHECK(stands_on(simulation.fleet().movers[i], goals[i]));
+        CHECK(simulation.motion().collisions() == 0);
+    }
+}
+
+TEST_CASE("with path planning off a stalled mover keeps its straight way, and the parked one leaves it") {
+    Blueprint floor;
+    floor.name = "an open floor";
+    floor.dimension = {2200, 1000};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    const Vec2 from{300, 500}, parked{1100, 500}, goal{1900, 500};
+    floor.movers = {{"drives", Model::apm4220, from - half}, {"parked", Model::apm4220, parked - half}};
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    simulation.configure_motion(test::with_planner_off());
+    REQUIRE(simulation.move_to(0, goal));
+    simulation.run();
+    bool made_way = false;
+    for (int tick = 0; tick < 8000; ++tick) {
+        simulation.tick();
+        REQUIRE(simulation.fleet().movers[0].route.route().size() <= 1);
+        made_way = made_way || simulation.fleet().movers[1].goal_source == GoalKind::making_way;
+    }
+    CHECK(made_way);
+    CHECK(stands_on(simulation.fleet().movers[0], goal));
+    CHECK(stands_on(simulation.fleet().movers[1], parked));
+    CHECK(simulation.motion().collisions() == 0);
+}
+
+TEST_CASE("with path planning off a parked mover leaves the corridor round the corner and comes home") {
+    for (const float parked : {643.5f, 1043.5f, 1343.5f}) {
+        CAPTURE(parked);
+        auto simulation = corridor(test::with_planner_off(), parked);
+        const Vec2 home = simulation.fleet().movers[0].parking;
+        const Vec2 goal = simulation.fleet().movers[1].destination;
+        bool made_way = false;
+        for (int tick = 0; tick < 5000; ++tick) {
+            simulation.tick();
+            made_way = made_way || simulation.fleet().movers[0].goal_source == GoalKind::making_way;
+        }
+        CHECK(made_way);
+        CHECK(stands_on(simulation.fleet().movers[1], goal));
+        CHECK(stands_on(simulation.fleet().movers[0], home));
+        CHECK(simulation.motion().collisions() == 0);
+    }
+}
+
+TEST_CASE("with path planning off a snapshot during a yield and on the way back goes on as the run does") {
+    auto simulation = corridor(test::with_planner_off());
+    std::size_t aside = 0, back = 0;
+    for (int tick = 0; tick < 6000; ++tick) {
+        simulation.tick();
+        const bool yields = yielding(simulation) > 0;
+        const auto &movers = simulation.fleet().movers;
+        const bool returns = !yields && std::ranges::any_of(movers, [](const Mover &mover) {
+            return mover.route.route().size() > 1;
+        });
+        if ((yields && aside++ % 100 == 0) || (returns && back++ % 100 == 0))
+            goes_on_after_a_snapshot(simulation);
+    }
+    CHECK(aside > 0);
+    CHECK(back > 0);
+}
+
+TEST_CASE("switching the wait-for graph off gives a yielding mover a way round the corner to its goal") {
+    auto simulation = corridor(test::with_planner_off());
+    drive_until_yielding(simulation);
+    const std::size_t yielder = simulation.fleet().yields_to_cycle(0) ? 0 : 1;
+    const Vec2 goal = simulation.fleet().movers[yielder].destination;
+    while (!wall_before_goal(simulation, yielder)) {
+        REQUIRE(simulation.fleet().yields_to_cycle(yielder));
+        simulation.tick();
+    }
+    REQUIRE(simulation.fleet().yields_to_cycle(yielder));
+    auto motion = test::with_planner_off();
+    motion.planning.wait_for_graph = motion.planning.demand_parking = false;
+    simulation.configure_motion(motion);
+    CHECK(yielding(simulation) == 0);
+    CHECK(simulation.fleet().movers[yielder].destination == goal);
+    CHECK(simulation.fleet().movers[yielder].route.route().size() > 1);
+}
+
+namespace {
+struct WayBack {
+    Simulation simulation;
+    std::size_t mover{};
+};
+
+WayBack a_shuttle_on_its_way_back_round_the_corner(bool path_planning) {
+    auto floor = load_blueprint(test::showcase_blueprint("corridor-passing"));
+    floor.movers[0].position.x += 125;
+    floor.movers[1].position.x += 60;
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    auto motion = test::with_planner_off();
+    motion.path_planning = path_planning;
+    simulation.configure_motion(motion);
+    REQUIRE(simulation.shuttle(0, {1900, 700}));
+    REQUIRE(simulation.shuttle(1, {300, 700}));
+    simulation.run();
+    std::vector<std::size_t> turns(2);
+    while (true) {
+        REQUIRE(simulation.ticks() < 8000);
+        const auto before = simulation.fleet();
+        simulation.tick();
+        for (const std::size_t i : {0U, 1U}) {
+            turns[i] += simulation.fleet().movers[i].destination == before.movers[i].destination ? 0U : 1U;
+            if (turns[i] > 0 && before.yields_to_cycle(i) && !simulation.fleet().yields_to_cycle(i) &&
+                wall_before_goal(simulation, i)) {
+                REQUIRE(simulation.fleet().movers[i].route.route().size() > 1);
+                return {simulation, i};
+            }
+        }
+    }
+}
+
+bool arrives(Simulation &simulation, std::size_t mover, Vec2 goal) {
+    for (int tick = 0; tick < 6000; ++tick) {
+        simulation.tick();
+        if (kinetra::distance(simulation.fleet().movers[mover].body.position, goal) < 1)
+            return true;
+    }
+    return false;
+}
+}
+
+TEST_CASE("a floor change elsewhere leaves a mover on its way back round the corner, planning on or off") {
+    for (const bool path_planning : {true, false}) {
+        CAPTURE(path_planning);
+        const auto scene = a_shuttle_on_its_way_back_round_the_corner(path_planning);
+        const Vec2 goal = scene.simulation.fleet().movers[scene.mover].destination;
+        auto unchanged = scene.simulation;
+        REQUIRE(arrives(unchanged, scene.mover, goal));
+        auto changed = with_one_row_more(scene.simulation);
+        REQUIRE(changed.fleet().movers[scene.mover].destination == goal);
+        CHECK(arrives(changed, scene.mover, goal));
+    }
+}
