@@ -118,7 +118,7 @@ bool must_park_on(const Goals &goals, const Mover &m, const Mover &standing) {
 
 bool can_make_way_for(const Goals &goals, const Mover &standing, const Mover &m) {
     return can_make_way(goals, standing) &&
-           !(comes_back(goals, standing) && must_park_on(goals, m, standing));
+           !(at_hand_goal(goals, standing) && must_park_on(goals, m, standing));
 }
 
 Vec2 place_to_return_to(const Fleet &fleet, std::size_t index) {
@@ -451,7 +451,7 @@ class FactoryMakeWayWorld : public MakeWayWorld {
         auto found = refuge_candidates(
             goals_, index, at_parking(m, goals_.motion.scaled(same_point_mm)) ? m.parking : m.body.position,
             refuge_cell_radius + widened(index));
-        if (comes_back(goals_, m))
+        if (at_hand_goal(goals_, m))
             leave_out_own_place(goals_, m, found);
         if (route_ties(goals_.motion.settings) == RouteTies::travel)
             sort_by_travel(goals_.place_order(travel_past(*this, goals_, index)), m.body.position, found);
