@@ -9,6 +9,7 @@
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/event_counts.h"
 #include "i4sim/testing/named_motion.h"
+#include "i4sim/testing/policy_work.h"
 #include "i4sim/testing/showcase.h"
 
 #include <doctest/doctest.h>
@@ -725,8 +726,7 @@ TEST_CASE("a mover that yields passes no corner early when the next leg crosses 
 }
 
 namespace {
-MotionSettings guaranteed_motion() {
-    MotionSettings settings;
+MotionSettings guaranteed_motion(MotionSettings settings = {}) {
     settings.profile = SteeringProfile::reciprocal;
     settings.geometry.guaranteed_avoidance = true;
     settings.planning.wait_for_graph = settings.planning.detour_clearance = true;
@@ -875,7 +875,9 @@ TEST_CASE("a mover whose route is lost and found between two ticks drives on as 
 
 TEST_CASE(
     "every mover that stands without a route has no speed, and starts within its acceleration (#1781)") {
-    for (const auto &settings : {MotionSettings{}, guaranteed_motion()}) {
+    const auto today = i4sim::test::with_plain_reciprocal();
+    i4sim::test::PolicyWork work;
+    for (const auto &settings : {today, guaranteed_motion(today)}) {
         CAPTURE(int(settings.profile));
         Simulation s(test_floor(), 5);
         s.configure_motion(settings);
@@ -897,6 +899,7 @@ TEST_CASE(
                 cut_off_at_speed += cut_off[i] && !stood[i] && drove[i];
             }
             s.tick();
+            work.observe(s);
             for (std::size_t i = 0; i < movers.size(); ++i) {
                 const auto &m = movers[i];
                 const float speed = kinetra::length(m.body.velocity);
@@ -914,4 +917,5 @@ TEST_CASE(
         CHECK(standing_with_speed == 0);
         CHECK(too_fast == 0);
     }
+    CHECK(work.passing > 0);
 }

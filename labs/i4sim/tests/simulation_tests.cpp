@@ -3531,26 +3531,31 @@ TEST_CASE("PREPARE ROUTES switched off follows each route in the mover's own ste
 }
 
 TEST_CASE("every catalog floor runs with both switchable systems off" * doctest::test_suite("long")) {
+    std::ptrdiff_t granted = 0;
     for (const auto &file : discover_blueprints(default_blueprint_directory())) {
         for (const auto profile : {SteeringProfile::reciprocal, SteeringProfile::original}) {
             CAPTURE(file);
             CAPTURE(profile_name(profile));
             Simulation s(load_blueprint(file));
-            auto motion = s.motion_settings();
-            motion.profile = profile;
+            auto motion = profile == SteeringProfile::original ? i4sim::test::with_original()
+                                                               : i4sim::test::with_plain_reciprocal();
             motion.junction_traffic = motion.corridor_traffic = motion.right_of_way = true;
             s.configure_motion(motion);
             for (const auto &system : detail::motion_systems)
                 if (system.row)
                     s.switch_system(system.index, false);
+            s.record_events(true);
             s.run();
             for (int tick = 0; tick < 2000 && s.running(); ++tick)
                 s.tick();
             for (const auto &m : s.fleet().movers)
                 CHECK(kinetra::finite(m.body.position));
             CHECK(s.motion().collisions() == 0);
+            granted += std::ranges::count(s.event_log().events(), EventKind::right_of_way_granted,
+                                          &SimulationEvent::kind);
         }
     }
+    CHECK(granted > 0);
 }
 
 TEST_CASE("the inspector trace names the switched-off systems only while one is off") {
