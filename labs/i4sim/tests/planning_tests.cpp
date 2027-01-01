@@ -3415,7 +3415,7 @@ TEST_CASE("with path planning off a mover let pass that another stops before a w
           "it arrives") {
     const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
     Blueprint floor;
-    floor.name = "a parked mover, a wall and a mover that stops on the way round";
+    floor.name = "a mover in the way, a wall and a mover that stops on the way round";
     floor.dimension = {2200, 1400};
     floor.cell_size = {200, 200};
     floor.mover_max_extent = 155;
@@ -3424,40 +3424,47 @@ TEST_CASE("with path planning off a mover let pass that another stops before a w
     const std::vector<Vec2> starts{{300, 500}, {700, 500}, {1100, 1100}};
     for (std::size_t i = 0; i < starts.size(); ++i)
         floor.movers.push_back({std::to_string(i), Model::apm4220, starts[i] - half});
-    Simulation simulation(floor);
-    simulation.set_workload(false);
-    simulation.configure_motion(test::with_planner_off());
     const Vec2 goal{1900, 500};
-    REQUIRE(simulation.move_to(0, goal));
-    simulation.run();
-    const auto &fleet = simulation.fleet();
-    while (fleet.movers[0].route.route().size() <= 1) {
-        REQUIRE(simulation.ticks() < 500);
-        simulation.tick();
+    for (const bool head_on : {false, true}) {
+        CAPTURE(head_on);
+        Simulation simulation(floor);
+        simulation.set_workload(false);
+        simulation.configure_motion(test::with_planner_off());
+        REQUIRE(simulation.move_to(0, goal));
+        if (head_on)
+            REQUIRE(simulation.move_to(1, {100, 500}));
+        simulation.run();
+        const auto &fleet = simulation.fleet();
+        while (fleet.movers[0].route.route().size() <= 1) {
+            REQUIRE(simulation.ticks() < 1000);
+            simulation.tick();
+        }
+        REQUIRE(blocked_by_a_mover(simulation, 0));
+        REQUIRE(fleet.movers[1].moving() == head_on);
+        while (fleet.movers[0].body.position.x < 720) {
+            REQUIRE(simulation.ticks() < 1000);
+            simulation.tick();
+        }
+        REQUIRE(simulation.move_to(2, {1100, 700}));
+        const auto planned = fleet.timers.replans;
+        while (fleet.timers.replans == planned) {
+            REQUIRE(simulation.ticks() < 2000);
+            REQUIRE(corners_ahead(simulation, 0) > 0);
+            simulation.tick();
+        }
+        const auto motion = detail::per_tick_settings(test::with_planner_off(), floor.length_scale);
+        REQUIRE(fleet.progress[0].no_progress > motion.obstruction);
+        REQUIRE(simulation.wait_graph().holders(0).empty());
+        REQUIRE(wall_before_goal(simulation, 0));
+        CHECK(corners_ahead(simulation, 0) > 0);
+        std::istringstream state(stored(simulation));
+        auto restored = Simulation::restored(state);
+        CHECK(stored(restored) == stored(simulation));
+        CHECK(arrives(simulation, 0, goal));
+        CHECK(arrives(restored, 0, goal));
+        CHECK(stored(restored) == stored(simulation));
+        CHECK(simulation.motion().collisions() == 0);
     }
-    REQUIRE(blocked_by_a_mover(simulation, 0));
-    while (simulation.ticks() < 500)
-        simulation.tick();
-    REQUIRE(fleet.movers[0].body.position.x > fleet.movers[1].body.position.x);
-    REQUIRE(simulation.move_to(2, {1100, 700}));
-    const auto planned = fleet.timers.replans;
-    while (fleet.timers.replans == planned) {
-        REQUIRE(simulation.ticks() < 1000);
-        REQUIRE(corners_ahead(simulation, 0) > 0);
-        simulation.tick();
-    }
-    const auto motion = detail::per_tick_settings(test::with_planner_off(), floor.length_scale);
-    REQUIRE(fleet.progress[0].no_progress > motion.obstruction);
-    REQUIRE(simulation.wait_graph().holders(0).empty());
-    REQUIRE(wall_before_goal(simulation, 0));
-    CHECK(corners_ahead(simulation, 0) > 0);
-    std::istringstream state(stored(simulation));
-    auto restored = Simulation::restored(state);
-    CHECK(stored(restored) == stored(simulation));
-    CHECK(arrives(simulation, 0, goal));
-    CHECK(arrives(restored, 0, goal));
-    CHECK(stored(restored) == stored(simulation));
-    CHECK(simulation.motion().collisions() == 0);
 }
 
 TEST_CASE("with path planning off a mover in the factory gets corners only when a mover blocks it") {
