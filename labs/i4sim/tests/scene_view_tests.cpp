@@ -123,6 +123,17 @@ TEST_CASE("the top of every mover and producer is drawn where a click on it land
         simulation.tick();
     const auto &movers = simulation.fleet().movers;
     const auto &producers = simulation.production().producers();
+    const Vec2 cell = simulation.blueprint().cell_size;
+    const auto behind_a_station = [&](const i4sim::Mover &mover) {
+        return std::ranges::any_of(producers, [&](const auto &producer) {
+            const Vec2 apart = producer.definition.position - mover.body.position;
+            return std::abs(apart.x) < cell.x / 2 && apart.y > 0 && apart.y < 1.5f * cell.y;
+        });
+    };
+    while (std::ranges::any_of(movers, behind_a_station)) {
+        REQUIRE(simulation.ticks() < 24000);
+        simulation.tick();
+    }
     const float mover_top = i4sim::solid_height(simulation.blueprint(), i4sim::solid_share::mover),
                 producer_top = i4sim::solid_height(simulation.blueprint(), i4sim::solid_share::producer);
     for (const Vec2 window : {desktop, phone}) {

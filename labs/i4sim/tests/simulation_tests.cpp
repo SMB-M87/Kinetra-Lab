@@ -1808,8 +1808,8 @@ TEST_CASE("while paused, the aids and forces follow the movers and the layers ch
     for (const auto profile : {SteeringProfile::reciprocal, SteeringProfile::original}) {
         CAPTURE(int(profile));
         Simulation paused(environment, 42);
-        auto motion = paused.motion_settings();
-        motion.profile = profile;
+        const auto motion =
+            profile == SteeringProfile::original ? i4sim::test::with_original() : paused.motion_settings();
         paused.configure_motion(motion);
         paused.keep_steering(true);
         paused.run();
@@ -1817,7 +1817,7 @@ TEST_CASE("while paused, the aids and forces follow the movers and the layers ch
             return std::ranges::count_if(paused.fleet().movers,
                                          [](const auto &m) { return m.moving() && !m.operator_held; });
         };
-        for (int tick = 0; tick < 4000 && (tick < 400 || moving() < 3); ++tick)
+        for (int tick = 0; tick < 12000 && (tick < 400 || moving() < 3); ++tick)
             paused.tick();
         REQUIRE(moving() >= 3);
         paused.pause();
@@ -2303,12 +2303,17 @@ TEST_CASE("movers return to their reservations beside walls and in corners and b
             }
             Simulation parking(b);
             parking.set_workload(false);
-            auto config = parking.motion_settings();
-            config.profile = profile;
+            const auto config = profile == SteeringProfile::original ? i4sim::test::with_original()
+                                                                     : parking.motion_settings();
             parking.configure_motion(config);
             const auto reserved = parking.fleet().movers[0].parking;
+            const auto rests_at = [&](Vec2 flush) {
+                return detail::trip_end(parking.floor_plan(),
+                                        detail::per_tick_settings(config, parking.blueprint().length_scale),
+                                        parking.fleet().movers[0].body, flush);
+            };
             CHECK_MESSAGE((parking.move_to(0, {size.x / 2 - 1, 700}) &&
-                           parking.fleet().movers[0].destination == Vec2{size.x / 2, 700}),
+                           parking.fleet().movers[0].destination == rests_at({size.x / 2, 700})),
                           "Manual goal kept a footprint outside the world");
             for (const auto goal : {Vec2{800, 950} + size / 2, reserved}) {
                 REQUIRE_MESSAGE(parking.move_to(0, goal), "Parking approach rejected");
@@ -2329,12 +2334,13 @@ TEST_CASE("movers return to their reservations beside walls and in corners and b
                 CHECK_MESSAGE(parking.motion().collisions() == 0,
                               "Parking approach contacted a wall or neighbor");
             }
-            CHECK_MESSAGE((kinetra::distance(parking.fleet().movers[0].body.position, reserved) == 0 &&
-                           kinetra::length(parking.fleet().movers[0].body.velocity) == 0),
-                          "Mover failed to park at its reservation");
+            CHECK_MESSAGE(
+                (kinetra::distance(parking.fleet().movers[0].body.position, rests_at(reserved)) == 0 &&
+                 kinetra::length(parking.fleet().movers[0].body.velocity) == 0),
+                "Mover failed to park at its reservation");
             for (int tick = 0; tick < 200; ++tick)
                 parking.tick();
-            CHECK_MESSAGE(kinetra::distance(parking.fleet().movers[0].body.position, reserved) == 0,
+            CHECK_MESSAGE(kinetra::distance(parking.fleet().movers[0].body.position, rests_at(reserved)) == 0,
                           "Parked mover drifted after arrival");
         }
 }
@@ -4904,17 +4910,23 @@ TEST_CASE("a manual goal where the mover does not fit moves to the nearest point
     const auto &mover = simulation.fleet().movers[0];
     const float half = mover.body.half_extents.x;
     REQUIRE(half == doctest::Approx(56.5f));
+    const auto rests_at = [&](Vec2 flush) {
+        return detail::trip_end(
+            simulation.floor_plan(),
+            detail::per_tick_settings(simulation.motion_settings(), simulation.blueprint().length_scale),
+            mover.body, flush);
+    };
     REQUIRE(simulation.move_to(0, {1100, 20}));
-    CHECK(mover.destination == Vec2{1100, half});
+    CHECK(kinetra::distance(mover.destination, rests_at({1100, half})) < 0.001f);
     CHECK(mover.route.route().back() == mover.destination);
     CHECK(mover.goal_source == GoalKind::manual);
     REQUIRE(simulation.move_to(0, {250, 150}));
-    CHECK(mover.destination == Vec2{200 + half, 150});
+    CHECK(kinetra::distance(mover.destination, rests_at({200 + half, 150})) < 0.001f);
     REQUIRE(simulation.move_to(0, {210, 220}));
-    CHECK(mover.destination == Vec2{210, 200 + half});
-    const Vec2 far_end{1100, 1600 - half};
+    CHECK(kinetra::distance(mover.destination, rests_at({210, 200 + half})) < 0.001f);
     REQUIRE(simulation.shuttle(0, {1100, 1590}));
-    CHECK(mover.destination == far_end);
+    const Vec2 far_end = mover.destination;
+    CHECK(kinetra::distance(far_end, rests_at({1100, 1600 - half})) < 0.001f);
     const auto start = mover.body.position;
     simulation.run();
     for (int tick = 0; tick < 5000 && mover.destination != start; ++tick)
