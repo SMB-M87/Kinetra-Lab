@@ -341,7 +341,7 @@ void Simulation::tick() {
         floor_.update_heatmap(fleet_.movers, motion_.heatmap, route_ties(motion_));
     auto goals_now = goals();
     if (motion_.planning.demand_parking)
-        leave_shut_parking(goals_now, production_);
+        leave_shut_parking(goals_now, production_, shuttle_);
     goals_now.coordinate_parking();
     if (plans_drive(motion_)) {
         planning_.update(floor_, fleet_, step_, time_at(ticks_ - 1));
