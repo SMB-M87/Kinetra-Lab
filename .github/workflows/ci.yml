@@ -225,12 +225,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: ${{ fromJSON(github.event_name != 'workflow_dispatch' && github.ref != 'refs/heads/main' && '["build-1", "build-2", "headless", "clang-tidy"]' || '["build-1", "build-2", "headless", "clang-tidy", "sanitizers-1", "sanitizers-2", "sanitizers-3", "sanitizers-4", "sanitizers-5", "fuzz", "coverage"]') }}
+        check: ${{ fromJSON(github.event_name != 'workflow_dispatch' && github.ref != 'refs/heads/main' && '["build-1", "build-2", "headless", "clang-tidy"]' || '["build-1", "build-2", "headless", "clang-tidy", "sanitizers-1", "sanitizers-2", "sanitizers-3", "sanitizers-4", "sanitizers-5", "sanitizers-6", "fuzz", "coverage"]') }}
     env:
       CMAKE_C_COMPILER_LAUNCHER: ccache
       CMAKE_CXX_COMPILER_LAUNCHER: ccache
       CCACHE_COMPILERCHECK: content
-      CCACHE_MAXSIZE: ${{ matrix.check == 'coverage' && '600M' || startsWith(matrix.check, 'sanitizers-') && '400M' || startsWith(matrix.check, 'build-') && '250M' || '100M' }}
+      CCACHE_MAXSIZE: ${{ matrix.check == 'coverage' && '600M' || startsWith(matrix.check, 'sanitizers-') && '950M' || startsWith(matrix.check, 'build-') && '250M' || '100M' }}
     defaults:
       run:
         shell: bash
@@ -357,15 +357,13 @@ jobs:
           part='${{ matrix.check }}'
           ctest --preset ci-slow -I "${part##*-},,2"
 
-      - name: AddressSanitizer and UndefinedBehaviorSanitizer (asan preset, headless, without soak runs, every fifth test)
+      - name: Build for the sanitizers (asan preset; their tests run after the compiler cache is saved)
         if: >-
           matrix.check == 'sanitizers-1' || matrix.check == 'sanitizers-2' || matrix.check == 'sanitizers-3'
-          || matrix.check == 'sanitizers-4' || matrix.check == 'sanitizers-5'
+          || matrix.check == 'sanitizers-4' || matrix.check == 'sanitizers-5' || matrix.check == 'sanitizers-6'
         run: |
-          part='${{ matrix.check }}'
           cmake --preset asan
           cmake --build --preset asan
-          ctest --preset asan -LE 'soak|release-shot' -I "${part##*-},,5" -j 4
 
       - name: Fuzz the blueprint loaders (fuzz preset, libFuzzer, 20 seconds)
         if: matrix.check == 'fuzz'
@@ -450,13 +448,21 @@ jobs:
       - name: Save the compiler cache (main, and a pull request that compiled much anew)
         if: >-
           ${{ !cancelled() && matrix.check != 'build-2' && matrix.check != 'sanitizers-2' && matrix.check != 'sanitizers-3'
-          && matrix.check != 'sanitizers-4' && matrix.check != 'sanitizers-5'
+          && matrix.check != 'sanitizers-4' && matrix.check != 'sanitizers-5' && matrix.check != 'sanitizers-6'
           && (github.event_name == 'push' && github.ref == 'refs/heads/main'
           || github.event_name != 'workflow_dispatch' && matrix.check != 'clang-tidy' && steps.compiled.outputs.many == 'true') }}
         uses: actions/cache/save@v6
         with:
           path: .cache/ccache
           key: ccache-linux-${{ startsWith(matrix.check, 'sanitizers-') && 'sanitizers' || startsWith(matrix.check, 'build-') && 'build' || matrix.check }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: AddressSanitizer and UndefinedBehaviorSanitizer (asan preset, headless, without soak runs, every sixth test)
+        if: >-
+          matrix.check == 'sanitizers-1' || matrix.check == 'sanitizers-2' || matrix.check == 'sanitizers-3'
+          || matrix.check == 'sanitizers-4' || matrix.check == 'sanitizers-5' || matrix.check == 'sanitizers-6'
+        run: |
+          part='${{ matrix.check }}'
+          ctest --preset asan -LE 'soak|release-shot' -I "${part##*-},,6" -j 4
 
   bench:
     needs: changes

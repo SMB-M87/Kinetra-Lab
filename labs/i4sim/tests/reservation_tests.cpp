@@ -993,6 +993,158 @@ TEST_CASE("movers whose braking never ends stay in place under plans, and drive 
     }
 }
 
+TEST_CASE("movers under way run on in their own lanes when FORCE falls, and never touch") {
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    auto floor = meeting_in_a_hall().blueprint();
+    floor.movers = {{"0", Model::apm4220, Vec2{1100, 100} - half},
+                    {"1", Model::apm4220, Vec2{1500, 700} - half}};
+    for (const bool plans : {true, false})
+        for (const double force : {1., 4.7e-34, 1e-40}) {
+            CAPTURE(plans);
+            CAPTURE(force);
+            Simulation simulation(floor);
+            simulation.set_workload(false);
+            auto settings = plans ? new_default() : MotionSettings{};
+            settings.profile = SteeringProfile::reciprocal;
+            settings.geometry.guaranteed_avoidance = true;
+            simulation.configure_motion(settings);
+            REQUIRE(simulation.move_to(0, {2500, 100}));
+            REQUIRE(simulation.move_to(1, {100, 700}));
+            simulation.run();
+            for (int tick = 0; tick < 25; ++tick)
+                simulation.tick();
+            const auto &movers = simulation.fleet().movers;
+            REQUIRE(std::abs(movers[0].body.velocity.x) > 1);
+            REQUIRE(std::abs(movers[1].body.velocity.x) > 1);
+            settings.acceleration_limit = force;
+            REQUIRE_NOTHROW(simulation.configure_motion(settings));
+            for (int tick = 0; tick < 200; ++tick)
+                REQUIRE_NOTHROW(simulation.tick());
+            CHECK(movers[0].body.position.x > movers[1].body.position.x + 200);
+            CHECK(simulation.motion().contact_ticks() == 0);
+        }
+}
+
+TEST_CASE("a driving factory runs on when FORCE falls to 1") {
+    auto simulation = on_floor("1680x960-", new_default());
+    for (int tick = 0; tick < 60; ++tick)
+        simulation.tick();
+    const auto &movers = simulation.fleet().movers;
+    const auto driving_movers = std::count_if(movers.begin(), movers.end(), [](const auto &mover) {
+        return kinetra::length(mover.body.velocity) > 1;
+    });
+    REQUIRE(driving_movers > 1);
+    auto settings = new_default();
+    settings.acceleration_limit = 1;
+    REQUIRE_NOTHROW(simulation.configure_motion(settings));
+    for (int tick = 0; tick < 200; ++tick)
+        REQUIRE_NOTHROW(simulation.tick());
+}
+
+TEST_CASE("movers that meet at a low FORCE or a high SPEED stay on the floor, and arrive once it is back") {
+    const float floor_length = 2600, floor_width = 800;
+    for (const auto &[speed, force, ticks] : {std::tuple{400., 1., 1100}, {1e6, 24000., 200}}) {
+        CAPTURE(speed);
+        CAPTURE(force);
+        auto simulation = meeting_in_a_hall();
+        simulation.configure_motion(new_default());
+        const auto &movers = simulation.fleet().movers;
+        const std::vector<Vec2> goals{movers[0].destination, movers[1].destination};
+        for (int tick = 0; tick < 100; ++tick)
+            simulation.tick();
+        REQUIRE(kinetra::length(movers[0].body.velocity) > 1);
+        REQUIRE(kinetra::length(movers[1].body.velocity) > 1);
+        auto settings = new_default();
+        settings.speed = speed;
+        settings.acceleration_limit = force;
+        REQUIRE_NOTHROW(simulation.configure_motion(settings));
+        float outside = 0;
+        for (int tick = 0; tick < ticks; ++tick) {
+            REQUIRE_NOTHROW(simulation.tick());
+            for (const auto &mover : movers) {
+                const Vec2 low = mover.body.position - mover.body.half_extents,
+                           high = mover.body.position + mover.body.half_extents;
+                outside = std::max({outside, -low.x, -low.y, high.x - floor_length, high.y - floor_width});
+            }
+        }
+        CHECK(outside < 1);
+        simulation.configure_motion(new_default());
+        for (int tick = 0; tick < 4000 && (movers[0].moving() || movers[1].moving()); ++tick)
+            simulation.tick();
+        CHECK(kinetra::distance(movers[0].body.position, goals[0]) < 1);
+        CHECK(kinetra::distance(movers[1].body.position, goals[1]) < 1);
+    }
+}
+
+TEST_CASE("movers head-on in one lane that cannot brake any more touch, and never drive through each other") {
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    auto floor = meeting_in_a_hall().blueprint();
+    floor.movers = {{"0", Model::apm4220, Vec2{700, 300} - half},
+                    {"1", Model::apm4220, Vec2{1900, 300} - half}};
+    for (const double force : {1., 1e-40}) {
+        CAPTURE(force);
+        Simulation simulation(floor);
+        simulation.set_workload(false);
+        auto settings = new_default();
+        settings.planning.reservations = false;
+        simulation.configure_motion(settings);
+        REQUIRE(simulation.move_to(0, {2500, 300}));
+        REQUIRE(simulation.move_to(1, {100, 300}));
+        simulation.run();
+        for (int tick = 0; tick < 25; ++tick)
+            simulation.tick();
+        const float closing_in_one_tick = float(2 * settings.speed / settings.steps_per_second);
+        settings.acceleration_limit = force;
+        simulation.configure_motion(settings);
+        const auto &one = simulation.fleet().movers[0].body, &other = simulation.fleet().movers[1].body;
+        const Vec2 room = one.half_extents + other.half_extents;
+        float deepest = 0;
+        for (int tick = 0; tick < 400; ++tick) {
+            REQUIRE_NOTHROW(simulation.tick());
+            const Vec2 apart = one.position - other.position;
+            deepest = std::max(deepest, std::min(room.x - std::abs(apart.x), room.y - std::abs(apart.y)));
+        }
+        CHECK(simulation.motion().contact_ticks() > 0);
+        CHECK(deepest < closing_in_one_tick);
+    }
+}
+
+TEST_CASE("a run stored while its movers drive on at a low FORCE goes on as the run does") {
+    for (const double force : {1., 1e-40}) {
+        CAPTURE(force);
+        auto simulation = on_floor("1680x960-", new_default());
+        for (int tick = 0; tick < 60; ++tick)
+            simulation.tick();
+        auto settings = new_default();
+        settings.acceleration_limit = force;
+        simulation.configure_motion(settings);
+        for (int tick = 0; tick < 50; ++tick)
+            simulation.tick();
+        check_goes_on(simulation, 150);
+    }
+}
+
+TEST_CASE("a driving factory runs on when FORCE falls to 1, whichever traffic rule is on") {
+    for (const bool guaranteed : {true, false})
+        for (const auto rule : {&MotionSettings::junction_traffic, &MotionSettings::corridor_traffic}) {
+            CAPTURE(guaranteed);
+            CAPTURE((rule == &MotionSettings::junction_traffic));
+            MotionSettings settings;
+            settings.profile = SteeringProfile::reciprocal;
+            settings.geometry.guaranteed_avoidance = guaranteed;
+            settings.*rule = true;
+            auto simulation = on_floor("1680x960-", settings);
+            for (int tick = 0; tick < 60; ++tick)
+                simulation.tick();
+            settings.acceleration_limit = 1;
+            simulation.configure_motion(settings);
+            for (int tick = 0; tick < 200; ++tick) {
+                CAPTURE(tick);
+                REQUIRE_NOTHROW(simulation.tick());
+            }
+        }
+}
+
 TEST_CASE("a mover alone whose braking never ends still lets its stall be observed while it has a plan") {
     auto floor = meeting_in_a_hall().blueprint();
     floor.movers.pop_back();

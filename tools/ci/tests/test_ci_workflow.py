@@ -598,7 +598,7 @@ class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
         self.assertGreaterEqual(len(sanitizer_entries()), 2)
 
     def test_a_full_build_fits_its_cache_and_the_small_ones_keep_the_small_one(self) -> None:
-        full_build_in_mb = {**dict.fromkeys(sanitizer_entries(), 290), "coverage": 331,
+        full_build_in_mb = {**dict.fromkeys(sanitizer_entries(), 525), "coverage": 331,
                             **dict.fromkeys(build_entries(), 100)}
         self.assertLessEqual(set(full_build_in_mb), set(main_linux_entries()))
         size = workflow()["jobs"]["linux"]["env"]["CCACHE_MAXSIZE"]
@@ -611,10 +611,11 @@ class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
                 else:
                     self.assertEqual(limit, "100M")
 
-    def test_the_cache_of_coverage_has_room_for_the_changes_of_several_merges_beside_a_full_build(self) -> None:
-        full_build_in_mb = 331
-        limit = str(for_entry(workflow()["jobs"]["linux"]["env"]["CCACHE_MAXSIZE"], "coverage"))
-        self.assertGreaterEqual(int(limit.removesuffix("M")), 1.75 * full_build_in_mb)
+    def test_the_large_caches_have_room_for_the_changes_of_several_merges_beside_a_full_build(self) -> None:
+        for entry, full_build_in_mb in {"coverage": 331, **dict.fromkeys(sanitizer_entries(), 525)}.items():
+            with self.subTest(entry=entry):
+                limit = str(for_entry(workflow()["jobs"]["linux"]["env"]["CCACHE_MAXSIZE"], entry))
+                self.assertGreaterEqual(int(limit.removesuffix("M")), 1.75 * full_build_in_mb)
 
     def test_an_entry_restores_its_own_cache_and_the_parts_of_one_build_share_one(self) -> None:
         steps = {s["name"]: s["with"] for s in workflow()["jobs"]["linux"]["steps"]
@@ -634,6 +635,31 @@ class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
         for parts in (sanitizer_entries(), build_entries()):
             with self.subTest(parts=parts):
                 self.assertEqual(len({for_entry(env["CCACHE_MAXSIZE"], entry) for entry in parts}), 1)
+
+    def test_the_caches_of_three_runs_of_main_fit_in_what_github_keeps(self) -> None:
+        github_keeps_in_mb = 10_000
+        jobs = workflow()["jobs"]
+        limit = jobs["linux"]["env"]["CCACHE_MAXSIZE"]
+        stored = [str(for_entry(limit, entry)) for entry in main_linux_entries()
+                  if self.stores("linux", "push", True, check=entry)]
+        stored += [jobs["windows"]["env"]["CCACHE_MAXSIZE"] for _ in jobs["windows"]["strategy"]["matrix"]["msystem"]
+                   for part in windows_parts() if self.stores("windows", "push", True, part=part)]
+        stored.append(jobs["bench"]["env"]["CCACHE_MAXSIZE"])
+        self.assertLessEqual(3 * sum(int(size.removesuffix("M")) for size in stored), github_keeps_in_mb, stored)
+
+    def test_every_sanitizer_entry_has_the_same_packages_and_steps_so_their_lists_of_tests_agree(self) -> None:
+        def steps_of(entry: str) -> list[str]:
+            return [step.get("name", step.get("uses")) for step in workflow()["jobs"]["linux"]["steps"]
+                    if step.get("name") != SAVE_THE_CACHE
+                    and for_entry(step.get("if", "True").replace("failure()", "False")
+                                  .replace("hashFiles('tidy.sarif')", "''"), entry)]
+
+        first, *others = sanitizer_entries()
+        self.assertIn(sanitizer_step()["name"], steps_of(first))
+        for entry in others:
+            with self.subTest(entry=entry):
+                self.assertEqual(steps_of(entry), steps_of(first))
+                self.assertEqual(installed_by(entry), installed_by(first))
 
     def test_no_step_replaces_the_cache_limit_of_its_entry(self) -> None:
         for step in workflow()["jobs"]["linux"]["steps"]:
@@ -667,6 +693,17 @@ class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
             self.assertEqual(stored, [entry for entry in main_linux_entries()
                                       if entry not in sanitizer_entries()[1:] + build_entries()[1:]])
             self.assertEqual([part for part in windows_parts() if self.stores("windows", "push", many, part=part)], [1])
+
+    def test_a_sanitizer_part_cancelled_in_its_tests_has_already_stored_what_it_compiled(self) -> None:
+        steps = workflow()["jobs"]["linux"]["steps"]
+        saves = [i for i, step in enumerate(steps) if str(step.get("uses", "")).startswith("actions/cache/save@")]
+        builds = [i for i, step in enumerate(steps) if "cmake --build --preset asan" in step.get("run", "")]
+        tests = [i for i, step in enumerate(steps) if "ctest --preset asan" in step.get("run", "")]
+        self.assertEqual([len(saves), len(builds), len(tests)], [1, 1, 1])
+        self.assertLess(builds[0], saves[0])
+        self.assertLess(saves[0], tests[0])
+        self.assertEqual(steps[builds[0]]["if"], steps[tests[0]]["if"])
+        self.assertNotRegex(steps[tests[0]]["if"], r"always\(|cancelled\(|failure\(")
 
     def test_a_pull_request_and_a_train_store_a_cache_only_after_compiling_much(self) -> None:
         for event, ref in (("pull_request", ""), ("push", TRAIN_REF)):
@@ -708,6 +745,78 @@ class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
                 self.assertEqual(windows_watch.main_state(red), "red")
                 self.assertEqual(windows_watch.failures(red), [(broken, step)])
                 self.assertFalse(windows_watch.is_infra(step))
+
+
+COMPILES = re.compile(r"cmake --build|cmake --workflow|tidy_changed\.py")
+
+
+def steps_that_ran(entry: str, event: str = "push", breaks_in: str = "", ends: str = "failure") -> list[str]:
+    status, ran = "success", []
+    for step in workflow()["jobs"]["linux"]["steps"]:
+        condition = step.get("if", "1 == 1").strip().removeprefix("${{").removesuffix("}}")
+        if not re.search(r"\b(success|failure|cancelled|always)\(\)", condition):
+            condition = f"success() && ({condition})"
+        for name, value in {"success()": status == "success", "failure()": status == "failure",
+                            "cancelled()": status == "cancelled", "always()": True,
+                            "hashFiles('tidy.sarif')": "", "steps.compiled.outputs.many": "true"}.items():
+            condition = condition.replace(name, repr(value))
+        if for_entry_on(condition, entry, event):
+            does = step.get("run", "") + str(step.get("uses", ""))
+            ran.append(does)
+            if breaks_in and breaks_in in does:
+                status = ends
+    return ran
+
+
+def for_entry_on(condition: str, entry: str, event: str) -> object:
+    return evaluate(condition.replace("matrix.check", repr(entry)), "main", event, ref="refs/heads/main")
+
+
+@NEEDS_YAML
+class ASanitizerPartThatStopsEarlyTests(unittest.TestCase):
+    BUILD, SAVE, TEST = "cmake --build --preset asan", "actions/cache/save@", "ctest --preset asan"
+
+    def order(self, entry: str, **run: str) -> list[str]:
+        return [what for does in steps_that_ran(entry, **run) for what in (self.BUILD, self.SAVE, self.TEST)
+                if what in does]
+
+    def test_the_part_that_stores_keeps_its_cache_however_its_tests_end(self) -> None:
+        for ends in ("success", "failure", "cancelled"):
+            with self.subTest(ends=ends):
+                self.assertEqual(self.order("sanitizers-1", breaks_in=self.TEST, ends=ends),
+                                 [self.BUILD, self.SAVE, self.TEST])
+
+    def test_a_build_that_fails_stores_what_it_compiled_and_runs_no_test(self) -> None:
+        self.assertEqual(self.order("sanitizers-1", breaks_in=self.BUILD), [self.BUILD, self.SAVE])
+
+    def test_a_build_that_runs_out_of_time_stores_nothing_and_runs_no_test(self) -> None:
+        self.assertEqual(self.order("sanitizers-1", breaks_in=self.BUILD, ends="cancelled"), [self.BUILD])
+
+    def test_a_part_that_stores_nothing_still_runs_its_tests(self) -> None:
+        for entry in sanitizer_entries():
+            with self.subTest(entry=entry):
+                self.assertEqual(self.order(entry, event="workflow_dispatch"), [self.BUILD, self.TEST])
+                if entry != "sanitizers-1":
+                    self.assertEqual(self.order(entry), [self.BUILD, self.TEST])
+
+    def test_every_entry_has_compiled_everything_before_it_stores_its_cache(self) -> None:
+        for entry in main_linux_entries():
+            with self.subTest(entry=entry):
+                ran = steps_that_ran(entry)
+                compiled = [i for i, does in enumerate(ran) if COMPILES.search(does)]
+                self.assertTrue(compiled)
+                self.assertTrue(all(compiled[-1] < i for i, does in enumerate(ran) if self.SAVE in does), ran)
+
+    def test_a_rerun_restores_what_the_first_attempt_stored_and_stores_under_a_key_of_its_own(self) -> None:
+        steps = {s["name"]: s["with"] for s in workflow()["jobs"]["linux"]["steps"]
+                 if str(s.get("uses", "")).startswith("actions/cache/")}
+        restore, save = steps["Restore the compiler cache"], steps[SAVE_THE_CACHE]
+        first = cache_key("sanitizers-1", save["key"])
+        again = cache_key("sanitizers-1", save["key"].replace("github.run_attempt", "'2'"))
+        self.assertNotEqual(first, again)
+        for entry in sanitizer_entries():
+            with self.subTest(entry=entry):
+                self.assertTrue(first.startswith(cache_key(entry, restore["restore-keys"])))
 
 
 if __name__ == "__main__":

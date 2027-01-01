@@ -1545,7 +1545,7 @@ TEST_CASE("with path planning off a shuttle comes back from its refuge round the
         auto blueprint = load_blueprint(test::showcase_blueprint("corridor-passing"));
         for (auto &mover : blueprint.movers) {
             mover.position.x += (float(rng() % 2001) / 1000 - 1) * 130;
-            rng();
+            (void)rng();
         }
         Simulation simulation(blueprint);
         simulation.set_workload(false);
