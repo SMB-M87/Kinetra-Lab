@@ -25,6 +25,7 @@
 #include <kinetra/simulation/state_text.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -3289,4 +3290,237 @@ TEST_CASE("with path planning off a mover that stepped aside drives straight whe
     const Vec2 clear{1700, 1100}, walled{300, 700};
     CHECK(detail::plan_route(floor, fleet, motion, 1, clear) == std::vector{clear});
     CHECK(detail::plan_route(floor, fleet, motion, 1, walled).size() > 1);
+}
+
+namespace {
+std::vector<Blueprint> shifted_shuttle_starts(unsigned set) {
+    const auto floor = load_blueprint(test::showcase_blueprint("corridor-passing"));
+    std::mt19937 rng(set);
+    const auto shift = [&rng] { return (float(rng() % 2001) / 1000 - 1) * 130; };
+    std::vector<Blueprint> starts(64, floor);
+    for (auto &start : starts)
+        for (auto &mover : start.movers) {
+            mover.position.x += shift();
+            mover.position.y += shift();
+        }
+    return starts;
+}
+
+MotionSettings with_planning(bool path_planning, bool reservations) {
+    auto motion = test::with_planner_off();
+    motion.path_planning = path_planning;
+    motion.planning.reservations = reservations;
+    return motion;
+}
+
+class ShuttlePair {
+  public:
+    ShuttlePair(const Blueprint &start, const MotionSettings &motion) : simulation(start) {
+        simulation.set_workload(false);
+        simulation.configure_motion(motion);
+        for (const std::size_t i : {0U, 1U})
+            ends_[i][0] = simulation.fleet().movers[i].body.position;
+        REQUIRE(simulation.shuttle(0, {1900, 700}));
+        REQUIRE(simulation.shuttle(1, {300, 700}));
+        for (const std::size_t i : {0U, 1U})
+            ends_[i][1] = simulation.fleet().movers[i].destination;
+        simulation.run();
+    }
+
+    void tick() {
+        simulation.tick();
+        for (const std::size_t i : {0U, 1U}) {
+            const auto &mover = simulation.fleet().movers[i];
+            if (mover.goal_source != GoalKind::manual || !mover.moving())
+                continue;
+            const std::size_t heading = kinetra::distance(mover.destination, ends_[i][1]) <
+                                                kinetra::distance(mover.destination, ends_[i][0])
+                                            ? 1
+                                            : 0;
+            turns[i] += heading == heading_[i] ? 0U : 1U;
+            heading_[i] = heading;
+        }
+    }
+
+    void run(double seconds) {
+        const double until = simulation.time() + seconds;
+        while (simulation.time() < until)
+            tick();
+    }
+
+    bool both_turn_within(double seconds) {
+        const auto before = turns;
+        run(seconds);
+        return turns[0] > before[0] && turns[1] > before[1];
+    }
+
+    Vec2 end(std::size_t mover) const { return ends_[mover][heading_[mover]]; }
+
+    bool makes_way(std::size_t mover) const {
+        return simulation.fleet().movers[mover].goal_source == GoalKind::making_way;
+    }
+
+    std::optional<std::size_t> home_alone() const {
+        const auto &movers = simulation.fleet().movers;
+        for (const std::size_t i : {0U, 1U})
+            if (stands_on(movers[i], end(i)) && movers[1 - i].moving())
+                return i;
+        return std::nullopt;
+    }
+
+    bool shuts_its_partner_in(std::size_t home) const {
+        auto held = *this;
+        held.simulation.toggle_mover(home);
+        held.run(30);
+        return held.simulation.fleet().movers[1 - home].moving();
+    }
+
+    Simulation simulation;
+    std::array<std::size_t, 2> turns{};
+
+  private:
+    std::array<std::array<Vec2, 2>, 2> ends_{};
+    std::array<std::size_t, 2> heading_{1, 1};
+};
+
+struct ShutIn {
+    ShuttlePair pair;
+    std::size_t home, partner;
+};
+
+ShutIn a_shuttle_shut_in_by_its_partner_at_home(bool path_planning, bool reservations) {
+    const std::size_t start = reservations ? 2 : 26;
+    ShuttlePair pair(shifted_shuttle_starts(1808)[start], with_planning(path_planning, reservations));
+    std::optional<std::size_t> home;
+    while (true) {
+        REQUIRE(pair.simulation.time() < 30);
+        const auto before = std::exchange(home, pair.home_alone());
+        if (home && home != before && pair.shuts_its_partner_in(*home))
+            break;
+        pair.tick();
+    }
+    const auto &mover = pair.simulation.fleet().movers[*home];
+    REQUIRE(pair.simulation.shuttle().contains(*home));
+    REQUIRE(stands_on(mover, mover.parking));
+    return {pair, *home, 1 - *home};
+}
+
+struct PlanningCase {
+    bool path_planning, reservations;
+};
+constexpr std::array planning_cases{PlanningCase{false, false}, PlanningCase{true, false},
+                                    PlanningCase{true, true}};
+}
+
+TEST_CASE("a shuttle at home that shuts its partner in makes way, comes home, and then both turn") {
+    for (const auto [path_planning, reservations] : planning_cases) {
+        CAPTURE(path_planning);
+        CAPTURE(reservations);
+        auto [pair, home, partner] = a_shuttle_shut_in_by_its_partner_at_home(path_planning, reservations);
+        const Vec2 place = pair.end(home), goal = pair.end(partner);
+        const auto turns = pair.turns;
+        bool made_way = false, arrived = false, came_home = false;
+        const double until = pair.simulation.time() + 30;
+        while (pair.turns == turns && pair.simulation.time() < until) {
+            pair.tick();
+            made_way |= pair.makes_way(home);
+            arrived |= stands_on(pair.simulation.fleet().movers[partner], goal);
+            came_home |= made_way && stands_on(pair.simulation.fleet().movers[home], place);
+            REQUIRE(pair.simulation.shuttle().contains(home));
+            REQUIRE(pair.simulation.shuttle().contains(partner));
+        }
+        CHECK(made_way);
+        CHECK(arrived);
+        CHECK(came_home);
+        CHECK(pair.turns == std::array{turns[0] + 1, turns[1] + 1});
+        CHECK(pair.simulation.motion().collisions() == 0);
+    }
+}
+
+TEST_CASE("two shuttles of which one shut the other in keep turning for two minutes, whatever plans them") {
+    const auto start = shifted_shuttle_starts(1808)[26];
+    for (const auto [path_planning, reservations] : planning_cases) {
+        CAPTURE(path_planning);
+        CAPTURE(reservations);
+        ShuttlePair pair(start, with_planning(path_planning, reservations));
+        for (const int from : {0, 30, 60, 90}) {
+            CAPTURE(from);
+            CHECK(pair.both_turn_within(30));
+        }
+        CHECK(pair.simulation.motion().collisions() == 0);
+    }
+}
+
+TEST_CASE("two shuttles still turn after a minute and a half from 128 shifted starts, whatever plans them" *
+          doctest::test_suite("long")) {
+    for (const unsigned set : {1808U, 1968U}) {
+        CAPTURE(set);
+        const auto starts = shifted_shuttle_starts(set);
+        for (const auto [path_planning, reservations] : planning_cases) {
+            CAPTURE(path_planning);
+            CAPTURE(reservations);
+            for (std::size_t start = 0; start < starts.size(); ++start) {
+                CAPTURE(start);
+                ShuttlePair pair(starts[start], with_planning(path_planning, reservations));
+                pair.run(90);
+                CHECK(pair.both_turn_within(30));
+            }
+        }
+    }
+}
+
+TEST_CASE("a shuttle that is away from home to make way goes on from a snapshot as the run does") {
+    for (const auto [path_planning, reservations] : planning_cases) {
+        CAPTURE(path_planning);
+        CAPTURE(reservations);
+        auto [pair, home, partner] = a_shuttle_shut_in_by_its_partner_at_home(path_planning, reservations);
+        const Vec2 place = pair.end(home);
+        const auto turns = pair.turns;
+        const double until = pair.simulation.time() + 30;
+        std::size_t away = 0;
+        bool drives_off = false, waits = false, drives_home = false;
+        while (pair.turns == turns && pair.simulation.time() < until) {
+            pair.tick();
+            if (!pair.makes_way(home))
+                continue;
+            const auto &mover = pair.simulation.fleet().movers[home];
+            const bool returns = kinetra::distance(mover.destination, place) < 1;
+            drives_off |= mover.moving() && !returns;
+            waits |= !mover.moving();
+            drives_home |= mover.moving() && returns;
+            const auto text = stored(pair.simulation);
+            std::istringstream in(text);
+            REQUIRE(stored(Simulation::restored(in)) == text);
+            if (away++ % 50 == 0)
+                goes_on_after_a_snapshot(pair.simulation);
+        }
+        CHECK(away > 0);
+        CHECK(drives_off);
+        CHECK(waits);
+        CHECK(drives_home);
+    }
+}
+
+TEST_CASE("a floor change while a shuttle makes way for its partner leaves both turning") {
+    for (const auto [path_planning, reservations] : planning_cases) {
+        CAPTURE(path_planning);
+        CAPTURE(reservations);
+        auto [pair, home, partner] = a_shuttle_shut_in_by_its_partner_at_home(path_planning, reservations);
+        const auto turns = pair.turns;
+        const double until = pair.simulation.time() + 30;
+        std::size_t away = 0;
+        while (pair.turns == turns && pair.simulation.time() < until) {
+            pair.tick();
+            if (!pair.makes_way(home) || away++ % 100 != 0)
+                continue;
+            CAPTURE(pair.simulation.time());
+            auto changed = pair;
+            changed.simulation = with_one_row_more(pair.simulation);
+            CHECK(changed.both_turn_within(30));
+            CHECK(changed.simulation.shuttle().contains(home));
+            CHECK(changed.simulation.shuttle().contains(partner));
+            CHECK(changed.simulation.motion().collisions() == 0);
+        }
+        CHECK(away > 100);
+    }
 }
