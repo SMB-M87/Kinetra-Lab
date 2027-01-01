@@ -799,6 +799,60 @@ TEST_CASE("a mover away from its hand goal goes back to it when planning, speed 
     }
 }
 
+TEST_CASE("a mover away from its hand goal goes back to it once FORCE is back from a fall on the way") {
+    const auto away = on_the_way_to_its_refuge();
+    for (const double force : {1., 1e-40}) {
+        CAPTURE(force);
+        auto simulation = away;
+        auto motion = new_default();
+        motion.acceleration_limit = force;
+        REQUIRE_NOTHROW(simulation.configure_motion(motion));
+        auto again = restored(stored(simulation));
+        REQUIRE_NOTHROW(tick(simulation, 1));
+        REQUIRE_NOTHROW(tick(again, 1));
+        CHECK(stored(again) == stored(simulation));
+        CHECK(simulation.fleet().left_goal(0) == Vec2{1300, 300});
+        simulation.configure_motion(new_default());
+        while (simulation.time() < 40 &&
+               !(at_rest(simulation.fleet().movers[0]) && at_rest(simulation.fleet().movers[1])))
+            simulation.tick();
+        rests_on(simulation, 0, {1300, 300});
+        rests_on(simulation, 1, {2500, 300});
+    }
+}
+
+TEST_CASE("a mover pressed against the edge of the floor at a low FORCE arrives once FORCE is back, whatever "
+          "was planned again there") {
+    for (const bool planned_again : {false, true})
+        for (const double force : {100., 5., 1.}) {
+            CAPTURE(planned_again);
+            CAPTURE(force);
+            const Vec2 goal{900, 61.5f};
+            Simulation simulation(open_floor({2600, 800}, Model::apm4220, {{300, 700}}));
+            simulation.set_workload(false);
+            auto motion = new_default();
+            simulation.configure_motion(motion);
+            REQUIRE(simulation.move_to(0, goal));
+            simulation.run();
+            while (simulation.fleet().movers[0].body.position.y > 250) {
+                REQUIRE(simulation.time() < 10);
+                simulation.tick();
+            }
+            motion.acceleration_limit = force;
+            simulation.configure_motion(motion);
+            tick(simulation, 1.5);
+            if (planned_again) {
+                motion.heatmap = !motion.heatmap;
+                simulation.configure_motion(motion);
+            }
+            CHECK(simulation.fleet().movers[0].moving());
+            motion.acceleration_limit = new_default().acceleration_limit;
+            simulation.configure_motion(motion);
+            tick(simulation, 20);
+            rests_on(simulation, 0, goal);
+        }
+}
+
 TEST_CASE("two left goals are stored with a change of steps, a changed floor and a failure still to come") {
     auto simulation = two_movers_making_room();
     auto floor = simulation.blueprint();
