@@ -28,7 +28,7 @@ void SnapshotBodies::run(MotionTick &tick) {
     }
     const float cell = std::max(tick.goals.floor.cell_size().x, tick.goals.floor.cell_size().y);
     if (!index_ || index_cell_ != cell) {
-        index_.emplace(cell);
+        index_.emplace(cell, OversizedQuery::scanned);
         index_cell_ = cell;
     }
     index_->rebuild(boxes);
