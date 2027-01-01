@@ -3709,6 +3709,34 @@ TEST_CASE("with path planning off a parked mover and the one that passes it get 
     }
 }
 
+TEST_CASE(
+    "with path planning off a shuttle goes round its partner that waits at its far end, and both turn") {
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    const std::vector<Vec2> starts{{300, 500}, {1100, 300}}, ends{{1900, 500}, {1100, 500}};
+    Blueprint floor;
+    floor.name = "a shuttle that ends on the way of its partner";
+    floor.dimension = {2200, 1000};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    for (const Vec2 start : starts)
+        floor.movers.push_back({std::to_string(floor.movers.size()), Model::apm4220, start - half});
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    simulation.configure_motion(test::with_planner_off());
+    for (const std::size_t i : {0U, 1U})
+        REQUIRE(simulation.shuttle(i, ends[i]));
+    simulation.run();
+    const auto &movers = simulation.fleet().movers;
+    tick_until(simulation, [&] { return stands_on(movers[1], ends[1]); });
+    REQUIRE(straight_way_hits(simulation, 0, 1));
+    tick_until(simulation, [&] { return stands_on(movers[0], ends[0]); });
+    CHECK(stands_on(movers[1], ends[1]));
+    tick_until(simulation,
+               [&] { return stands_on(movers[0], starts[0]) && stands_on(movers[1], starts[1]); });
+    CHECK(simulation.motion().collisions() == 0);
+}
+
 TEST_CASE("with path planning off a blocked mover goes round mover and wall, whichever way the floor lies") {
     const std::vector<std::function<Vec2(Vec2)>> ways{
         [](Vec2 p) { return p; }, [](Vec2 p) { return Vec2{2200 - p.x, p.y}; },
