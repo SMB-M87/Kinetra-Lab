@@ -3234,7 +3234,7 @@ TEST_CASE("with path planning off a parked mover that came home from its refuge 
     const auto &mover = simulation.fleet().movers[0];
     drive_until(simulation, [&] { return mover.goal_source == GoalKind::making_way; });
     drive_until(simulation, [&] { return mover.goal_source != GoalKind::making_way; });
-    REQUIRE(kinetra::distance(mover.body.position, mover.parking) < 1);
+    REQUIRE(stands_on(mover, mover.parking));
     REQUIRE(simulation.move_to(0, {1900, 900}));
     REQUIRE(wall_before_goal(simulation, 0));
     CHECK(corners_ahead(simulation, 0) == 0);
