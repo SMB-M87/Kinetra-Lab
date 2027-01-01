@@ -1336,7 +1336,7 @@ class SealedPassage {
         for (std::uint64_t tick = 0; tick < ticks; ++tick) {
             ++now_;
             auto now = goals();
-            make_way_.observe(now, graph);
+            make_way_.observe(now, graph, {});
             make_way_.update(now, {}, shuttle_, stalls_);
         }
     }
