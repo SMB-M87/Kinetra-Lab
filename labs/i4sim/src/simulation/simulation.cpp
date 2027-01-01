@@ -197,6 +197,12 @@ void Simulation::configure_motion(MotionSettings settings) {
         auto goals_now = goals();
         make_way_.forget_waits(goals_now);
     }
+    if (!plans_drive(motion_))
+        for (std::size_t i = 0; i < fleet_.movers.size(); ++i)
+            if (const auto left = fleet_.left_goal(i)) {
+                goals().resume(fleet_.movers[i], *left);
+                fleet_.movers[i].goal_source = GoalKind::manual;
+            }
     if (motion_.planning.assignment == WorkAssignment::nearest)
         production_.forget_matching();
     if (parking_ends) {
@@ -212,7 +218,7 @@ void Simulation::configure_motion(MotionSettings settings) {
         else if (m.moving() && m.goal_source != GoalKind::making_way &&
                  (routes_change || (m.detour && !in_force.route_recovery))) {
             const auto goal = m.goal_source;
-            goals().set(m, m.destination);
+            goals().resume(m, m.destination);
             m.goal_source = goal;
         }
     }

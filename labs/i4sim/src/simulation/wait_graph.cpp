@@ -63,8 +63,15 @@ WaitForGraph wait_graph(const Fleet &fleet, const Traffic &traffic, const Predic
                         const Planning *planning) {
     WaitForGraph graph(fleet.movers.size());
     for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
-        if (!stands_on_its_way(fleet.movers[i], motion) || (planning && planning->waits_until_departure(i)))
+        if (planning && planning->waits_until_departure(i))
             continue;
+        if (!stands_on_its_way(fleet.movers[i], motion)) {
+            if (planning && stands_with_a_goal(fleet.movers[i], motion))
+                if (const auto holder = nearest_on_route(fleet, motion, i);
+                    holder && fleet.movers[*holder].goal_source == GoalKind::manual)
+                    graph.add_wait(i, *holder);
+            continue;
+        }
         const auto wait_for = [&](std::optional<std::size_t> holder) {
             if (holder && *holder != i)
                 graph.add_wait(i, *holder);

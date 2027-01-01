@@ -228,6 +228,26 @@ void restore_fleet(StateReader &in, Fleet &fleet, std::size_t zones, bool planne
     in.end_line();
 }
 
+void store_left_goals(StateWriter &out, const Fleet &fleet) {
+    out.line("left_goals") << fleet.movers.size();
+    for (std::size_t i = 0; i < fleet.movers.size(); ++i)
+        out << fleet.left_goal(i);
+}
+void restore_left_goals(StateReader &in, Fleet &fleet, const FloorPlan &floor) {
+    fleet.left_goals.assign(in.count("left_goals"), std::nullopt);
+    check_count(fleet.left_goals.size(), fleet.movers.size(), "left goal");
+    for (std::size_t i = 0; i < fleet.movers.size(); ++i) {
+        in >> fleet.left_goals[i];
+        if (const auto &left = fleet.left_goals[i];
+            left && (fleet.movers[i].goal_source != GoalKind::making_way || !kinetra::finite(*left) ||
+                     floor.grid().cell(*left) < 0))
+            throw std::runtime_error("i4sim state: a left goal that no mover can return to");
+    }
+    in.end_line();
+    if (!fleet.any_left_goal())
+        throw std::runtime_error("i4sim state: left goals without one");
+}
+
 void FloorPlan::store_state(StateWriter &out) const {
     grid_.store_state(out);
     out.list("presence", presence_);
