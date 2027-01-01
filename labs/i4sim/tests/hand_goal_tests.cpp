@@ -799,6 +799,28 @@ TEST_CASE("a mover away from its hand goal goes back to it when planning, speed 
     }
 }
 
+TEST_CASE("a mover away from its hand goal goes back to it once FORCE is back from a fall on the way") {
+    const auto away = on_the_way_to_its_refuge();
+    for (const double force : {1., 1e-40}) {
+        CAPTURE(force);
+        auto simulation = away;
+        auto motion = new_default();
+        motion.acceleration_limit = force;
+        REQUIRE_NOTHROW(simulation.configure_motion(motion));
+        auto again = restored(stored(simulation));
+        REQUIRE_NOTHROW(tick(simulation, 1));
+        REQUIRE_NOTHROW(tick(again, 1));
+        CHECK(stored(again) == stored(simulation));
+        CHECK(simulation.fleet().left_goal(0) == Vec2{1300, 300});
+        simulation.configure_motion(new_default());
+        while (simulation.time() < 40 &&
+               !(at_rest(simulation.fleet().movers[0]) && at_rest(simulation.fleet().movers[1])))
+            simulation.tick();
+        rests_on(simulation, 0, {1300, 300});
+        rests_on(simulation, 1, {2500, 300});
+    }
+}
+
 TEST_CASE("two left goals are stored with a change of steps, a changed floor and a failure still to come") {
     auto simulation = two_movers_making_room();
     auto floor = simulation.blueprint();
