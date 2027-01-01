@@ -636,6 +636,31 @@ class TheSanitizerEntriesInARunOfMainTests(unittest.TestCase):
             with self.subTest(parts=parts):
                 self.assertEqual(len({for_entry(env["CCACHE_MAXSIZE"], entry) for entry in parts}), 1)
 
+    def test_the_caches_of_three_runs_of_main_fit_in_what_github_keeps(self) -> None:
+        github_keeps_in_mb = 10_000
+        jobs = workflow()["jobs"]
+        limit = jobs["linux"]["env"]["CCACHE_MAXSIZE"]
+        stored = [str(for_entry(limit, entry)) for entry in main_linux_entries()
+                  if self.stores("linux", "push", True, check=entry)]
+        stored += [jobs["windows"]["env"]["CCACHE_MAXSIZE"] for _ in jobs["windows"]["strategy"]["matrix"]["msystem"]
+                   for part in windows_parts() if self.stores("windows", "push", True, part=part)]
+        stored.append(jobs["bench"]["env"]["CCACHE_MAXSIZE"])
+        self.assertLessEqual(3 * sum(int(size.removesuffix("M")) for size in stored), github_keeps_in_mb, stored)
+
+    def test_every_sanitizer_entry_has_the_same_packages_and_steps_so_their_lists_of_tests_agree(self) -> None:
+        def steps_of(entry: str) -> list[str]:
+            return [step.get("name", step.get("uses")) for step in workflow()["jobs"]["linux"]["steps"]
+                    if step.get("name") != SAVE_THE_CACHE
+                    and for_entry(step.get("if", "True").replace("failure()", "False")
+                                  .replace("hashFiles('tidy.sarif')", "''"), entry)]
+
+        first, *others = sanitizer_entries()
+        self.assertIn(sanitizer_step()["name"], steps_of(first))
+        for entry in others:
+            with self.subTest(entry=entry):
+                self.assertEqual(steps_of(entry), steps_of(first))
+                self.assertEqual(installed_by(entry), installed_by(first))
+
     def test_no_step_replaces_the_cache_limit_of_its_entry(self) -> None:
         for step in workflow()["jobs"]["linux"]["steps"]:
             with self.subTest(step=step.get("name", step.get("uses"))):
