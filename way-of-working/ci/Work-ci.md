@@ -16,7 +16,7 @@ Every change to this project is checked by GitHub's computers before it is merge
 
 [Documentation index](Home) · [Agent rules](Work-agent-guide) · [Windows](Shared-windows) · [CI tools](Tools-ci) · [Release tools](Tools-release)
 
-Subpages: [What a pull request must pass](Work-ci-gate) · [The build jobs](Work-ci-jobs) · [After a merge](Work-ci-site) · [Release and video workflows](Work-ci-release) · [Housekeeping workflows](Work-ci-housekeeping)
+Subpages: [What a pull request must pass](Work-ci-gate) · [The build jobs](Work-ci-jobs) · [Compiler caches](Work-ci-gate-caches) · [After a merge](Work-ci-site) · [Release and video workflows](Work-ci-release) · [Housekeeping workflows](Work-ci-housekeeping)
 
 ## The way of a change
 

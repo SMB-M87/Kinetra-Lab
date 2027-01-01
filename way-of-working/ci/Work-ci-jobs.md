@@ -32,12 +32,12 @@ All parts of a job run side by side, and one that fails does not stop the others
 
 ## linux
 
-Six parts, on Ubuntu 24.04 with the compiler that comes with it. Each has its own machine; the build has two, and the sanitizers have five:
+Six parts, on Ubuntu 24.04 with the compiler that comes with it. Each has its own machine; the build has two, and the sanitizers have six:
 
 - **build** builds everything and runs the tests. The entries `build-1` and `build-2` each build all of it and run half of the tests. The labs draw with software, so no graphics card is needed. The first also checks the formatting, and that tests get their keys and clicks from a [made-up input](https://github.com/SMB-M87/Kinetra/wiki/Tools-testing#rules-for-tests) and never from the real machine. At the end each checks for its own half that [no quick test has become slow](Work-agent-guide-verification-quick#the-check-in-ci).
 - **headless** builds the logic without a window and runs its tests.
 - **clang-tidy** looks for likely mistakes in the C++ files that changed ([clang-tidy](Tools-tidy)).
-- **sanitizers** runs the tests in a build that watches every access to memory and every index into a standard container. The second check is needed because a write past the end of an array can land in the next member of the same object, which is valid memory. Both find faults that otherwise may do no visible harm for a long time. The entries `sanitizers-1` to `sanitizers-5` each build everything and run a fifth of the tests.
+- **sanitizers** runs the tests in a build that watches every access to memory and every index into a standard container. The second check is needed because a write past the end of an array can land in the next member of the same object, which is valid memory. Both find faults that otherwise may do no visible harm for a long time. The entries `sanitizers-1` to `sanitizers-6` each build everything and run a sixth of the tests.
 - **fuzz** feeds i4sim's readers of factory floors with damaged files for 20 seconds. They may refuse such a file, but not crash.
 - **coverage** measures which lines the tests run ([coverage report](Tools-coverage)).
 
@@ -61,7 +61,7 @@ Three details matter here:
 
 Two builds on Windows, and both are required. One uses GCC (`UCRT64`), the other Clang (`CLANG64`), each with its own standard library. Each finds faults that the other lets pass. Both run on three machines, and each of those builds everything and runs [a third of the tests](#linux). [Windows](Shared-windows#continuous-integration) tells more about the choice.
 
-They run in MSYS2, which gives Windows the tools of Linux. MSYS2 always installs the newest compiler. A new one may therefore break a build that nobody touched, and that is meant to show in a pull request and not later. It also makes the [compiler cache](Work-ci-gate#caches-and-pinned-versions) useless until a run has stored a new one, so on such a day the Windows jobs take much longer.
+They run in MSYS2, which gives Windows the tools of Linux. MSYS2 always installs the newest compiler. A new one may therefore break a build that nobody touched, and that is meant to show in a pull request and not later. It also makes the [compiler cache](Work-ci-gate-caches) useless until a run has stored a new one, so on such a day the Windows jobs take much longer.
 
 Its servers stall now and then, so the installation is tried twice. The second try installs in *another folder*, because the first leaves a half-finished one behind and the setup refuses to install over it. Keep both steps the same apart from that folder.
 
