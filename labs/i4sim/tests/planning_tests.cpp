@@ -3623,3 +3623,28 @@ TEST_CASE(
             }
     }
 }
+
+TEST_CASE("a shuttle that breaks down on its way back gets past its partner that came home meanwhile") {
+    for (const bool path_planning : {false, true}) {
+        CAPTURE(path_planning);
+        auto [simulation, broken] = a_shuttle_on_its_way_back_round_the_corner(path_planning);
+        const std::size_t partner = 1 - broken;
+        const auto &movers = simulation.fleet().movers;
+        const Vec2 goal = movers[broken].destination, home = movers[partner].destination;
+        simulation.toggle_mover(broken);
+        for (int tick = 0; tick < 300; ++tick)
+            simulation.tick();
+        simulation.toggle_mover(broken);
+        REQUIRE(stands_on(movers[partner], home));
+        REQUIRE(arrives(simulation, broken, goal));
+        CHECK(arrives(simulation, partner, home));
+        const double arrived = simulation.time();
+        while (movers[broken].destination == goal && simulation.time() < arrived + 10)
+            simulation.tick();
+        CHECK(movers[broken].destination != goal);
+        CHECK(movers[partner].destination != home);
+        CHECK(simulation.shuttle().contains(broken));
+        CHECK(simulation.shuttle().contains(partner));
+        CHECK(simulation.motion().collisions() == 0);
+    }
+}
