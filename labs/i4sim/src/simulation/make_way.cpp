@@ -382,11 +382,10 @@ void return_to_hand_goal(Goals &goals, std::size_t index, Vec2 place, std::uint6
 
 class FactoryMakeWayWorld : public MakeWayWorld {
   public:
-    FactoryMakeWayWorld(Goals &goals, std::span<const Product> products, const Shuttle &shuttle,
-                        const StallDetector &stalls, std::span<std::optional<Wait>> waits,
+    FactoryMakeWayWorld(Goals &goals, std::span<const Product> products, const StallDetector &stalls,
+                        std::span<std::optional<Wait>> waits,
                         std::vector<std::optional<std::uint64_t>> &ended)
-        : goals_(goals), products_(products), shuttle_(shuttle), stalls_(stalls), waits_(waits),
-          ended_(ended) {}
+        : goals_(goals), products_(products), stalls_(stalls), waits_(waits), ended_(ended) {}
 
     MakeWayMover mover(std::size_t index) const override {
         const auto &m = goals_.fleet.movers[index];
@@ -424,7 +423,7 @@ class FactoryMakeWayWorld : public MakeWayWorld {
         const auto product = std::find_if(products_.begin(), products_.end(), [&](const Product &candidate) {
             return candidate.id == m.product;
         });
-        return MakeWayBlocker{*index, !coordinated(m) && !shuttle_.contains(*index) &&
+        return MakeWayBlocker{*index, !coordinated(m) &&
                                           (!m.product || (product != products_.end() &&
                                                           product->state != ProductState::processing))};
     }
@@ -540,7 +539,6 @@ class FactoryMakeWayWorld : public MakeWayWorld {
 
     Goals &goals_;
     std::span<const Product> products_;
-    const Shuttle &shuttle_;
     const StallDetector &stalls_;
     std::span<std::optional<Wait>> waits_;
     std::vector<std::optional<std::uint64_t>> &ended_;
@@ -1039,19 +1037,18 @@ void MakeWay::release_stranded(Goals &goals) {
     }
 }
 
-void MakeWay::update(Goals &goals, std::span<const Product> products, const Shuttle &shuttle,
+void MakeWay::update(Goals &goals, std::span<const Product> products, const Shuttle &,
                      const StallDetector &stalls) {
     release_stranded(goals);
-    FactoryMakeWayWorld world(goals, products, shuttle, stalls, waits_, ended_);
+    FactoryMakeWayWorld world(goals, products, stalls, waits_, ended_);
     lifecycle_.step(world, goals.fleet.movers.size(), goals.tick,
                     goals.motion.settings.make_way || on_graph(goals), settings(goals.motion));
     if (goals.motion.settings.planning.wait_for_graph)
         resolve_cycles(goals);
 }
 
-void MakeWay::cancel(Goals &goals, std::span<const Product> products, const Shuttle &shuttle,
-                     const StallDetector &stalls) {
-    FactoryMakeWayWorld world(goals, products, shuttle, stalls, waits_, ended_);
+void MakeWay::cancel(Goals &goals, std::span<const Product> products, const StallDetector &stalls) {
+    FactoryMakeWayWorld world(goals, products, stalls, waits_, ended_);
     lifecycle_.step(world, goals.fleet.movers.size(), goals.tick, false, settings(goals.motion));
 }
 }

@@ -295,7 +295,7 @@ GoalResult Simulation::shuttle(std::size_t index, Vec2 target) {
     return result;
 }
 void Simulation::turn_shuttle() {
-    for (const auto &leg : shuttle_.update(fleet_.movers, ticks_, steps_in(shuttle_pause_seconds, motion_)))
+    for (const auto &leg : shuttle_.update(goals(), steps_in(shuttle_pause_seconds, motion_)))
         if (!send_manual(leg.mover, leg.destination))
             shuttle_.leave(leg.mover);
 }
