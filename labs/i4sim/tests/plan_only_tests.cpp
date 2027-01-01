@@ -1136,6 +1136,39 @@ TEST_CASE("a mover whose goal is out of reach from here too keeps a claim that e
     CHECK(set.planning.check(set.fleet).conflicts == 0);
 }
 
+namespace {
+Blueprint corner_between_two_stops(Vec2 beside_its_goal) {
+    auto corner = open_floor({cell(0, 8), cell(5, 12), beside_its_goal});
+    corner.zones = {{"wall", {200, 2000}, {200, 200}}};
+    return corner;
+}
+}
+
+TEST_CASE("a mover stays out of a corner whose ways out are the goals of others, who go round it") {
+    const Vec2 goal = cell(0, 9), corner = cell(0, 12);
+    SetFloor set(corner_between_two_stops(goal + Vec2{8, 0}));
+    set.send(1, cell(1, 12));
+    set.send(2, goal);
+    set.step();
+    REQUIRE(set.plan(2).planned);
+    set.send(0, cell(0, 11));
+    bool into_the_corner = false;
+    const double sent = set.now;
+    while (set.fleet.movers[2].moving() && set.now < sent + 2) {
+        set.drive();
+        into_the_corner = into_the_corner || set.plan(2).claimed.back().to == corner;
+        REQUIRE(set.planning.check(set.fleet).conflicts == 0);
+    }
+    CHECK(set.caused(PlanCause::displaced) > 0);
+    CHECK_FALSE(into_the_corner);
+    CHECK(set.fleet.movers[2].body.position == goal);
+    while (set.fleet.movers[0].moving() && set.now < sent + 8) {
+        set.drive();
+        REQUIRE(set.planning.check(set.fleet).conflicts == 0);
+    }
+    CHECK(set.fleet.movers[0].body.position == cell(0, 11));
+}
+
 TEST_CASE("a mover that stands with a product blocks a way for some seconds, a parked mover for ever") {
     const Vec2 west = cell(2, 6), middle = cell(6, 6), east = cell(10, 6);
     for (const bool goes_on : {true, false}) {
