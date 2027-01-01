@@ -60,6 +60,12 @@ MotionSettings reciprocal(bool guaranteed) {
     return motion;
 }
 
+MotionSettings plain_reciprocal(bool guaranteed) {
+    auto motion = test::with_plain_reciprocal();
+    motion.geometry.guaranteed_avoidance = guaranteed;
+    return motion;
+}
+
 Simulation corridor(const MotionSettings &motion, std::optional<float> parked = std::nullopt) {
     auto blueprint = load_blueprint(test::showcase_blueprint("corridor-passing"));
     if (parked)
@@ -441,6 +447,23 @@ TEST_CASE("a wait behind a mover being processed is processing: over congestion,
 }
 
 TEST_CASE("a new goal ends a cycle, and the same pair standing on is a new one") {
+    auto simulation = corridor(plain_reciprocal(true));
+    Observed observed;
+    drive_until_head_on(simulation, observed);
+    for (int tick = 0; tick < 100; ++tick)
+        observed.tick(simulation);
+    REQUIRE(observed.planning.cycles().found == 1);
+    CHECK(observed.planning.cycles().longest_seconds == doctest::Approx(0.5));
+    REQUIRE(simulation.move_to(1, {320, 700}));
+    for (int tick = 0; tick < 60; ++tick)
+        observed.tick(simulation);
+    REQUIRE(simulation.wait_graph().cycles() == Cycles{{0, 1}});
+    CHECK(observed.planning.cycles().found == 2);
+    CHECK(observed.planning.cycles().late == 0);
+    CHECK(observed.planning.cycles().longest_seconds == doctest::Approx(0.505));
+}
+
+TEST_CASE("a new goal ends a cycle in a lane of two cells, and the same pair standing on is a new one") {
     auto simulation = test::swapping_in_a_two_cell_lane(test::with_planner_off());
     Observed observed;
     drive_until_head_on(simulation, observed);
@@ -458,6 +481,25 @@ TEST_CASE("a new goal ends a cycle, and the same pair standing on is a new one")
 }
 
 TEST_CASE("a cycle open for exactly the limit is not late, one tick more is, at whichever tick it closed") {
+    for (const int head_start : {0, 1, 2, 3, 5, 8, 13, 21, 34, 55}) {
+        CAPTURE(head_start);
+        auto simulation = corridor(plain_reciprocal(true));
+        Observed observed;
+        drive_until_head_on(simulation, observed);
+        for (int tick = 0; tick < head_start; ++tick)
+            observed.tick(simulation);
+        observed.planning.start(simulation, observed.flow.windows());
+        for (int tick = 0; tick < 201; ++tick)
+            observed.tick(simulation);
+        REQUIRE(observed.planning.cycles().found == 1);
+        CHECK(observed.planning.cycles().longest_seconds == doctest::Approx(1));
+        CHECK(observed.planning.cycles().late == 0);
+        observed.tick(simulation);
+        CHECK(observed.planning.cycles().late == 1);
+    }
+}
+
+TEST_CASE("a cycle in a lane of two cells is late one tick after the limit, at whichever tick it closed") {
     for (const int head_start : {0, 1, 2, 3, 5, 8, 13, 21, 34, 55}) {
         CAPTURE(head_start);
         auto simulation = test::swapping_in_a_two_cell_lane(test::with_planner_off());
@@ -723,6 +765,28 @@ TEST_CASE("with path planning off 64 shifted head-on pairs in a corridor all par
 }
 
 TEST_CASE("a cycle through a mover that is almost at its goal is resolved too") {
+    auto simulation = corridor(plain_reciprocal(true));
+    Observed observed;
+    drive_until_head_on(simulation, observed);
+    const Vec2 near = simulation.fleet().movers[0].body.position + Vec2{5, 0};
+    REQUIRE(simulation.move_to(0, near));
+    for (int tick = 0; tick < 600; ++tick)
+        simulation.tick();
+    REQUIRE(simulation.fleet().movers[0].moving());
+    REQUIRE_FALSE(stands(simulation, 0));
+    REQUIRE(stands(simulation, 1));
+    REQUIRE_FALSE(simulation.wait_graph().cycles().empty());
+    simulation.configure_motion(on_graph(simulation.motion_settings()));
+    for (int tick = 0; tick < 200 && yielding(simulation) == 0; ++tick)
+        simulation.tick();
+    CHECK(yielding(simulation) == 1);
+    CHECK(simulation.fleet().movers[0].destination == near);
+    for (int tick = 0; tick < 2000; ++tick)
+        simulation.tick();
+    CHECK(simulation.motion().collisions() == 0);
+}
+
+TEST_CASE("with path planning off a cycle through a mover that is almost at its goal is resolved") {
     auto simulation = corridor(test::with_planner_off());
     Observed observed;
     drive_until_head_on(simulation, observed);
@@ -1855,19 +1919,20 @@ Simulation on_two_lanes(float length, const std::vector<Vec2> &starts, const std
     return simulation;
 }
 
-Simulation yielding_into_a_third(const MotionSettings &motion = on_graph(reciprocal(true))) {
+Simulation yielding_into_a_third(const MotionSettings &motion = on_graph(plain_reciprocal(true))) {
     return on_two_lanes(1000, {{300, 300}, {100, 300}, {100, 100}, {700, 300}},
                         {{300, 100}, {900, 100}, {500, 100}, {100, 100}}, motion);
 }
 
 Simulation meeting_the_one_let_pass() {
     return on_two_lanes(1200, {{1100, 300}, {900, 300}, {700, 300}, {900, 100}, {1100, 100}},
-                        {{700, 300}, {500, 100}, {1100, 100}, {900, 100}, {100, 300}});
+                        {{700, 300}, {500, 100}, {1100, 100}, {900, 100}, {100, 300}},
+                        on_graph(plain_reciprocal(true)));
 }
 
 Simulation two_yield_to_one() {
-    return on_two_lanes(1200, {{100, 100}, {300, 300}, {700, 100}, {100, 300}},
-                        {{500, 100}, {300, 100}, {1100, 300}, {700, 300}}, test::with_planner_off());
+    return on_two_lanes(1200, {{900, 300}, {100, 100}, {1100, 100}, {500, 100}},
+                        {{700, 100}, {900, 300}, {100, 300}, {1100, 100}}, test::with_planner_off());
 }
 
 std::size_t most_yields_for_one(const Simulation &simulation) {
@@ -1883,6 +1948,20 @@ std::string stored(const Simulation &simulation) {
     simulation.store(out);
     return out.str();
 }
+
+std::uint64_t most_remedies_of_one_wait(const Simulation &simulation) {
+    std::uint64_t most = 0;
+    std::istringstream lines(stored(simulation));
+    for (std::string line; std::getline(lines, line);) {
+        if (!line.starts_with("wait 1 "))
+            continue;
+        std::istringstream words(line);
+        const std::vector<std::string> word{std::istream_iterator<std::string>(words), {}};
+        REQUIRE(word.size() > 5);
+        most = std::max<std::uint64_t>(most, std::stoull(word[word.size() - 5]));
+    }
+    return most;
+}
 }
 
 TEST_CASE("a cycle whose remedy runs into a third mover is tried again until its movers progress") {
@@ -1890,6 +1969,28 @@ TEST_CASE("a cycle whose remedy runs into a third mover is tried again until its
     Observed observed;
     for (int tick = 0; tick < 4000; ++tick)
         observed.tick(simulation);
+    CHECK(observed.planning.cycles().found > 0);
+    CHECK(observed.planning.cycles().late == 0);
+    CHECK(observed.planning.longest_standstill() < 1);
+    for (const auto &mover : simulation.fleet().movers)
+        CHECK_FALSE(mover.moving());
+    CHECK(simulation.motion().collisions() == 0);
+}
+
+TEST_CASE("with path planning off a cycle whose remedy runs into a third mover is tried again until its "
+          "movers progress") {
+    auto simulation =
+        on_two_lanes(1000, {{300, 300}, {900, 300}, {500, 100}, {700, 100}, {700, 300}},
+                     {{300, 100}, {500, 300}, {300, 300}, {500, 100}, {700, 100}}, test::with_planner_off());
+    Observed observed;
+    std::uint64_t remedies = 0, yields = 0;
+    for (int tick = 0; tick < 4000; ++tick) {
+        observed.tick(simulation);
+        remedies = std::max(remedies, most_remedies_of_one_wait(simulation));
+        yields += yielding(simulation);
+    }
+    CHECK_MESSAGE(remedies >= 2, "No wait ever got a second remedy");
+    CHECK(yields > 0);
     CHECK(observed.planning.cycles().found > 0);
     CHECK(observed.planning.cycles().late == 0);
     CHECK(observed.planning.longest_standstill() < 1);
@@ -1937,6 +2038,24 @@ TEST_CASE("a mover that meets the one being let pass yields to it too, and all r
     CHECK(simulation.motion().collisions() == 0);
 }
 
+TEST_CASE("with path planning off a mover that meets the one being let pass yields to it too, and all reach "
+          "their goal") {
+    auto simulation = on_two_lanes(1200, {{300, 300}, {700, 100}, {900, 300}},
+                                   {{1100, 300}, {500, 100}, {100, 300}}, test::with_planner_off());
+    Observed observed;
+    std::size_t most = 0;
+    for (int tick = 0; tick < 4000; ++tick) {
+        observed.tick(simulation);
+        most = std::max(most, most_yields_for_one(simulation));
+    }
+    CHECK(most == 2);
+    CHECK(observed.planning.cycles().found > 0);
+    CHECK(observed.planning.cycles().late == 0);
+    for (const auto &mover : simulation.fleet().movers)
+        CHECK_FALSE(mover.moving());
+    CHECK(simulation.motion().collisions() == 0);
+}
+
 namespace {
 void goes_on_after_a_snapshot(const Simulation &simulation) {
     CAPTURE(simulation.ticks());
@@ -1968,6 +2087,17 @@ bool rests(const Simulation &simulation) {
 }
 
 TEST_CASE("a snapshot while two movers yield to one goes on as the run does") {
+    auto simulation = meeting_the_one_let_pass();
+    std::size_t twice = 0;
+    for (int tick = 0; tick < 4000; ++tick) {
+        simulation.tick();
+        if (most_yields_for_one(simulation) == 2 && twice++ % 40 == 0)
+            goes_on_after_a_snapshot(simulation);
+    }
+    CHECK(twice > 0);
+}
+
+TEST_CASE("with path planning off a snapshot while two movers yield to one goes on as the run does") {
     auto simulation = two_yield_to_one();
     std::size_t twice = 0;
     for (int tick = 0; tick < 4000; ++tick) {
@@ -2015,7 +2145,7 @@ void goes_on_after_a_floor_change(const Simulation &simulation) {
 }
 
 TEST_CASE("a floor change during a yield and during a second yield lets every mover reach its own goal") {
-    auto simulation = two_yield_to_one();
+    auto simulation = meeting_the_one_let_pass();
     std::size_t during_one = 0, during_two = 0;
     for (int tick = 0; tick < 4000; ++tick) {
         simulation.tick();
@@ -2099,6 +2229,21 @@ TEST_CASE("a mover deleted during a yield, whichever one it is, leaves the other
 }
 
 TEST_CASE("a snapshot in the tick in which a yield has cleared goes on as the run does") {
+    auto simulation = meeting_the_one_let_pass();
+    std::size_t cleared = 0;
+    for (int tick = 0; tick < 4000; ++tick) {
+        simulation.tick();
+        if (std::ranges::any_of(simulation.fleet().yields,
+                                [](const auto &yield) { return yield && yield->cleared; })) {
+            ++cleared;
+            goes_on_after_a_snapshot(simulation);
+        }
+    }
+    CHECK(cleared > 0);
+}
+
+TEST_CASE(
+    "with path planning off a snapshot in the tick in which a yield has cleared goes on as the run does") {
     auto simulation = two_yield_to_one();
     std::size_t cleared = 0;
     for (int tick = 0; tick < 4000; ++tick) {
@@ -2113,6 +2258,21 @@ TEST_CASE("a snapshot in the tick in which a yield has cleared goes on as the ru
 }
 
 TEST_CASE("a snapshot while movers rest from their remedies goes on as the run does") {
+    auto simulation =
+        on_two_lanes(1000, {{300, 100}, {900, 100}, {900, 300}, {500, 300}},
+                     {{900, 100}, {100, 300}, {300, 100}, {500, 300}}, on_graph(plain_reciprocal(true)));
+    std::size_t resting = 0;
+    for (int tick = 0; tick < 6000 && resting < 4; ++tick) {
+        simulation.tick();
+        if (tick % 100 == 0 && rests(simulation)) {
+            ++resting;
+            goes_on_after_a_snapshot(simulation);
+        }
+    }
+    CHECK(resting > 0);
+}
+
+TEST_CASE("with path planning off a snapshot while movers rest from their remedies goes on as the run does") {
     auto simulation = two_yield_to_one();
     std::size_t resting = 0;
     for (int tick = 0; tick < 6000 && resting < 4; ++tick) {
