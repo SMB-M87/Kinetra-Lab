@@ -111,10 +111,13 @@ Simulation restored_state(const std::string &text) {
 }
 
 i4sim::MotionSettings graph_alone() {
-    i4sim::MotionSettings motion;
-    motion.profile = i4sim::SteeringProfile::reciprocal;
-    motion.geometry.guaranteed_avoidance = true;
-    motion.planning.wait_for_graph = true;
+    auto motion = i4sim::test::with_planner_off();
+    motion.numerics.route_ties_by_travel = false;
+    motion.planning = {.wait_for_graph = true,
+                       .detour_clearance = false,
+                       .assignment = i4sim::WorkAssignment::nearest,
+                       .reservations = false,
+                       .demand_parking = false};
     return motion;
 }
 

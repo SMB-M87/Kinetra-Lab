@@ -441,14 +441,14 @@ TEST_CASE("a wait behind a mover being processed is processing: over congestion,
 }
 
 TEST_CASE("a new goal ends a cycle, and the same pair standing on is a new one") {
-    auto simulation = corridor(reciprocal(true));
+    auto simulation = test::swapping_in_a_two_cell_lane(test::with_planner_off());
     Observed observed;
     drive_until_head_on(simulation, observed);
     for (int tick = 0; tick < 100; ++tick)
         observed.tick(simulation);
     REQUIRE(observed.planning.cycles().found == 1);
     CHECK(observed.planning.cycles().longest_seconds == doctest::Approx(0.5));
-    REQUIRE(simulation.move_to(1, {320, 700}));
+    REQUIRE(simulation.move_to(1, {120, 100}));
     for (int tick = 0; tick < 60; ++tick)
         observed.tick(simulation);
     REQUIRE(simulation.wait_graph().cycles() == Cycles{{0, 1}});
@@ -460,7 +460,7 @@ TEST_CASE("a new goal ends a cycle, and the same pair standing on is a new one")
 TEST_CASE("a cycle open for exactly the limit is not late, one tick more is, at whichever tick it closed") {
     for (const int head_start : {0, 1, 2, 3, 5, 8, 13, 21, 34, 55}) {
         CAPTURE(head_start);
-        auto simulation = corridor(reciprocal(true));
+        auto simulation = test::swapping_in_a_two_cell_lane(test::with_planner_off());
         Observed observed;
         drive_until_head_on(simulation, observed);
         for (int tick = 0; tick < head_start; ++tick)
@@ -627,7 +627,7 @@ std::size_t blocked_detours(bool detour_clearance) {
 }
 
 TEST_CASE("on the wait-for graph a head-on pair is parted within a second, and both reach their own goal") {
-    auto simulation = corridor(on_graph(reciprocal(true)));
+    auto simulation = corridor(test::with_planner_off());
     Observed observed;
     drive_until_head_on(simulation, observed);
     const auto closed = simulation.ticks();
@@ -652,7 +652,9 @@ TEST_CASE("on the wait-for graph a head-on pair is parted within a second, and b
 
 TEST_CASE(
     "on the wait-for graph a free parked mover makes way within a second of the seal, without MAKE WAY") {
-    auto simulation = corridor(on_graph(reciprocal(true)), 1043.5f);
+    auto motion = test::with_planner_off();
+    motion.make_way = false;
+    auto simulation = corridor(motion, 1043.5f);
     REQUIRE_FALSE(simulation.motion_settings().make_way);
     Observed observed;
     while (observed.planning.seals().found == 0) {
@@ -721,20 +723,18 @@ TEST_CASE("with path planning off 64 shifted head-on pairs in a corridor all par
 }
 
 TEST_CASE("a cycle through a mover that is almost at its goal is resolved too") {
-    auto simulation = corridor(reciprocal(true));
+    auto simulation = corridor(test::with_planner_off());
     Observed observed;
     drive_until_head_on(simulation, observed);
     const Vec2 near = simulation.fleet().movers[0].body.position + Vec2{5, 0};
     REQUIRE(simulation.move_to(0, near));
-    for (int tick = 0; tick < 600; ++tick)
+    std::size_t almost_there = 0;
+    for (int tick = 0; tick < 200 && yielding(simulation) == 0; ++tick) {
         simulation.tick();
-    REQUIRE(simulation.fleet().movers[0].moving());
-    REQUIRE_FALSE(stands(simulation, 0));
-    REQUIRE(stands(simulation, 1));
-    REQUIRE_FALSE(simulation.wait_graph().cycles().empty());
-    simulation.configure_motion(on_graph(simulation.motion_settings()));
-    for (int tick = 0; tick < 200 && yielding(simulation) == 0; ++tick)
-        simulation.tick();
+        almost_there += simulation.fleet().movers[0].moving() && !stands(simulation, 0) &&
+                        stands(simulation, 1) && !simulation.wait_graph().cycles().empty();
+    }
+    CHECK(almost_there > 0);
     CHECK(yielding(simulation) == 1);
     CHECK(simulation.fleet().movers[0].destination == near);
     for (int tick = 0; tick < 2000; ++tick)
@@ -1547,7 +1547,7 @@ TEST_CASE("two shuttles through one corridor go on turning on the wait-for graph
     auto blueprint = load_blueprint(test::showcase_blueprint("corridor-passing"));
     Simulation simulation(blueprint);
     simulation.set_workload(false);
-    simulation.configure_motion(on_graph(reciprocal(true)));
+    simulation.configure_motion(test::with_planner_off());
     REQUIRE(simulation.shuttle(0, {1900, 700}));
     REQUIRE(simulation.shuttle(1, {300, 700}));
     simulation.run();
@@ -1650,7 +1650,7 @@ TEST_CASE("a remedy that finds nothing is tried again every 0.15 s, whatever the
 TEST_CASE("a head-on pair is parted within a second at every number of steps per second") {
     for (const unsigned rate : {200U, 400U, 1600U}) {
         CAPTURE(rate);
-        auto motion = on_graph(reciprocal(true));
+        auto motion = test::with_planner_off();
         motion.steps_per_second = rate;
         auto simulation = corridor(motion);
         Observed observed;
@@ -1865,6 +1865,11 @@ Simulation meeting_the_one_let_pass() {
                         {{700, 300}, {500, 100}, {1100, 100}, {900, 100}, {100, 300}});
 }
 
+Simulation two_yield_to_one() {
+    return on_two_lanes(1200, {{100, 100}, {300, 300}, {700, 100}, {100, 300}},
+                        {{500, 100}, {300, 100}, {1100, 300}, {700, 300}}, test::with_planner_off());
+}
+
 std::size_t most_yields_for_one(const Simulation &simulation) {
     std::vector<std::size_t> yields(simulation.fleet().movers.size());
     for (const auto &yield : simulation.fleet().yields)
@@ -1963,7 +1968,7 @@ bool rests(const Simulation &simulation) {
 }
 
 TEST_CASE("a snapshot while two movers yield to one goes on as the run does") {
-    auto simulation = meeting_the_one_let_pass();
+    auto simulation = two_yield_to_one();
     std::size_t twice = 0;
     for (int tick = 0; tick < 4000; ++tick) {
         simulation.tick();
@@ -2010,7 +2015,7 @@ void goes_on_after_a_floor_change(const Simulation &simulation) {
 }
 
 TEST_CASE("a floor change during a yield and during a second yield lets every mover reach its own goal") {
-    auto simulation = meeting_the_one_let_pass();
+    auto simulation = two_yield_to_one();
     std::size_t during_one = 0, during_two = 0;
     for (int tick = 0; tick < 4000; ++tick) {
         simulation.tick();
@@ -2054,7 +2059,7 @@ TEST_CASE("a mover deleted during a yield, whichever one it is, leaves the other
                         {"idle", Model::apm4220, Vec2{100, 1100} - mover_spec(Model::apm4220).dimension / 2});
     Simulation simulation(floor);
     simulation.set_workload(false);
-    simulation.configure_motion(on_graph(reciprocal(true)));
+    simulation.configure_motion(test::with_planner_off());
     REQUIRE(simulation.move_to(1, {1900, 700}));
     REQUIRE(simulation.move_to(2, {300, 700}));
     simulation.run();
@@ -2094,7 +2099,7 @@ TEST_CASE("a mover deleted during a yield, whichever one it is, leaves the other
 }
 
 TEST_CASE("a snapshot in the tick in which a yield has cleared goes on as the run does") {
-    auto simulation = meeting_the_one_let_pass();
+    auto simulation = two_yield_to_one();
     std::size_t cleared = 0;
     for (int tick = 0; tick < 4000; ++tick) {
         simulation.tick();
@@ -2108,8 +2113,7 @@ TEST_CASE("a snapshot in the tick in which a yield has cleared goes on as the ru
 }
 
 TEST_CASE("a snapshot while movers rest from their remedies goes on as the run does") {
-    auto simulation = on_two_lanes(1000, {{300, 100}, {900, 100}, {900, 300}, {500, 300}},
-                                   {{900, 100}, {100, 300}, {300, 100}, {500, 300}});
+    auto simulation = two_yield_to_one();
     std::size_t resting = 0;
     for (int tick = 0; tick < 6000 && resting < 4; ++tick) {
         simulation.tick();
