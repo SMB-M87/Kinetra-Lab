@@ -67,6 +67,8 @@ The rules for walls and for the lines of the traffic policies shape the speed a 
 
 The guarantee holds for movers that start far enough apart. A pair that begins closer than it allows is kept from getting closer still, and is counted in `unguarded_solves()`. A contact that happens all the same is counted and not cut, so a mistake in the guarantee shows in the numbers and is not covered up.
 
+**Lowering FORCE under way breaks the promise.** A mover chose its speed while it could still brake hard. At 400 millimeters per second and a FORCE of 1 it needs 80 meters to stop, far more than it has. The run goes on, but movers can then touch walls and each other. The ordinary contact rules hold them there: in the runs measured they overlapped by about a millimeter at most.
+
 It is off by default. There is no row for it in the debug menu. You turn it on as the B side of a [comparison](I4sim-comparison), or in an experiment with `"geometry": {"guaranteedAvoidance": true}`.
 
 ## Which one when
