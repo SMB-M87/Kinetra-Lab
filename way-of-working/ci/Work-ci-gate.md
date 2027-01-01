@@ -10,7 +10,6 @@ Before a change can be merged, one light has to be green. Behind it stand a few 
 - [A step of a merge train](#a-step-of-a-merge-train)
 - [Why the pull request does not decide itself](#why-the-pull-request-does-not-decide-itself)
 - [New pushes and old runs](#new-pushes-and-old-runs)
-- [Caches and pinned versions](#caches-and-pinned-versions)
 
 [Continuous integration](Work-ci) · [Documentation index](Home)
 
@@ -77,21 +76,3 @@ For the same reason CI never fetches anything by a name that the pull request ch
 If you push again to a pull request, the run of the push before it is cancelled. Nobody needs that result any more.
 
 On `main`, and on the shared branch of a merge train, every run finishes. Each belongs to a merge, and if one breaks something you want to know which. It is not enough to switch cancelling off. With one shared queue GitHub keeps only the newest waiting run, so a third merge would push out the second. That is why each of these runs has a queue of its own.
-
-## Caches and pinned versions
-
-Compiling everything takes long, so a program called ccache keeps what was compiled before. Every run may use the cache of `main`, and each run on `main` stores a new one. A pull request stores one only when it had to compile at least a tenth of the files anew, for instance after a change to a header that many files use. Its next push then finds that work done. In other cases a copy would gain little, and GitHub has only 10 GB: too many copies push out the cache of `main` that everybody uses.
-
-Jobs that build the same thing share one cache, and only the first of them stores it: the parts of the [Linux build and of the sanitizers](Work-ci-jobs#linux), and those of each [Windows compiler](Work-ci-jobs#windows).
-
-`CCACHE_MAXSIZE` limits each cache. One that is smaller than the build throws files away before the next run can use them, and much of the project is then compiled again every time. A run also stores its new files beside the old ones, so the limit needs room above one full build. A full build of the sanitizers is about 290 MB and may hold 400 MB; one of coverage is about 330 MB and may hold 600 MB, room for the new files of several merges. The full builds on Linux and Windows may hold 250 MB, the others 100 MB.
-
-Tools that judge the code have a fixed version, so that a run today and one tomorrow say the same:
-
-| Setting in `ci.yml` | Fixes | Change it together with |
-| --- | --- | --- |
-| `CLANG_FORMAT_VERSION` | The formatter | Kinetra's `ci.yml`, and `clang_format_version` in Kinetra's `tools/cloud_setup.sh` |
-| `GCOVR_VERSION` | The [coverage report](Tools-coverage) | |
-| `EMSDK_VERSION` | The compiler for the [web page](Tools-release-web) | `release.yml`, and Kinetra's `ci.yml` |
-
-Lab's own `tools/cloud_setup.sh` reads the formatter's version from the line in `ci.yml`. Leave that line's form as it is, with its two spaces in front.

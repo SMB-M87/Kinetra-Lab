@@ -514,6 +514,7 @@
 
 - [Continuous integration in Kinetra-Lab](Work-ci)
 - [What a pull request in Lab must pass](Work-ci-gate)
+- [CI's compiler caches and pinned versions](Work-ci-gate-caches)
 - [How CI builds and tests Kinetra-Lab](Work-ci-jobs)
 - [How CI divides its tests over machines](Work-ci-jobs-parts)
 - [What happens in Lab after a merge](Work-ci-site)
