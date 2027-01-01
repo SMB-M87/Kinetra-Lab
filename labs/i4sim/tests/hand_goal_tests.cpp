@@ -6,6 +6,7 @@
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/event_counts.h"
+#include "i4sim/testing/named_motion.h"
 #include "i4sim/testing/new_default.h"
 #include "i4sim/testing/showcase.h"
 
@@ -376,6 +377,36 @@ TEST_CASE("a mover that makes room is on its way to its hand goal whenever the r
         tick(simulation, 0.25);
     }
     CHECK(moments > 10);
+}
+
+TEST_CASE("with planning switched off a mover that made room goes back to its hand goal round the corner") {
+    Simulation simulation(load_blueprint(test::showcase_blueprint("corridor-passing")));
+    simulation.set_workload(false);
+    simulation.configure_motion(new_default());
+    const Vec2 goal{1100, 700};
+    REQUIRE(simulation.move_to(0, goal));
+    simulation.run();
+    tick(simulation, 10);
+    rests_on(simulation, 0, goal);
+    REQUIRE(simulation.move_to(1, {300, 700}));
+    const auto behind_a_wall = [&goal](const Simulation &run) {
+        const auto &mover = run.fleet().movers[0];
+        return !run.floor_plan().grid().clear(mover.body.position, goal, mover.body.half_extents,
+                                              kinetra::RouteTies::travel);
+    };
+    while (!behind_a_wall(simulation)) {
+        REQUIRE(simulation.time() < 30);
+        simulation.tick();
+    }
+    REQUIRE(simulation.fleet().left_goal(0) == goal);
+    simulation.configure_motion(test::with_planner_off());
+    const auto &mover = simulation.fleet().movers[0];
+    CHECK(mover.destination == goal);
+    CHECK(mover.goal_source == GoalKind::manual);
+    CHECK(mover.route.route().size() > 1);
+    tick(simulation, 20);
+    rests_on(simulation, 0, goal);
+    CHECK(simulation.motion().collisions() == 0);
 }
 
 TEST_CASE("a mover that breaks down while it makes room goes back to its hand goal after the repair") {

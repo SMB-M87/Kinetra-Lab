@@ -2854,3 +2854,138 @@ TEST_CASE("a floor change elsewhere leaves a mover on its way back round the cor
         CHECK(arrives(changed, scene.mover, goal));
     }
 }
+
+namespace {
+std::size_t corners_ahead(const Simulation &simulation, std::size_t mover) {
+    return simulation.fleet().movers[mover].route.route().size() - 1;
+}
+
+std::vector<Vec2> way_to(const Simulation &simulation, std::size_t mover, Vec2 place) {
+    return detail::plan_route(
+        simulation.floor_plan(), simulation.fleet(),
+        detail::per_tick_settings(simulation.motion_settings(), simulation.blueprint().length_scale), mover,
+        place);
+}
+}
+
+TEST_CASE("with path planning off only the way back of a mover that stepped aside goes round corners") {
+    const auto [simulation, mover] = a_shuttle_on_its_way_back_round_the_corner(false);
+    const Vec2 goal = simulation.fleet().movers[mover].destination;
+    CHECK(way_to(simulation, mover, goal).size() > 1);
+
+    const Vec2 elsewhere{goal.x, 900};
+    CHECK(way_to(simulation, mover, elsewhere) == std::vector{elsewhere});
+    auto sent = simulation;
+    REQUIRE(sent.move_to(mover, elsewhere));
+    REQUIRE(wall_before_goal(sent, mover));
+    CHECK(corners_ahead(sent, mover) == 0);
+    REQUIRE(sent.move_to(mover, goal));
+    REQUIRE(wall_before_goal(sent, mover));
+    CHECK(corners_ahead(sent, mover) == 0);
+}
+
+TEST_CASE("with path planning off a mover on its way back keeps its corners whenever its route is planned") {
+    const auto [simulation, mover] = a_shuttle_on_its_way_back_round_the_corner(false);
+    const Vec2 goal = simulation.fleet().movers[mover].destination;
+    const auto goes_back_round = [mover = mover, goal](Simulation run) {
+        CHECK(run.fleet().movers[mover].destination == goal);
+        CHECK(corners_ahead(run, mover) > 0);
+        CHECK(arrives(run, mover, goal));
+        CHECK(run.motion().collisions() == 0);
+    };
+    SUBCASE("another setting plans every route again") {
+        auto run = simulation;
+        auto motion = run.motion_settings();
+        motion.heatmap = true;
+        run.configure_motion(motion);
+        goes_back_round(run);
+    }
+    SUBCASE("sent again to the goal it has") {
+        auto run = simulation;
+        REQUIRE(run.move_to(mover, goal));
+        goes_back_round(run);
+    }
+    SUBCASE("the floor changes twice") {
+        goes_back_round(with_one_row_more(with_one_row_more(simulation)));
+    }
+    SUBCASE("a stored run is opened, and then its floor changes") {
+        const auto text = stored(simulation);
+        std::istringstream in(text);
+        const auto again = Simulation::restored(in);
+        REQUIRE(stored(again) == text);
+        const auto changed = with_one_row_more(again);
+        CHECK(stored(changed) == stored(with_one_row_more(simulation)));
+        goes_back_round(changed);
+    }
+}
+
+TEST_CASE("path planning switched off under way leaves corners to a mover on its way back alone") {
+    auto planned = a_shuttle_on_its_way_back_round_the_corner(true);
+    auto &back = planned.simulation;
+    const Vec2 goal = back.fleet().movers[planned.mover].destination;
+    back.configure_motion(test::with_planner_off());
+    CHECK(corners_ahead(back, planned.mover) > 0);
+    CHECK(arrives(back, planned.mover, goal));
+
+    auto motion = test::with_planner_off();
+    motion.path_planning = true;
+    auto simulation = corridor(motion, 1043.5f);
+    REQUIRE(simulation.move_to(1, {300, 900}));
+    REQUIRE(wall_before_goal(simulation, 1));
+    REQUIRE(corners_ahead(simulation, 1) > 0);
+    simulation.configure_motion(test::with_planner_off());
+    CHECK(corners_ahead(simulation, 1) == 0);
+}
+
+TEST_CASE("with path planning off a floor change sends a mover back round the corner from its refuge") {
+    SUBCASE("one that yielded to a cycle") {
+        auto simulation = corridor(test::with_planner_off());
+        drive_until_yielding(simulation);
+        const std::size_t yielder = simulation.fleet().yields_to_cycle(0) ? 0 : 1;
+        const Vec2 goal = simulation.fleet().movers[yielder].destination;
+        while (!wall_before_goal(simulation, yielder)) {
+            REQUIRE(simulation.fleet().yields_to_cycle(yielder));
+            simulation.tick();
+        }
+        auto changed = with_one_row_more(simulation);
+        REQUIRE(yielding(changed) == 0);
+        CHECK(corners_ahead(changed, yielder) > 0);
+        CHECK(arrives(changed, yielder, goal));
+    }
+    SUBCASE("one that left its parking place") {
+        auto simulation = corridor(test::with_planner_off(), 1043.5f);
+        const Vec2 home = simulation.fleet().movers[0].parking;
+        const auto walled_from_home = [&] {
+            const auto &mover = simulation.fleet().movers[0];
+            return !simulation.floor_plan().grid().clear(mover.body.position, home, mover.body.half_extents,
+                                                         kinetra::RouteTies::travel);
+        };
+        while (!walled_from_home()) {
+            REQUIRE(simulation.ticks() < 4000);
+            simulation.tick();
+        }
+        REQUIRE(simulation.fleet().movers[0].goal_source == GoalKind::making_way);
+        auto changed = with_one_row_more(simulation);
+        REQUIRE(changed.fleet().movers[0].destination == home);
+        CHECK(corners_ahead(changed, 0) > 0);
+        CHECK(arrives(changed, 0, home));
+    }
+}
+
+TEST_CASE("an i4sim snapshot refuses a way of a mover that it does not know") {
+    const auto text = stored(a_shuttle_on_its_way_back_round_the_corner(false).simulation);
+    const auto with_way = [&text](const std::string &way) {
+        auto other = text;
+        const auto line = other.find("\nmover ", other.find("\nfleet "));
+        const auto end = other.find('\n', line + 1);
+        const auto last = other.rfind(' ', end);
+        const auto before = other.rfind(' ', last - 1);
+        other.replace(before + 1, last - before - 1, way);
+        std::istringstream in(other);
+        return Simulation::restored(in);
+    };
+    for (const std::string way : {"0", "1", "2", "3"})
+        CHECK_NOTHROW(static_cast<void>(with_way(way)));
+    for (const std::string way : {"4", "-1", "x"})
+        CHECK_THROWS_AS(static_cast<void>(with_way(way)), std::runtime_error);
+}
