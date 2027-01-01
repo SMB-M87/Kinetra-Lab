@@ -3023,7 +3023,8 @@ TEST_CASE("the session's report shows the reasons of its stalls, and leaves them
 
 TEST_CASE("with path planning off the session's report shows the reasons of its stalls in a lane of two "
           "cells, and leaves them out once the window shrinks (#1150)") {
-    const auto file = std::filesystem::temp_directory_path() / "kinetra-i4sim-report-stalls-lane.json";
+    const auto file =
+        kinetra_lab::testing::unique_temporary_path("kinetra-i4sim-report-stalls-lane", ".json");
     std::ofstream(file) << R"({
   "name": "A lane of two cells",
   "timeCap": 18000,
@@ -3086,6 +3087,7 @@ TEST_CASE("with path planning off the session's report shows the reasons of its 
     }
     CHECK(with_reasons > 0);
     CHECK(without_reasons > 0);
+    std::filesystem::remove(file);
 }
 
 TEST_CASE("a selected mover gets a chip that breaks it by a click, and the click stays off the world") {
