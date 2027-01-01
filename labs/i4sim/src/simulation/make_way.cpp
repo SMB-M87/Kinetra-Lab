@@ -527,6 +527,8 @@ class FactoryMakeWayWorld : public MakeWayWorld {
             ended_[event.blocker] = goals_.tick;
         if (event.kind == MakeWayEvent::Kind::started && event.beneficiary < waits_.size())
             count_remedy(waits_[event.beneficiary], goals_);
+        if (event.kind == MakeWayEvent::Kind::started)
+            give_up_a_taken_place(event.blocker, event.beneficiary);
         if (!goals_.log.recording())
             return;
         constexpr std::array kinds{EventKind::make_way_started, EventKind::make_way_unavailable,
@@ -556,6 +558,21 @@ class FactoryMakeWayWorld : public MakeWayWorld {
             return;
         goals_.fleet.left_goals.resize(goals_.fleet.movers.size());
         goals_.fleet.left_goals[index] = comes_back(goals_, m) ? std::optional(m.destination) : std::nullopt;
+    }
+
+    void give_up_a_taken_place(std::size_t index, std::size_t beneficiary) {
+        auto &m = goals_.fleet.movers[index];
+        const auto left = goals_.fleet.left_goal(index);
+        if (!left || !m.product)
+            return;
+        const auto &passing = goals_.fleet.movers[beneficiary];
+        auto returned = m.body;
+        returned.position = *left;
+        if (!swept_box_overlaps(passing.destination, passing.destination,
+                                passing.body.half_extents + goals_.motion.clearance(), returned))
+            return;
+        goals_.fleet.left_goals[index].reset();
+        m.goal_source = GoalKind::automatic;
     }
 
     int widened(std::size_t blocker) const {

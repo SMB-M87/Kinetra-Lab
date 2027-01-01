@@ -723,3 +723,36 @@ TEST_CASE("a mover whose waiting place becomes the stop of a new station leaves 
         CHECK(changed.motion().contact_ticks() == 0);
     }
 }
+
+TEST_CASE("a mover whose waiting place is the goal of the one it lets pass waits on where it stands aside") {
+    for (const auto planning : plannings) {
+        CAPTURE(int(planning));
+        for (const bool demand_parking : {true, false}) {
+            CAPTURE(demand_parking);
+            auto motion = motion_with(planning);
+            motion.planning.demand_parking = demand_parking;
+            auto floor = with_a_third_mover(lane_with_a_bay(), {2100, 300});
+            floor.movers[first].position.x -= 1800;
+            auto simulation = started(floor, motion);
+            let_second_wait_for_a_broken_first(simulation);
+            const auto &movers = simulation.fleet().movers;
+            const Vec2 waiting_place{1100, 300};
+            REQUIRE(simulation.move_to(third, waiting_place));
+            while (trips(simulation) == 0) {
+                REQUIRE(simulation.time() < 20);
+                simulation.tick();
+            }
+            CHECK_FALSE(is_away(simulation));
+            const Vec2 aside = movers[second].destination;
+            CHECK(kinetra::distance(aside, waiting_place) > cell / 2);
+            CHECK(stored(restored(stored(simulation))) == stored(simulation));
+            tick(simulation, 10);
+            CHECK(test::stands_on(movers[third], waiting_place));
+            CHECK(test::stands_on(movers[second], aside));
+            CHECK(movers[second].goal_source == GoalKind::automatic);
+            CHECK(trips(simulation) == 1);
+            simulation.toggle_mover(first);
+            both_are_served(simulation);
+        }
+    }
+}
