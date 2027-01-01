@@ -345,6 +345,29 @@ TEST_CASE("a parked mover without work moves up into a shut place and leaves its
     }
 }
 
+TEST_CASE(
+    "a mover of a shuttle whose place is shut on its way home keeps it, and a parked one never moves up") {
+    const Vec2 shut{1100, 100}, before{1100, 300};
+    const auto floor = hall({shut, before, west}, {{4, 0}, {6, 0}, {4, 1}, {6, 1}});
+    for (const std::size_t member : {0U, 1U}) {
+        CAPTURE(member);
+        Parked parked(floor);
+        parked.drives(0, {1100, 900}, shut);
+        if (member == 0)
+            parked.away(2, {300, 900});
+        detail::Shuttle shuttle;
+        shuttle.join(member, parked.place(member), {1500, 900});
+        auto goals = parked.goals();
+        detail::leave_shut_parking(goals, detail::Production(floor, 1), shuttle);
+        CHECK(parked.place(0) == shut);
+        CHECK(parked.place(1) == before);
+        CHECK(parked.place(2) == west);
+        CHECK_FALSE(parked.fleet.movers[1].moving());
+        detail::leave_shut_parking(goals, detail::Production(floor, 1));
+        CHECK(parked.place(0) == (member == 0 ? west : before));
+    }
+}
+
 TEST_CASE("of the parked movers around a shut place the nearest moves up") {
     const Vec2 shut{1100, 100};
     const auto floor = hall({shut, {1250, 100}, {968, 100}, {1100, 268}});
