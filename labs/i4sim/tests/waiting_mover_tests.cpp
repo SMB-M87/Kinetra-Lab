@@ -634,3 +634,92 @@ TEST_CASE("a mover that waits for its turn and makes room leaves the place where
     CHECK(asked_with_a_product >= 1);
     CHECK(simulation.motion().contact_ticks() == 0);
 }
+
+namespace {
+constexpr std::size_t fourth = 3;
+
+void arrives(Simulation &simulation, std::size_t mover, Vec2 place, double seconds = 15) {
+    const double start = simulation.time();
+    while (!test::stands_on(simulation.fleet().movers[mover], place)) {
+        REQUIRE(simulation.time() < start + seconds);
+        simulation.tick();
+    }
+}
+
+Blueprint with_another_station(Blueprint floor, Vec2 stop) {
+    floor.producers.push_back({"another", Model::staubli, {-cell, -cell}, stop - Vec2{155, 155} / 2});
+    return floor;
+}
+
+void let_second_wait_for_a_broken_first(Simulation &simulation) {
+    const auto movers = simulation.fleet().movers.size();
+    for (std::size_t other = second; other < movers; ++other)
+        simulation.toggle_mover(other);
+    simulation.add_product(ProductKind::trimmer);
+    tick(simulation, 0.01);
+    simulation.toggle_mover(first);
+    simulation.toggle_mover(second);
+    simulation.add_product(ProductKind::trimmer);
+    tick(simulation, 6);
+    for (std::size_t other = third; other < movers; ++other)
+        simulation.toggle_mover(other);
+    const auto &waiting = simulation.fleet().movers[second];
+    REQUIRE(waiting.product);
+    REQUIRE(test::stands_on(waiting, {1100, 300}));
+}
+}
+
+TEST_CASE("a mover that gives up its way back on another station's stop leaves it for the next one") {
+    for (const auto planning : plannings) {
+        CAPTURE(int(planning));
+        const Vec2 waiting_place{1100, 300}, stop{900, 300};
+        auto floor = with_another_station(lane_with_a_bay(), stop);
+        floor.movers[first].position.x -= 1800;
+        std::erase_if(floor.zones, [](const Zone &wall) { return wall.position == Vec2{600, 0}; });
+        auto simulation = started(with_a_third_mover(with_a_third_mover(floor, {1900, 300}), {1700, 300}),
+                                  motion_with(planning));
+        const auto &movers = simulation.fleet().movers;
+        REQUIRE(simulation.move_to(fourth, {1100, 100}));
+        arrives(simulation, fourth, {1100, 100});
+        let_second_wait_for_a_broken_first(simulation);
+        REQUIRE(simulation.move_to(third, {500, 300}));
+        while (movers[second].destination != waiting_place ||
+               kinetra::distance(movers[second].body.position, stop) > cell / 2) {
+            REQUIRE(simulation.time() < 30);
+            simulation.tick();
+        }
+        simulation.toggle_mover(second);
+        REQUIRE(simulation.move_to(fourth, waiting_place));
+        arrives(simulation, fourth, waiting_place);
+        simulation.toggle_mover(second);
+        REQUIRE(is_away(simulation));
+        while (is_away(simulation) || movers[second].moving()) {
+            REQUIRE(simulation.time() < 40);
+            simulation.tick();
+        }
+        const auto &floor_plan = simulation.floor_plan();
+        REQUIRE(floor_plan.processing_cell(floor_plan.grid().cell(movers[second].body.position)));
+        REQUIRE(simulation.move_to(fourth, {1900, 300}));
+        arrives(simulation, third, {500, 300});
+        arrives(simulation, fourth, {1900, 300});
+        REQUIRE(simulation.move_to(third, stop));
+        arrives(simulation, third, stop);
+        CHECK(movers[second].product);
+        CHECK(simulation.motion().contact_ticks() == 0);
+    }
+}
+
+TEST_CASE("a mover whose waiting place becomes the stop of a new station leaves it for the next one") {
+    for (const auto planning : plannings) {
+        CAPTURE(int(planning));
+        const Vec2 stop{1100, 300};
+        auto simulation = first_has_passed(with_a_third_mover(lane_with_a_bay(), {2100, 300}), planning);
+        auto changed = changed_floor(simulation, with_another_station(simulation.blueprint(), stop));
+        arrives(changed, second, stop);
+        REQUIRE(changed.move_to(third, stop));
+        arrives(changed, third, stop, 5);
+        CHECK(changed.production().producers()[0].queue.size() == 2);
+        CHECK(changed.fleet().movers[second].product);
+        CHECK(changed.motion().contact_ticks() == 0);
+    }
+}

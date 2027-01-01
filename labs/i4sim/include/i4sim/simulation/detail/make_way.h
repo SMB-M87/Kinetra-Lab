@@ -36,7 +36,7 @@ struct Wait {
 
 class MakeWay {
   public:
-    void observe(Goals &goals, const kinetra::WaitForGraph &graph);
+    void observe(Goals &goals, const kinetra::WaitForGraph &graph, std::span<const Product> products = {});
     void resolve_cycles(Goals &goals);
     void forget_waits(Goals &goals);
     static void steer_yields(const FloorPlan &floor, Fleet &fleet, const PerTickSettings &motion);
