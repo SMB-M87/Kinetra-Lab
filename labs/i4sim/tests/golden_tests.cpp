@@ -238,31 +238,22 @@ TEST_CASE("predictive passing reproduces its recorded summary") {
                   "trajectory=e2ce5c674aa12953");
 }
 
-namespace {
-Simulation run_without_hard_constraint(Recorder &recorder, std::string_view blueprint, std::uint32_t seed,
-                                       MotionSettings motion) {
+TEST_CASE("a factory whose guarantee drops its hard constraint reproduces its recorded summary, contacts "
+          "included") {
+    Recorder recorder;
+    auto motion = i4sim::test::with_plain_reciprocal();
     motion.speed = 6 * 200;
     motion.acceleration_limit = 6 * 200 * 200;
     motion.horizon = 4.0 / 200;
     motion.geometry.guaranteed_avoidance = true;
     motion.geometry.guarantee_mutation = kinetra::GuaranteeMutation::drop_hard_constraint;
-    auto simulation = run_factory_with_events(recorder, blueprint, seed, motion, 16000);
+    const auto simulation = run_factory_with_events(recorder, "3840x2400", 2, motion, 16000);
     const auto events = simulation.event_log().events();
     REQUIRE(count(events, EventKind::contact) >= 5);
     REQUIRE(simulation.motion().collisions() == count(events, EventKind::contact));
     REQUIRE(simulation.motion().contact_ticks() > simulation.motion().collisions());
     REQUIRE(simulation.motion().safety_stops() == 0);
     REQUIRE(count(events, EventKind::safety_stop) == 0);
-    return simulation;
-}
-}
-
-TEST_CASE("a factory whose guarantee drops its hard constraint reproduces its recorded summary, contacts "
-          "included") {
-    Recorder recorder;
-    auto motion = i4sim::test::with_original();
-    motion.profile = SteeringProfile::reciprocal;
-    const auto simulation = run_without_hard_constraint(recorder, "3840x2400", 2, motion);
     i4sim::test::check_line(
         "factory without the hard constraint",
         summary_with_events(recorder, simulation, {EventKind::contact, EventKind::stall_started}),
@@ -271,9 +262,20 @@ TEST_CASE("a factory whose guarantee drops its hard constraint reproduces its re
 }
 
 TEST_CASE("a factory that drives by plans and drops its hard constraint reproduces its recorded summary, "
-          "contacts included") {
+          "contacts included" *
+          doctest::test_suite("long")) {
     Recorder recorder;
-    const auto simulation = run_without_hard_constraint(recorder, "4320x2400", 3, i4sim::test::new_default());
+    auto motion = i4sim::test::new_default();
+    motion.speed = 6 * 200;
+    motion.acceleration_limit = 6 * 200 * 200;
+    motion.horizon = 4.0 / 200;
+    motion.geometry.guarantee_mutation = kinetra::GuaranteeMutation::drop_hard_constraint;
+    const auto simulation = run_factory_with_events(recorder, "4320x2400", 3, motion, 16000);
+    const auto events = simulation.event_log().events();
+    REQUIRE(count(events, EventKind::contact) >= 5);
+    REQUIRE(simulation.motion().collisions() == count(events, EventKind::contact));
+    REQUIRE(simulation.motion().contact_ticks() > simulation.motion().collisions());
+    REQUIRE(simulation.motion().safety_stops() == 0);
     i4sim::test::check_line(
         "factory by plans without the hard constraint",
         summary_with_events(recorder, simulation, {EventKind::contact, EventKind::stall_started}),
