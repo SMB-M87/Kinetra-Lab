@@ -2989,3 +2989,137 @@ TEST_CASE("an i4sim snapshot refuses a way of a mover that it does not know") {
     for (const std::string way : {"4", "-1", "x"})
         CHECK_THROWS_AS(static_cast<void>(with_way(way)), std::runtime_error);
 }
+
+namespace {
+bool straight_way_hits(const Simulation &simulation, std::size_t mover, std::size_t other) {
+    const auto &m = simulation.fleet().movers[mover];
+    return kinetra::swept_box_overlaps(m.body.position, m.destination, m.body.half_extents,
+                                       simulation.fleet().movers[other].body);
+}
+
+bool blocked_by_a_mover(const Simulation &simulation, std::size_t mover) {
+    const auto &movers = simulation.fleet().movers;
+    const auto &m = movers[mover];
+    const float cell = simulation.floor_plan().cell_size().x;
+    const Vec2 ahead = m.body.position + kinetra::limited(m.destination - m.body.position, cell);
+    const Vec2 extent = m.body.half_extents + simulation.floor_plan().clearance();
+    for (std::size_t other = 0; other < movers.size(); ++other)
+        if (other != mover && kinetra::swept_box_overlaps(m.body.position, ahead, extent, movers[other].body))
+            return true;
+    return !simulation.wait_graph().holders(mover).empty();
+}
+}
+
+TEST_CASE("with path planning off the mover let pass goes round a held mover, out of a corridor") {
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    auto floor = load_blueprint(test::showcase_blueprint("corridor-passing"));
+    floor.movers.clear();
+    for (const float x : {500.0f, 1700.0f, 300.0f, 1900.0f})
+        floor.movers.push_back({std::to_string(int(x)), Model::apm4220, Vec2{x, 700} - half});
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    simulation.configure_motion(test::with_planner_off());
+    const std::vector<Vec2> goals{{2100, 700}, {100, 700}};
+    for (const std::size_t i : {0U, 1U})
+        REQUIRE(simulation.move_to(i, goals[i]));
+    simulation.run();
+    for (const std::size_t i : {2U, 3U})
+        simulation.toggle_mover(i);
+    Observed observed;
+    while (yielding(simulation) == 0) {
+        REQUIRE(simulation.ticks() < 4000);
+        for (const std::size_t i : {0U, 1U})
+            REQUIRE(simulation.fleet().movers[i].route.route().size() <= 1);
+        observed.tick(simulation);
+    }
+    const std::size_t passes = simulation.fleet().yields_to_cycle(0) ? 1 : 0;
+    const std::size_t held = passes == 0 ? 3 : 2;
+    REQUIRE(simulation.fleet().movers[held].operator_held);
+    REQUIRE(straight_way_hits(simulation, passes, held));
+    while (simulation.fleet().movers[passes].route.route().size() <= 1) {
+        REQUIRE(simulation.fleet().yields_to_cycle(1 - passes));
+        REQUIRE(simulation.ticks() < 4000);
+        observed.tick(simulation);
+    }
+    CHECK_FALSE(simulation.fleet().movers[passes].stepped_aside);
+    CHECK(simulation.fleet().movers[passes].destination == goals[passes]);
+    while (simulation.ticks() < 8000)
+        observed.tick(simulation);
+    for (const std::size_t i : {0U, 1U})
+        CHECK(stands_on(simulation.fleet().movers[i], goals[i]));
+    CHECK(observed.planning.longest_standstill() < 5);
+    CHECK(simulation.motion().collisions() == 0);
+}
+
+TEST_CASE("with path planning off only the blocked mover gets corners, the others drive straight") {
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    Blueprint floor;
+    floor.name = "a parked mover, a free way and a wall";
+    floor.dimension = {2200, 1400};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.zones = {{"wall", {1000, 1000}, {200, 200}}};
+    const std::vector<Vec2> starts{{300, 300}, {300, 700}, {300, 1100}, {1100, 300}};
+    const std::vector<Vec2> goals{{1900, 300}, {1900, 700}, {1900, 1100}};
+    for (std::size_t i = 0; i < starts.size(); ++i)
+        floor.movers.push_back({std::to_string(i), Model::apm4220, starts[i] - half});
+    const std::size_t blocked = 0, free = 1, walled = 2, parked = 3;
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    auto motion = test::with_planner_off();
+    motion.path_planning = true;
+    simulation.configure_motion(motion);
+    REQUIRE(way_to(simulation, walled, goals[walled]).size() > 1);
+    simulation.configure_motion(test::with_planner_off());
+    for (std::size_t i = 0; i < goals.size(); ++i)
+        REQUIRE(simulation.move_to(i, goals[i]));
+    REQUIRE(straight_way_hits(simulation, blocked, parked));
+    REQUIRE(wall_before_goal(simulation, walled));
+    simulation.run();
+    bool goes_round = false;
+    for (int tick = 0; tick < 4000; ++tick) {
+        simulation.tick();
+        const auto &movers = simulation.fleet().movers;
+        if (!goes_round && movers[blocked].route.route().size() > 1) {
+            goes_round = true;
+            CHECK(blocked_by_a_mover(simulation, blocked));
+            CHECK_FALSE(movers[blocked].stepped_aside);
+        }
+        for (const std::size_t i : {free, walled}) {
+            REQUIRE(simulation.wait_graph().holders(i).empty());
+            REQUIRE(movers[i].route.route().size() <= 1);
+        }
+    }
+    CHECK(goes_round);
+    CHECK(stands_on(simulation.fleet().movers[blocked], goals[blocked]));
+    CHECK(stands_on(simulation.fleet().movers[free], goals[free]));
+    CHECK(simulation.fleet().movers[walled].moving());
+    CHECK(simulation.fleet().movers[walled].body.position.x < 1000);
+    CHECK(simulation.motion().collisions() == 0);
+}
+
+TEST_CASE("with path planning off a mover in the factory gets corners only when a mover blocks it") {
+    std::size_t turned = 0;
+    for (const std::uint32_t seed : {1U, 2U}) {
+        CAPTURE(seed);
+        auto simulation = factory(test::with_planner_off(), seed);
+        REQUIRE_FALSE(simulation.motion_settings().path_planning);
+        REQUIRE_FALSE(simulation.motion_settings().route_recovery);
+        std::vector<bool> straight(simulation.fleet().movers.size(), true);
+        for (int tick = 0; tick < 20000; ++tick) {
+            simulation.tick();
+            const auto &movers = simulation.fleet().movers;
+            for (std::size_t i = 0; i < movers.size(); ++i) {
+                const bool was_straight = straight[i];
+                straight[i] = movers[i].route.route().size() <= 1;
+                if (!was_straight || straight[i] || movers[i].stepped_aside)
+                    continue;
+                ++turned;
+                CHECK(blocked_by_a_mover(simulation, i));
+            }
+        }
+        CHECK(simulation.motion().collisions() == 0);
+    }
+    CHECK(turned > 0);
+}
