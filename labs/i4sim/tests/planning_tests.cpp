@@ -17,6 +17,7 @@
 #include "i4sim/testing/event_counts.h"
 #include "i4sim/testing/named_motion.h"
 #include "i4sim/testing/showcase.h"
+#include "i4sim/testing/standing.h"
 #include "i4sim/testing/two_cell_lane.h"
 
 #include <doctest/doctest.h>
@@ -46,6 +47,7 @@
 #include <vector>
 
 using namespace i4sim;
+using test::stands_on;
 
 namespace {
 using Cycles = std::vector<std::vector<std::size_t>>;
@@ -1334,7 +1336,7 @@ class SealedPassage {
         for (std::uint64_t tick = 0; tick < ticks; ++tick) {
             ++now_;
             auto now = goals();
-            make_way_.observe(now, graph);
+            make_way_.observe(now, graph, {});
             make_way_.update(now, {}, shuttle_, stalls_);
         }
     }
@@ -2693,10 +2695,6 @@ Simulation corridor_from_north_to_south() {
     REQUIRE(simulation.move_to(1, {700, 300}));
     simulation.run();
     return simulation;
-}
-
-bool stands_on(const Mover &mover, Vec2 place) {
-    return !mover.moving() && kinetra::distance(mover.body.position, place) < 1;
 }
 
 bool wall_before_goal(const Simulation &simulation, std::size_t mover) {

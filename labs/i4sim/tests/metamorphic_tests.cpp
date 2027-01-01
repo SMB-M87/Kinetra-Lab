@@ -524,7 +524,7 @@ class ParkedFloor {
         detail::Goals goals{floor_, fleet_, traffic_, passing_, log_, step, 0};
         goals.set(fleet_.movers[0], goal);
         for (; goals.tick <= step.wait_retry; ++goals.tick) {
-            make_way.observe(goals, graph);
+            make_way.observe(goals, graph, {});
             make_way.update(goals, {}, {}, detail::StallDetector(fleet_.movers.size()));
         }
         const auto route = fleet_.movers[0].route.route();

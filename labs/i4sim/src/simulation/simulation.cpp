@@ -197,12 +197,14 @@ void Simulation::configure_motion(MotionSettings settings) {
         auto goals_now = goals();
         make_way_.forget_waits(goals_now);
     }
-    if (!plans_drive(motion_))
-        for (std::size_t i = 0; i < fleet_.movers.size(); ++i)
-            if (const auto left = fleet_.left_goal(i)) {
-                goals().resume(fleet_.movers[i], *left);
-                fleet_.movers[i].goal_source = GoalKind::manual;
-            }
+    for (std::size_t i = 0; i < fleet_.movers.size(); ++i)
+        if (const auto left = fleet_.left_goal(i)) {
+            auto &m = fleet_.movers[i];
+            if (m.product ? motion_.planning.wait_for_graph : plans_drive(motion_))
+                continue;
+            goals().resume(m, *left);
+            m.goal_source = m.product ? GoalKind::automatic : GoalKind::manual;
+        }
     if (motion_.planning.assignment == WorkAssignment::nearest)
         production_.forget_matching();
     if (parking_ends) {
@@ -353,7 +355,7 @@ void Simulation::tick() {
     stalls_.observe(fleet_, step_, ticks_, log_);
     floor_.count_presence(fleet_.movers);
     if (motion_.planning.wait_for_graph)
-        make_way_.observe(goals_now, wait_graph());
+        make_way_.observe(goals_now, wait_graph(), production_.products());
     make_way_.update(goals_now, production_.products(), shuttle_, stalls_);
     const float final_approach = FlowLimits{}.arrival_distance * blueprint_.length_scale;
     waiting_samples_.resize(waiting_track_count_);

@@ -32,6 +32,15 @@ constexpr std::string_view state_heading = "i4sim-state 11", changed_state_headi
                            parking_state_heading = "i4sim-state 15",
                            left_goals_state_heading = "i4sim-state 16";
 
+enum class LeftGoals { reservations, reservations_with_parking, graph, graph_with_parking };
+
+LeftGoals left_goals_of(const MotionSettings &motion) {
+    const bool parks = motion.planning.demand_parking;
+    if (plans_drive(motion))
+        return parks ? LeftGoals::reservations_with_parking : LeftGoals::reservations;
+    return parks ? LeftGoals::graph_with_parking : LeftGoals::graph;
+}
+
 bool plans(const MotionSettings &motion) {
     return motion.planning.wait_for_graph || motion.planning.detour_clearance ||
            motion.planning.assignment != WorkAssignment::nearest || motion.planning.demand_parking;
@@ -212,7 +221,7 @@ void Simulation::store(std::ostream &out) const {
         state.line("planning") << motion_.planning.wait_for_graph << motion_.planning.detour_clearance
                                << motion_.planning.assignment;
     if (leaves)
-        state << parks;
+        state << left_goals_of(motion_);
     else if (parks)
         state << motion_.planning.reservations;
     if (plans_drive(motion_))
@@ -269,16 +278,20 @@ Simulation Simulation::restored(std::istream &in) {
     auto &s = simulation;
     auto motion = read_motion(state);
     const bool leaves = heading == left_goals_state_heading;
-    if (leaves && !guaranteed_avoidance(motion))
-        throw std::runtime_error("i4sim state: a mover left its goal without reservations");
     motion.planning.reservations = heading == reservations_state_heading || leaves;
     motion.planning.demand_parking = heading == parking_state_heading;
     if (heading == planning_state_heading || plans_drive(motion) || motion.planning.demand_parking) {
         state.line("planning") >> motion.planning.wait_for_graph >> motion.planning.detour_clearance;
         motion.planning.assignment = state.choice(WorkAssignment::together);
-        if (leaves)
-            state >> motion.planning.demand_parking;
-        else if (motion.planning.demand_parking)
+        if (leaves) {
+            const auto left = state.choice(LeftGoals::graph_with_parking);
+            motion.planning.reservations =
+                left == LeftGoals::reservations || left == LeftGoals::reservations_with_parking;
+            motion.planning.demand_parking =
+                left == LeftGoals::reservations_with_parking || left == LeftGoals::graph_with_parking;
+            if (!motion.planning.wait_for_graph)
+                throw std::runtime_error("i4sim state: a mover left its goal without the wait-for graph");
+        } else if (motion.planning.demand_parking)
             state >> motion.planning.reservations;
         if (plans_drive(motion))
             motion.planning.reservation_mutation = state.choice(ReservationMutation::ignore_others);
@@ -329,7 +342,7 @@ Simulation Simulation::restored(std::istream &in) {
     if (motion.planning.wait_for_graph)
         s.make_way_.restore_waits(state, s.fleet_);
     if (leaves)
-        restore_left_goals(state, s.fleet_, s.floor_);
+        restore_left_goals(state, s.fleet_, s.floor_, plans_drive(motion));
     if (motion.planning.assignment != WorkAssignment::nearest)
         s.production_.restore_matching(state, s.fleet_.movers.size());
     if (heading != state_heading)
