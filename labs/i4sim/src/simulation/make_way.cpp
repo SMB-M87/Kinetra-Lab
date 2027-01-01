@@ -417,7 +417,7 @@ class FactoryMakeWayWorld : public MakeWayWorld {
                                ? std::optional{waits_[beneficiary]->holder}
                                : parked_blocker(goals_, beneficiary);
         if (!index)
-            return std::nullopt;
+            return standing_for_good(beneficiary);
         const auto &m = goals_.fleet.movers[*index];
         const auto product = std::find_if(products_.begin(), products_.end(), [&](const Product &candidate) {
             return candidate.id == m.product;
@@ -520,6 +520,17 @@ class FactoryMakeWayWorld : public MakeWayWorld {
     }
 
   private:
+    std::optional<MakeWayBlocker> standing_for_good(std::size_t beneficiary) const {
+        if (goals_.motion.settings.path_planning || beneficiary >= waits_.size() || !waits_[beneficiary])
+            return std::nullopt;
+        const auto &wait = *waits_[beneficiary];
+        const auto &movers = goals_.fleet.movers;
+        if (!wait.sealed || wait.cycle || coordinated(movers[beneficiary]) ||
+            can_make_way(goals_, movers[wait.holder]))
+            return std::nullopt;
+        return MakeWayBlocker{wait.holder, false};
+    }
+
     void remember_place(std::size_t index) {
         const auto &m = goals_.fleet.movers[index];
         if (m.goal_source == GoalKind::making_way)
