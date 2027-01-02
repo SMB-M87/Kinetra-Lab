@@ -2,6 +2,8 @@
 #include "i4sim/simulation/floor_change.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/event_counts.h"
+#include "i4sim/testing/named_motion.h"
+#include "i4sim/testing/new_default.h"
 #include "i4sim/testing/recorder.h"
 #include "i4sim/testing/showcase.h"
 
@@ -239,7 +241,7 @@ TEST_CASE("predictive passing reproduces its recorded summary") {
 TEST_CASE("a factory whose guarantee drops its hard constraint reproduces its recorded summary, contacts "
           "included") {
     Recorder recorder;
-    auto motion = profile_motion(SteeringProfile::reciprocal);
+    auto motion = i4sim::test::with_plain_reciprocal();
     motion.speed = 6 * 200;
     motion.acceleration_limit = 6 * 200 * 200;
     motion.horizon = 4.0 / 200;
@@ -257,6 +259,28 @@ TEST_CASE("a factory whose guarantee drops its hard constraint reproduces its re
         summary_with_events(recorder, simulation, {EventKind::contact, EventKind::stall_started}),
         "ticks=16000 completed=18 collisions=9 contact_ticks=15 interactions=114 distance_mm=128094.713 "
         "trajectory=af588b90b57618e3 contact=9 stall_started=0 events=9 log=3bfe5162a1e9ea03");
+}
+
+TEST_CASE("a factory that drives by plans and drops its hard constraint reproduces its recorded summary, "
+          "contacts included" *
+          doctest::test_suite("long")) {
+    Recorder recorder;
+    auto motion = i4sim::test::new_default();
+    motion.speed = 6 * 200;
+    motion.acceleration_limit = 6 * 200 * 200;
+    motion.horizon = 4.0 / 200;
+    motion.geometry.guarantee_mutation = kinetra::GuaranteeMutation::drop_hard_constraint;
+    const auto simulation = run_factory_with_events(recorder, "4320x2400", 3, motion, 16000);
+    const auto events = simulation.event_log().events();
+    REQUIRE(count(events, EventKind::contact) >= 5);
+    REQUIRE(simulation.motion().collisions() == count(events, EventKind::contact));
+    REQUIRE(simulation.motion().contact_ticks() > simulation.motion().collisions());
+    REQUIRE(simulation.motion().safety_stops() == 0);
+    i4sim::test::check_line(
+        "factory by plans without the hard constraint",
+        summary_with_events(recorder, simulation, {EventKind::contact, EventKind::stall_started}),
+        "ticks=16000 completed=22 collisions=10 contact_ticks=15 interactions=161 distance_mm=374013.951 "
+        "trajectory=bb45ebda51459fb8 contact=10 stall_started=2 events=14 log=69a42266f5fa73f5");
 }
 
 TEST_CASE("a factory under the relief policies reproduces its recorded summary" *

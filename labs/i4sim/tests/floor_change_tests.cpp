@@ -13,12 +13,15 @@
 #include "i4sim/testing/floors.h"
 #include "i4sim/testing/invariants.h"
 #include "i4sim/testing/named_motion.h"
+#include "i4sim/testing/new_default.h"
+#include "i4sim/testing/showcase.h"
 #include "i4sim/testing/walled_floor.h"
 
 #include <doctest/doctest.h>
 #include <kinetra/simulation/math.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -124,7 +127,8 @@ void check_refused(const Simulation &run, const Blueprint &wanted, const std::st
 
 TEST_CASE("a run with one far wall added goes on under every invariant and loses nothing") {
     for (const std::string name : {"1680x960+", "3840x2400"})
-        for (const auto &motion : {MotionSettings{}, test::every_switch()}) {
+        for (const auto &motion :
+             {MotionSettings{}, test::every_switch(), test::with_planner_off(test::every_switch())}) {
             CAPTURE(name);
             auto run = factory(name, motion);
             tick(run, 7000);
@@ -138,10 +142,14 @@ TEST_CASE("a run with one far wall added goes on under every invariant and loses
             test::InvariantChecker checker(motion, changed.blueprint().dimension);
             checker.observe(changed);
             const auto before = changed.production().completed();
+            test::PolicyWork work;
             for (int i = 0; i < minute; ++i) {
                 changed.tick();
+                work.observe(changed);
                 checker.observe(changed);
             }
+            if (!motion.path_planning)
+                CHECK(work.route_recoveries > 0);
             CHECK_MESSAGE(checker.violations() == 0, checker.first_violation());
             CHECK(changed.production().completed() > before);
             CHECK(std::ranges::none_of(changed.fleet().movers, [](const Mover &mover) {
@@ -151,18 +159,25 @@ TEST_CASE("a run with one far wall added goes on under every invariant and loses
 }
 
 TEST_CASE("the same change at the same tick gives the same run, and leaves the old run as it was") {
-    const auto changed_run = [] {
-        auto run = factory("1680x960+", test::every_switch());
-        tick(run, 3000);
-        return changed_floor(run, with_far_wall(run));
-    };
-    auto one = changed_run(), other = changed_run();
-    for (int i = 0; i < minute; ++i) {
-        REQUIRE(one.fingerprint() == other.fingerprint());
-        one.tick();
-        other.tick();
+    for (const auto &motion : {test::every_switch(), test::with_planner_off(test::every_switch())}) {
+        CAPTURE(motion.path_planning);
+        const auto changed_run = [&motion] {
+            auto run = factory("1680x960+", motion);
+            tick(run, 3000);
+            return changed_floor(run, with_far_wall(run));
+        };
+        auto one = changed_run(), other = changed_run();
+        test::PolicyWork work;
+        for (int i = 0; i < minute; ++i) {
+            REQUIRE(one.fingerprint() == other.fingerprint());
+            one.tick();
+            other.tick();
+            work.observe(one);
+        }
+        CHECK(snapshot_of(one) == snapshot_of(other));
+        if (!motion.path_planning)
+            CHECK(work.route_recoveries > 0);
     }
-    CHECK(snapshot_of(one) == snapshot_of(other));
 }
 
 TEST_CASE("the order of the edits does not matter") {
@@ -548,7 +563,8 @@ TEST_CASE("a mover on its way to a spot beside a new wall ends its trip in the s
     auto floor = hall();
     floor.movers = {{"mover", Model::apm4220, {40, 40}}};
     const Vec2 center{1500, 700};
-    for (const auto &motion : {MotionSettings{}, test::every_switch()})
+    for (const auto &motion :
+         {test::with_plain_reciprocal(), test::every_switch(test::with_plain_reciprocal())})
         for (const Vec2 side : {Vec2{-1, 0}, Vec2{1, 0}, Vec2{0, -1}, Vec2{0, 1}, Vec2{1, 1}, Vec2{-1, 1}}) {
             CAPTURE(side.x);
             CAPTURE(side.y);
@@ -572,6 +588,39 @@ TEST_CASE("a mover on its way to a spot beside a new wall ends its trip in the s
             CHECK(kinetra::distance(mover.body.position, end) < 1);
             CHECK(changed.motion().border_contact_ticks() == 0);
         }
+}
+
+TEST_CASE("under the guarantee a mover on its way to a spot beside a new wall rests in the same cell, 2 mm "
+          "further from the wall") {
+    auto floor = hall();
+    floor.movers = {{"mover", Model::apm4220, {40, 40}}};
+    const Vec2 center{1500, 700};
+    const auto motion = test::new_default();
+    std::size_t moved_off = 0;
+    for (const Vec2 side : {Vec2{-1, 0}, Vec2{1, 0}, Vec2{0, -1}, Vec2{0, 1}, Vec2{1, 1}, Vec2{-1, 1}}) {
+        CAPTURE(side.x);
+        CAPTURE(side.y);
+        auto run = hall_run(floor);
+        run.configure_motion(motion);
+        REQUIRE(run.move_to(0, center + side * 90));
+        tick(run, 100);
+        REQUIRE(run.fleet().movers[0].moving());
+        auto changed = changed_floor(run, walled(floor, center + side * 200));
+        const auto &mover = changed.fleet().movers[0];
+        const Vec2 flush = mover.destination;
+        tick(changed, 3000);
+        CHECK(mover.lifecycle == MoverLifecycle::idle);
+        CHECK(changed.floor_plan().grid().cell(mover.body.position) ==
+              changed.floor_plan().grid().cell(center));
+        const Vec2 off = mover.body.position - flush;
+        CAPTURE(off.x);
+        CAPTURE(off.y);
+        const Vec2 away = side.y == 0 ? side * -2.03f : Vec2{0, side.y * -2.03f};
+        CHECK(kinetra::distance(off, away) < 0.05f);
+        moved_off += kinetra::length(off) > 1;
+        CHECK(changed.motion().border_contact_ticks() == 0);
+    }
+    CHECK(moved_off == 6);
 }
 
 TEST_CASE("a mover sent back and forth keeps both ends when a wall comes beside one") {
@@ -1150,6 +1199,107 @@ TEST_CASE("a safety stop that goes on through changes is one stop") {
     CHECK(changed.motion().safety_stop_ticks() == changed.motion().safety_stops() + 10);
 }
 
+TEST_CASE("the ends of a change stand by the mover that makes way, also when the trips cross") {
+    auto motion = test::with_plain_reciprocal();
+    motion.heatmap = false;
+    motion.make_way = true;
+    const auto lane = load_blueprint(test::showcase_blueprint("make-way"));
+    auto lanes = lane;
+    lanes.dimension.y *= 2;
+    const Vec2 below{0, lane.dimension.y};
+    for (auto zone : lane.zones) {
+        zone.id += " below";
+        zone.position += below;
+        lanes.zones.push_back(zone);
+    }
+    auto through = lane.movers[0], parked = lane.movers[1];
+    for (auto *mover : {&through, &parked}) {
+        mover->id += " below";
+        mover->position += below;
+    }
+    for (const bool crossed : {false, true}) {
+        CAPTURE(crossed);
+        lanes.movers = crossed ? std::vector{through, lane.movers[0], lane.movers[1], parked}
+                               : std::vector{lane.movers[0], through, lane.movers[1], parked};
+        Simulation run(lanes, 7);
+        run.configure_motion(motion);
+        run.record_events(true);
+        run.run();
+        const Vec2 goal{1100, 300};
+        run.move_to(crossed ? 1 : 0, goal);
+        run.move_to(crossed ? 0 : 1, goal + below);
+        const auto started = [&run] {
+            return std::ranges::count(run.event_log().events(), EventKind::make_way_started,
+                                      &SimulationEvent::kind);
+        };
+        while (started() < 2 && run.ticks() < 6000)
+            run.tick();
+        REQUIRE(started() == 2);
+        const auto &grid = run.floor_plan().grid();
+        const auto changed =
+            changed_floor(run, edited(resize_floor(draft_of(run), grid.width() + 1, grid.height())));
+        std::vector<std::array<std::size_t, 2>> ends;
+        for (const auto &event : changed.event_log().events())
+            if (event.kind == EventKind::make_way_ended)
+                ends.push_back({event.movers[0], event.movers[1]});
+        CHECK(ends == (crossed ? std::vector<std::array<std::size_t, 2>>{{1, 2}, {0, 3}}
+                               : std::vector<std::array<std::size_t, 2>>{{0, 2}, {1, 3}}));
+        for (const auto &fault : test::faults_of_change(run, changed))
+            FAIL_CHECK(fault);
+    }
+}
+
+TEST_CASE("three movers that make way end it in the order of their numbers, whichever lane each stands in") {
+    auto motion = test::with_plain_reciprocal();
+    motion.make_way = true;
+    const auto lane = load_blueprint(test::showcase_blueprint("make-way"));
+    std::array<std::size_t, 3> lanes_of_the_parked{0, 1, 2};
+    do {
+        CAPTURE(lanes_of_the_parked);
+        auto floor = lane;
+        floor.dimension.y *= 3;
+        floor.zones.clear();
+        floor.movers.clear();
+        const auto placed = [&](auto piece, std::size_t row) {
+            piece.id += " in lane " + std::to_string(row);
+            piece.position.y += float(row) * lane.dimension.y;
+            return piece;
+        };
+        for (std::size_t row = 0; row < 3; ++row) {
+            for (const auto &zone : lane.zones)
+                floor.zones.push_back(placed(zone, row));
+            floor.movers.push_back(placed(lane.movers[0], row));
+        }
+        for (const auto row : lanes_of_the_parked)
+            floor.movers.push_back(placed(lane.movers[1], row));
+        Simulation run(floor, 7);
+        run.configure_motion(motion);
+        run.record_events(true);
+        run.run();
+        for (std::size_t row = 0; row < 3; ++row)
+            REQUIRE(run.move_to(row, {1100, 300 + float(row) * lane.dimension.y}));
+        const auto started = [&run] {
+            return std::ranges::count(run.event_log().events(), EventKind::make_way_started,
+                                      &SimulationEvent::kind);
+        };
+        while (started() < 3 && run.ticks() < 6000)
+            run.tick();
+        REQUIRE(started() == 3);
+        const auto &grid = run.floor_plan().grid();
+        const auto changed =
+            changed_floor(run, edited(resize_floor(draft_of(run), grid.width() + 1, grid.height())));
+        std::vector<std::array<std::size_t, 2>> ends, wanted;
+        for (const auto &event : changed.event_log().events())
+            if (event.kind == EventKind::make_way_ended)
+                ends.push_back({event.movers[1], event.movers[0]});
+        for (std::size_t place = 0; place < 3; ++place)
+            wanted.push_back({3 + place, lanes_of_the_parked[place]});
+        CHECK(ends == wanted);
+        for (const auto &fault : test::faults_of_change(run, changed))
+            FAIL_CHECK(fault);
+    } while (std::ranges::next_permutation(lanes_of_the_parked).found);
+}
+
 TEST_CASE("every count goes on after a change as it does in the run that was kept") {
     for (const std::string name : {"1680x960+", "3840x2400"})
         for (const auto &motion : {MotionSettings{}, test::every_switch()}) {
@@ -1178,60 +1328,82 @@ TEST_CASE("every count goes on after a change as it does in the run that was kep
 
 TEST_CASE("random edits at random ticks keep every rule") {
     std::size_t changes = 0;
+    std::uint64_t junction_stops = 0, corridor_stops = 0, passing = 0;
     for (const auto &floor : test::shipped_floors()) {
         const auto name = floor.stem().string();
         CAPTURE(name);
         const bool largest = name == "8640x4800";
         for (std::uint32_t seed = 1; seed <= (largest ? 1u : 4u); ++seed) {
             CAPTURE(seed);
-            const auto outcome =
-                test::run_random_edits({.floor = floor,
-                                        .seed = seed,
-                                        .motion = seed % 2 ? MotionSettings{} : test::every_switch(),
-                                        .ticks = largest ? 600u : 3000u,
-                                        .longest_pause = 400,
-                                        .disturb = true});
+            test::RandomEdits edits{.floor = floor,
+                                    .seed = seed,
+                                    .motion = seed % 2 ? MotionSettings{} : test::every_switch(),
+                                    .ticks = largest ? 600u : 3000u,
+                                    .longest_pause = 400,
+                                    .disturb = true};
+            const auto outcome = test::run_random_edits(edits);
             changes += outcome.changes;
+            if (seed % 2 == 0) {
+                edits.motion = test::with_planner_off(edits.motion);
+                const auto planner_off = test::run_random_edits(edits);
+                junction_stops += planner_off.work.junction_stops;
+                corridor_stops += planner_off.work.corridor_stops;
+                passing += planner_off.work.passing;
+                CHECK_MESSAGE(planner_off.faults.empty(),
+                              (planner_off.faults.empty() ? "" : planner_off.faults.front()));
+            }
             CHECK_MESSAGE(outcome.faults.empty(), (outcome.faults.empty() ? "" : outcome.faults.front()));
         }
     }
     CHECK(changes > 150);
+    CHECK(junction_stops > 0);
+    CHECK(corridor_stops > 0);
+    CHECK(passing > 0);
 }
 
 TEST_CASE("random edits at random ticks keep every rule on the wait-for graph") {
-    auto motion = test::every_switch();
-    motion.geometry.guaranteed_avoidance = true;
-    motion.planning.wait_for_graph = motion.planning.detour_clearance = true;
-    std::size_t changes = 0;
-    std::uint64_t yields = 0;
-    for (const auto &floor : test::shipped_floors()) {
-        const auto name = floor.stem().string();
-        if (!name.starts_with("1680x960"))
-            continue;
-        CAPTURE(name);
-        const auto outcome = test::run_random_edits({.floor = floor,
-                                                     .seed = 5,
-                                                     .motion = motion,
-                                                     .ticks = 3000,
-                                                     .longest_pause = 300,
-                                                     .disturb = true});
-        changes += outcome.changes;
-        yields += outcome.yields;
-        CHECK_MESSAGE(outcome.faults.empty(), (outcome.faults.empty() ? "" : outcome.faults.front()));
+    for (const bool planner_off : {false, true}) {
+        CAPTURE(planner_off);
+        auto motion = test::every_switch();
+        motion.geometry.guaranteed_avoidance = true;
+        motion.planning.wait_for_graph = motion.planning.detour_clearance = true;
+        if (planner_off)
+            motion = test::with_planner_off(motion);
+        std::size_t changes = 0;
+        std::uint64_t yields = 0, right_of_way = 0;
+        for (const auto &floor : test::shipped_floors()) {
+            const auto name = floor.stem().string();
+            if (!name.starts_with("1680x960"))
+                continue;
+            CAPTURE(name);
+            const auto outcome = test::run_random_edits({.floor = floor,
+                                                         .seed = 5,
+                                                         .motion = motion,
+                                                         .ticks = 3000,
+                                                         .longest_pause = 300,
+                                                         .disturb = true});
+            changes += outcome.changes;
+            yields += outcome.yields;
+            CHECK_MESSAGE(outcome.faults.empty(), (outcome.faults.empty() ? "" : outcome.faults.front()));
+        }
+        for (const std::uint32_t seed : {4U, 5U, 6U, 7U}) {
+            CAPTURE(seed);
+            const auto outcome =
+                test::run_random_edits({.floor = test::blueprint_directory() / "1680x960+.json",
+                                        .seed = seed,
+                                        .motion = motion,
+                                        .ticks = 6000,
+                                        .longest_pause = 600,
+                                        .disturb = true});
+            yields += outcome.yields;
+            right_of_way += outcome.work.right_of_way;
+            CHECK_MESSAGE(outcome.faults.empty(), (outcome.faults.empty() ? "" : outcome.faults.front()));
+        }
+        CHECK(changes > 10);
+        CHECK(yields > 0);
+        if (planner_off)
+            CHECK(right_of_way > 0);
     }
-    for (const std::uint32_t seed : {4U, 5U, 6U, 7U}) {
-        CAPTURE(seed);
-        const auto outcome = test::run_random_edits({.floor = test::blueprint_directory() / "1680x960+.json",
-                                                     .seed = seed,
-                                                     .motion = motion,
-                                                     .ticks = 6000,
-                                                     .longest_pause = 600,
-                                                     .disturb = true});
-        yields += outcome.yields;
-        CHECK_MESSAGE(outcome.faults.empty(), (outcome.faults.empty() ? "" : outcome.faults.front()));
-    }
-    CHECK(changes > 10);
-    CHECK(yields > 0);
 }
 
 TEST_CASE("random edits at random ticks lose no work that is assigned together, and serve none twice") {

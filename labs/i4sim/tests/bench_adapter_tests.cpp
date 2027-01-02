@@ -92,8 +92,7 @@ void check_same(const MotionRun &a, const MotionRun &b) {
 
 constexpr std::uint32_t touching_seed = 2;
 MotionSettings touching_settings() {
-    MotionSettings settings;
-    settings.profile = SteeringProfile::original;
+    auto settings = with_original();
     settings.speed = 6 * 200;
     settings.acceleration_limit = 6 * 200 * 200;
     settings.horizon = 4.0 / 200;
@@ -1065,10 +1064,35 @@ TEST_CASE("a move that skips SAFETY STOP is an overlap at the tick its movers fi
     CHECK(checker.first_tick() == touched);
     CHECK(checker.first_violation().rfind("overlap at tick 6915: ", 0) == 0);
     CHECK(checker.first_violation().find("with SAFETY STOP on") != std::string::npos);
-    InvariantChecker unguarded(mutated, load_blueprint(floor).dimension);
-    CHECK(run_checked(mutated, touching_seed, 8000, unguarded, floor) == touched);
-    CHECK(unguarded.violations() == 0);
-    CHECK(unguarded.first_violation().empty());
+    InvariantChecker guarded(mutated, load_blueprint(floor).dimension);
+    CHECK(run_checked(mutated, touching_seed, 8000, guarded, floor) == touched);
+    CHECK(guarded.violations(Invariant::overlap) == checker.violations(Invariant::overlap));
+    CHECK(guarded.violations() == guarded.violations(Invariant::overlap));
+    CHECK(guarded.first_tick() == touched);
+    CHECK(guarded.first_violation().rfind("overlap at tick 6915: ", 0) == 0);
+    CHECK(guarded.first_violation().find("under the guarantee") != std::string::npos);
+    mutated.geometry.guarantee_mutation = kinetra::GuaranteeMutation::none;
+    InvariantChecker kept(mutated, load_blueprint(floor).dimension);
+    CHECK_FALSE(run_checked(mutated, touching_seed, 8000, kept, floor));
+    CHECK(kept.violations() == 0);
+}
+
+TEST_CASE("movers that start on each other are an overlap from the first tick, whatever keeps them apart") {
+    const auto floor = fixture_blueprint("test-environment").parent_path() / "touching-start.json";
+    for (const bool guaranteed : {false, true}) {
+        CAPTURE(guaranteed);
+        auto motion = with_original();
+        if (guaranteed) {
+            motion.profile = SteeringProfile::reciprocal;
+            motion.geometry.guaranteed_avoidance = true;
+        }
+        InvariantChecker checker(motion, load_blueprint(floor).dimension);
+        CHECK(run_checked(motion, 1, 1, checker, floor) == 1);
+        CHECK(checker.violations(Invariant::overlap) == 1);
+        CHECK(checker.first_tick() == 1);
+        CHECK(checker.first_violation() == std::string("overlap at tick 1: 1 pair touching ") +
+                                               (guaranteed ? "under the guarantee" : "with SAFETY STOP on"));
+    }
 }
 
 TEST_CASE("motion above the limits the run was asked for is a motion violation") {

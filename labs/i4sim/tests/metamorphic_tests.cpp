@@ -7,6 +7,7 @@
 #include "i4sim/simulation/planning_metrics.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/named_motion.h"
+#include "i4sim/testing/policy_work.h"
 #include "i4sim/testing/pressure.h"
 #include "i4sim/testing/recorder.h"
 #include "i4sim/testing/showcase.h"
@@ -107,10 +108,6 @@ Outcome run(const PressureScenario &scenario, const MotionSettings &motion, cons
     return result;
 }
 
-Outcome run(const PressureScenario &scenario, SteeringProfile profile, const FloorTransform &transform) {
-    return run(scenario, pressure_run(profile), transform);
-}
-
 std::string describe(const Outcome &outcome) {
     std::ostringstream text;
     text << std::fixed << std::setprecision(3);
@@ -179,17 +176,47 @@ void check_relation(std::string_view name, const PressureScenario &scenario, con
         CHECK_MESSAGE(parted.farthest <= *trajectory_mm, "A mover leaves its transformed path");
 }
 
-void check_relation(std::string_view name, const PressureScenario &scenario, SteeringProfile profile,
-                    const FloorTransform &transform, std::optional<float> trajectory_mm = std::nullopt,
-                    const NumericsSettings &numerics = {}) {
-    check_relation(name, scenario, pressure_run(profile, numerics), transform, trajectory_mm);
+void check_each(std::string_view name, std::initializer_list<PressureScenario> chosen,
+                const MotionSettings &motion, const FloorTransform &transform,
+                std::optional<float> trajectory_mm = std::nullopt) {
+    for (const auto &scenario : chosen)
+        check_relation(name, scenario, motion, transform, trajectory_mm);
 }
 
 void check_each(std::string_view name, std::initializer_list<PressureScenario> chosen,
                 SteeringProfile profile, const FloorTransform &transform,
                 std::optional<float> trajectory_mm = std::nullopt, const NumericsSettings &numerics = {}) {
-    for (const auto &scenario : chosen)
-        check_relation(name, scenario, profile, transform, trajectory_mm, numerics);
+    check_each(name, chosen, pressure_run(profile, numerics), transform, trajectory_mm);
+}
+
+MotionSettings plain_pressure_run() {
+    auto motion = i4sim::test::with_plain_reciprocal();
+    motion.predictive_passing = true;
+    motion.heatmap = false;
+    return motion;
+}
+
+MotionSettings passing_with_planner_off() {
+    auto motion = i4sim::test::with_planner_off();
+    motion.predictive_passing = true;
+    return motion;
+}
+
+void check_each_passing(std::string_view name, std::initializer_list<PressureScenario> chosen,
+                        const FloorTransform &transform, float trajectory_mm) {
+    for (const auto &scenario : chosen) {
+        CHECK_MESSAGE(
+            !run(scenario, passing_with_planner_off(), FloorTransform{}).plans.starts_with("plans=0 "),
+            scenario.fixture << ": no passing plan formed");
+        check_relation(name, scenario, passing_with_planner_off(), transform, trajectory_mm);
+    }
+}
+
+void check_each_with_and_without_path_planning(std::string_view name,
+                                               std::initializer_list<PressureScenario> chosen,
+                                               const FloorTransform &transform, float trajectory_mm) {
+    check_each(name, chosen, plain_pressure_run(), transform, trajectory_mm);
+    check_each_passing(name, chosen, transform, trajectory_mm);
 }
 
 FloorTransform turned(int quarters) {
@@ -311,20 +338,20 @@ constexpr NumericsSettings ties_by_travel{.route_ties_by_travel = true};
 }
 
 TEST_CASE("a quarter turn keeps three oncoming movers and two simultaneous pairs") {
-    check_each("quarter turn", {three_oncoming_scenario(), simultaneous_scenario()},
-               SteeringProfile::reciprocal, turned(1));
+    check_each("quarter turn", {three_oncoming_scenario(), simultaneous_scenario()}, plain_pressure_run(),
+               turned(1));
 }
 
 TEST_CASE("a half turn keeps three oncoming movers, two simultaneous pairs and the narrow aisle") {
     check_each("half turn", {three_oncoming_scenario(), simultaneous_scenario(), narrow_aisle_scenario()},
-               SteeringProfile::reciprocal, turned(2));
+               plain_pressure_run(), turned(2));
 }
 
 TEST_CASE("three quarter turns keep every pressure scenario of square movers") {
-    check_each(
+    check_each_with_and_without_path_planning(
         "three quarter turns",
         {three_oncoming_scenario(), lane_intrusion_scenario(), lane_stop_scenario(), simultaneous_scenario()},
-        SteeringProfile::reciprocal, turned(3), divergence_mm);
+        turned(3), divergence_mm);
 }
 
 TEST_CASE("with ties by travel a quarter or a half turn keeps the path of every head-on pair") {
@@ -978,6 +1005,16 @@ YieldingRun check_yields_turn(const Blueprint &floor, std::span<const std::optio
     return base;
 }
 
+MotionSettings plainly_on_the_graph() {
+    auto motion = i4sim::test::with_plain_reciprocal();
+    motion.heatmap = false;
+    motion.steps_per_second = steps_per_second;
+    motion.numerics = ties_by_travel;
+    motion.geometry.guaranteed_avoidance = true;
+    motion.planning.wait_for_graph = true;
+    return motion;
+}
+
 using Goals = std::vector<std::optional<Vec2>>;
 constexpr float shifts_mm[] = {-0.0005f, 0.f, 0.0005f};
 }
@@ -993,9 +1030,33 @@ TEST_CASE("with ties by travel a mover yields to a cycle at the turned refuge on
             CAPTURE(start);
             CAPTURE(shift);
             const auto floor = lane_with_two_bays(from, to, {300, 500}, {start, 500 + shift});
-            const auto base = check_yields_turn(floor, Goals{Vec2{1900, 500}, Vec2{300, 500}});
+            const auto base =
+                check_yields_turn(floor, Goals{Vec2{1900, 500}, Vec2{300, 500}}, plainly_on_the_graph());
             CHECK(base.yielded[0] + base.yielded[1] > 0);
         }
+}
+
+TEST_CASE("with path planning off one of a head-on pair yields and both arrive, on every turned floor") {
+    auto motion = i4sim::test::with_planner_off();
+    motion.steps_per_second = steps_per_second;
+    for (const auto &[from, to, start] : {std::tuple{1000.f, 1200.f, 1500.f},
+                                          {1000.f, 1200.f, 1600.f},
+                                          {1000.f, 1200.f, 1900.f},
+                                          {800.f, 1400.f, 1400.f},
+                                          {800.f, 1400.f, 1500.f}})
+        for (const float shift : shifts_mm)
+            for (const int quarters : {0, 1, 2, 3}) {
+                CAPTURE(from);
+                CAPTURE(start);
+                CAPTURE(shift);
+                CAPTURE(quarters);
+                const auto floor = lane_with_two_bays(from, to, {300, 500}, {start, 500 + shift});
+                const Goals goals{Vec2{1900, 500}, Vec2{300, 500}};
+                const auto outcome = run_on_the_graph(floor, goals, quarters, motion);
+                CHECK(outcome.yielded[0] + outcome.yielded[1] > 0);
+                CHECK(outcome.arrived == goals.size());
+                CHECK(outcome.contacts == 0);
+            }
 }
 
 TEST_CASE("with ties by travel a parked mover makes way into the turned bay on every turned floor") {
@@ -1012,37 +1073,50 @@ TEST_CASE("with ties by travel a parked mover makes way into the turned bay on e
 }
 
 TEST_CASE("a move by five and three cells keeps every pressure scenario") {
-    check_each("near move",
-               {three_oncoming_scenario(), lane_intrusion_scenario(), lane_stop_scenario(),
-                simultaneous_scenario(), narrow_aisle_scenario()},
-               SteeringProfile::reciprocal, moved({1000, 600}), divergence_mm);
+    check_each_with_and_without_path_planning("near move",
+                                              {three_oncoming_scenario(), lane_intrusion_scenario(),
+                                               lane_stop_scenario(), simultaneous_scenario(),
+                                               narrow_aisle_scenario()},
+                                              moved({1000, 600}), divergence_mm);
 }
 
 TEST_CASE("a move by 2^20 mm along x or y keeps every pressure scenario") {
     for (const auto offset : {Vec2{far_mm, 0}, Vec2{0, far_mm}})
-        check_each("far move",
-                   {three_oncoming_scenario(), lane_intrusion_scenario(), lane_stop_scenario(),
-                    simultaneous_scenario(), narrow_aisle_scenario()},
-                   SteeringProfile::reciprocal, moved(offset), divergence_mm);
+        check_each_with_and_without_path_planning("far move",
+                                                  {three_oncoming_scenario(), lane_intrusion_scenario(),
+                                                   lane_stop_scenario(), simultaneous_scenario(),
+                                                   narrow_aisle_scenario()},
+                                                  moved(offset), divergence_mm);
 }
 
 TEST_CASE("a moved floor runs bit for bit as the unmoved one") {
-    for (const auto &scenario : {lane_stop_scenario(), narrow_aisle_scenario()})
-        for (const auto offset : {Vec2{1000, 600}, Vec2{far_mm, far_mm}}) {
-            CAPTURE(scenario.fixture);
-            const auto base = run(scenario, SteeringProfile::reciprocal, FloorTransform{});
-            const auto other = run(scenario, SteeringProfile::reciprocal, moved(offset));
-            CHECK(other.centers == base.centers);
-            CHECK(other.arrival_ticks == base.arrival_ticks);
-            CHECK(other.plans == base.plans);
-        }
+    for (const auto &motion : {plain_pressure_run(), passing_with_planner_off()})
+        for (const auto &scenario : {lane_stop_scenario(), narrow_aisle_scenario()})
+            for (const auto offset : {Vec2{1000, 600}, Vec2{far_mm, far_mm}}) {
+                CAPTURE(motion.path_planning);
+                CAPTURE(scenario.fixture);
+                const auto base = run(scenario, motion, FloorTransform{});
+                const auto other = run(scenario, motion, moved(offset));
+                if (!motion.path_planning)
+                    CHECK_FALSE(base.plans.starts_with("plans=0 "));
+                CHECK(other.centers == base.centers);
+                CHECK(other.arrival_ticks == base.arrival_ticks);
+                CHECK(other.plans == base.plans);
+            }
 }
 
 TEST_CASE("movers in reverse order keep every pressure scenario") {
     for (const auto &scenario : {three_oncoming_scenario(), lane_intrusion_scenario(), lane_stop_scenario(),
                                  simultaneous_scenario(), narrow_aisle_scenario()})
-        check_relation("reverse order", scenario, SteeringProfile::reciprocal,
-                       reversed(scenario.goals.size()), divergence_mm);
+        check_relation("reverse order", scenario, plain_pressure_run(), reversed(scenario.goals.size()),
+                       divergence_mm);
+}
+
+TEST_CASE(
+    "with path planning off movers in reverse order keep every pressure scenario and its passing plans") {
+    for (const auto &scenario : {three_oncoming_scenario(), lane_intrusion_scenario(), lane_stop_scenario(),
+                                 simultaneous_scenario(), narrow_aisle_scenario()})
+        check_each_passing("reverse order", {scenario}, reversed(scenario.goals.size()), divergence_mm);
 }
 
 namespace {
@@ -1089,6 +1163,7 @@ struct ScaledRun {
     std::size_t stuck{};
     std::vector<std::pair<std::size_t, std::size_t>> waits;
     std::vector<double> planning;
+    i4sim::test::PolicyWork work;
 };
 
 ScaledRun run_scaled(const Blueprint &blueprint, MotionSettings motion, std::span<const Vec2> goals,
@@ -1113,6 +1188,7 @@ ScaledRun run_scaled(const Blueprint &blueprint, MotionSettings motion, std::spa
         simulation.tick();
         flow.observe(simulation);
         planning.observe(simulation, flow.windows());
+        result.work.observe(simulation);
         const auto graph = simulation.wait_graph();
         for (const auto &wait : graph.waits())
             result.waits.emplace_back(wait.from, wait.to);
@@ -1164,8 +1240,8 @@ std::optional<std::size_t> first_unscaled(std::span<const Vec2> scaled, std::spa
     return std::nullopt;
 }
 
-void check_scaling(std::string_view label, const Blueprint &blueprint, const MotionSettings &motion,
-                   std::span<const Vec2> goals, unsigned seconds) {
+ScaledRun check_scaling(std::string_view label, const Blueprint &blueprint, const MotionSettings &motion,
+                        std::span<const Vec2> goals, unsigned seconds) {
     const auto base = run_scaled(blueprint, motion, goals, seconds, opaque(1));
     const auto movers = blueprint.movers.size();
     for (const float factor : scale_factors()) {
@@ -1200,17 +1276,22 @@ void check_scaling(std::string_view label, const Blueprint &blueprint, const Mot
         CHECK((other.waits == base.waits));
         CHECK((other.planning == base.planning));
     }
+    return base;
 }
 
 void check_pressure_scaling(const MotionSettings &motion) {
     for (const auto &scenario : {three_oncoming_scenario(), lane_intrusion_scenario(), lane_stop_scenario(),
-                                 simultaneous_scenario(), narrow_aisle_scenario()})
-        check_scaling(scenario.fixture, load_blueprint(i4sim::test::fixture_blueprint(scenario.fixture)),
-                      motion, scenario.goals, scenario.seconds);
+                                 simultaneous_scenario(), narrow_aisle_scenario()}) {
+        const auto base =
+            check_scaling(scenario.fixture, load_blueprint(i4sim::test::fixture_blueprint(scenario.fixture)),
+                          motion, scenario.goals, scenario.seconds);
+        if (!motion.path_planning)
+            CHECK_MESSAGE(base.work.passing > 0, scenario.fixture << ": no passing plan formed");
+    }
 }
 
 MotionSettings pressure_motion(SteeringProfile profile) {
-    MotionSettings motion;
+    auto motion = profile == SteeringProfile::original ? i4sim::test::with_original() : MotionSettings{};
     motion.profile = profile;
     motion.predictive_passing = true;
     motion.heatmap = false;
@@ -1218,7 +1299,7 @@ MotionSettings pressure_motion(SteeringProfile profile) {
 }
 
 MotionSettings factory_motion(SteeringProfile profile) {
-    MotionSettings motion;
+    auto motion = profile == SteeringProfile::original ? i4sim::test::with_original() : MotionSettings{};
     motion.profile = profile;
     motion.route_recovery = motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic = true;
     motion.make_way = motion.departure_check = motion.right_of_way = true;
@@ -1263,6 +1344,7 @@ constexpr SteeringProfile every_profile[] = {SteeringProfile::reciprocal, Steeri
 TEST_CASE("a pressure scenario scaled by a power of two runs bit for bit scaled") {
     for (const auto profile : every_profile)
         check_pressure_scaling(pressure_motion(profile));
+    check_pressure_scaling(passing_with_planner_off());
 }
 
 TEST_CASE(
@@ -1281,6 +1363,11 @@ TEST_CASE("a factory with its workload and every policy, scaled by a power of tw
     const auto blueprint = load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json");
     for (const auto profile : every_profile)
         check_scaling("3840x2400", blueprint, factory_motion(profile), {}, 120);
+    const auto base =
+        check_scaling("3840x2400", blueprint,
+                      i4sim::test::with_planner_off(factory_motion(SteeringProfile::reciprocal)), {}, 120);
+    CHECK(base.work.passing > 0);
+    CHECK(base.work.route_recoveries > 0);
 }
 
 namespace {
@@ -1308,16 +1395,26 @@ std::vector<std::map<std::uint64_t, std::string>> first_pairs(const Blueprint &b
 }
 
 TEST_CASE("work assigned together, scaled by a power of two, runs bit for bit scaled") {
-    check_scaling("3840x2400", load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json"),
-                  motion_together(), {}, 60);
+    for (const auto &motion : {motion_together(), i4sim::test::with_planner_off(motion_together())}) {
+        const auto base =
+            check_scaling("3840x2400", load_blueprint(i4sim::test::blueprint_directory() / "3840x2400.json"),
+                          motion, {}, 60);
+        if (!motion.path_planning)
+            CHECK(base.work.passing > 0);
+    }
 }
 
 TEST_CASE("work assigned together on the wait-for graph, scaled by a power of two, runs bit for bit scaled") {
     auto motion = motion_together();
     motion.make_way = motion.departure_check = motion.right_of_way = true;
     motion.planning.wait_for_graph = motion.planning.detour_clearance = true;
-    check_scaling("1680x960+ with every planning switch",
-                  load_blueprint(i4sim::test::blueprint_directory() / "1680x960+.json"), motion, {}, 60);
+    for (const auto &each : {motion, i4sim::test::with_planner_off(motion)}) {
+        const auto base = check_scaling("1680x960+ with every planning switch",
+                                        load_blueprint(i4sim::test::blueprint_directory() / "1680x960+.json"),
+                                        each, {}, 60);
+        if (!each.path_planning)
+            CHECK(base.work.route_recoveries > 0);
+    }
 }
 
 TEST_CASE("movers that drive by their planned routes, scaled by a power of two, run bit for bit scaled") {
@@ -1477,34 +1574,57 @@ TEST_CASE(
     motion.geometry.guaranteed_avoidance = true;
     motion.heatmap = false;
     motion.planning.wait_for_graph = motion.planning.detour_clearance = true;
-    check_scaling("test-environment on the wait-for graph", blueprint, motion, {}, 60);
+    for (const auto &each : {motion, i4sim::test::with_planner_off(motion)}) {
+        const auto base = check_scaling("test-environment on the wait-for graph", blueprint, each, {}, 60);
+        if (!each.path_planning)
+            CHECK(base.work.route_recoveries > 0);
+    }
 }
 
 TEST_CASE("movers that yield to each other in a corridor, scaled by a power of two, run bit for bit scaled") {
-    MotionSettings motion;
-    motion.profile = SteeringProfile::reciprocal;
-    motion.geometry.guaranteed_avoidance = true;
-    motion.planning.wait_for_graph = true;
-    const std::vector<Vec2> goals{{1900, 700}, {300, 700}};
-    check_scaling("corridor-passing on the wait-for graph",
-                  load_blueprint(i4sim::test::showcase_blueprint("corridor-passing")), motion, goals, 20);
+    auto graph = i4sim::test::with_plain_reciprocal();
+    graph.geometry.guaranteed_avoidance = true;
+    graph.planning.wait_for_graph = true;
+    for (const auto &motion : {graph, i4sim::test::with_planner_off()}) {
+        const std::vector<Vec2> goals{{1900, 700}, {300, 700}};
+        const auto base = check_scaling("corridor-passing on the wait-for graph",
+                                        load_blueprint(i4sim::test::showcase_blueprint("corridor-passing")),
+                                        motion, goals, 20);
+        if (!motion.path_planning)
+            CHECK(base.work.yields > 0);
+    }
+}
+
+TEST_CASE("a passing plan forms in every scene that a quarter or a half turn is compared on, turned or not") {
+    const auto forms = [](const PressureScenario &scenario, std::initializer_list<int> turns) {
+        for (const int quarters : turns) {
+            CAPTURE(quarters);
+            const auto outcome = run(scenario, plain_pressure_run(), turned(quarters));
+            CHECK_MESSAGE(!outcome.plans.starts_with("plans=0 "),
+                          scenario.fixture << ": no passing plan formed");
+        }
+    };
+    for (const auto &scenario : {three_oncoming_scenario(), simultaneous_scenario(),
+                                 lane_intrusion_scenario(), lane_stop_scenario()})
+        forms(scenario, {0, 1, 2});
+    forms(narrow_aisle_scenario(), {0, 2});
 }
 
 TEST_CASE("finding: a quarter or a half turn passes a head-on pair on the other side" *
           doctest::should_fail()) {
     for (const int quarters : {1, 2})
         check_each("turned, by path", {three_oncoming_scenario(), simultaneous_scenario()},
-                   SteeringProfile::reciprocal, turned(quarters), divergence_mm);
+                   plain_pressure_run(), turned(quarters), divergence_mm);
 }
 
 TEST_CASE("finding: a quarter turn changes how the lane intrusion and lane stop scenarios end" *
           doctest::should_fail()) {
-    check_each("quarter turn", {lane_intrusion_scenario(), lane_stop_scenario()}, SteeringProfile::reciprocal,
+    check_each("quarter turn", {lane_intrusion_scenario(), lane_stop_scenario()}, plain_pressure_run(),
                turned(1));
 }
 
 TEST_CASE("finding: a half turn changes how the lane intrusion and lane stop scenarios end" *
           doctest::should_fail()) {
-    check_each("half turn", {lane_intrusion_scenario(), lane_stop_scenario()}, SteeringProfile::reciprocal,
+    check_each("half turn", {lane_intrusion_scenario(), lane_stop_scenario()}, plain_pressure_run(),
                turned(2));
 }
