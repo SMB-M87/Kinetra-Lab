@@ -299,6 +299,30 @@ TEST_CASE("an experiment that asks for reservations where they would rest is ref
     }
 }
 
+TEST_CASE(
+    "reservations that a variant does not name rest where they cannot work, and named they are refused") {
+    for (const std::string without :
+         {R"("profile": "original")", R"("pathPlanning": false)",
+          R"("geometry": {"guaranteedAvoidance": false})", R"("planning": {"waitForGraph": false})"}) {
+        CAPTURE(without);
+        const auto bench = adapter({"test-environment"}, {{"a", "{" + without + "}"}}, 0.1);
+        CHECK_FALSE(plans_drive(bench.variants()[0].settings));
+        CHECK_NOTHROW((void)bench.run({.variant = 0, .scenario = 0, .seed = 1}, std::nullopt));
+        for (const std::string named :
+             {R"("reservations": true)", R"("reservationMutation": "ignore_others")"}) {
+            CAPTURE(named);
+            const bool has_planning = without.starts_with(R"("planning")");
+            const auto json = has_planning ? R"({"planning": {"waitForGraph": false, )" + named + "}}"
+                                           : "{" + without + R"(, "planning": {)" + named + "}}";
+            CHECK(fault({"test-environment"}, {{"a", json}})
+                      .starts_with("variants.a.planning.reservations needs"));
+        }
+    }
+    const auto plan_only = adapter({"test-environment"}, {{"a", R"({"planning": {"planOnly": true}})"}});
+    CHECK(plan_only.variants()[0].plan_only);
+    CHECK_FALSE(plan_only.variants()[0].settings.planning.reservations);
+}
+
 TEST_CASE("an experiment's variant with a removed profile or safetyStop is refused by name") {
     const auto refused = [](const std::string &settings) {
         try {

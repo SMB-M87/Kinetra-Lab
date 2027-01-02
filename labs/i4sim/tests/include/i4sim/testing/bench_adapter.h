@@ -33,6 +33,7 @@ GeometrySettings parse_geometry_settings(const std::string &json, const std::str
 struct VariantPlanning {
     PlanningSettings settings;
     bool plan_only{};
+    bool names_reservations{};
 };
 
 VariantPlanning parse_variant_planning(const std::string &json, const std::string &context);

@@ -153,6 +153,9 @@ VariantPlanning parse_variant_planning(const std::string &json, const std::strin
             throw std::runtime_error(context + "." + item.key() + " must be true or false");
         *flag = item.value().get<bool>();
     }
+    planning.names_reservations = object.contains("reservations") || object.contains("reservationMutation");
+    if (planning.plan_only && !planning.names_reservations)
+        planning.settings.reservations = false;
     if (planning.plan_only && planning.settings.reservations)
         throw std::runtime_error(context + ".planOnly and reservations exclude each other");
     if (planning.settings.reservation_mutation != ReservationMutation::none &&
@@ -195,6 +198,8 @@ BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
         settings.geometry = parse_geometry_settings(parts.geometry, context + ".geometry");
         auto planning = parse_variant_planning(parts.planning, context + ".planning");
         settings.planning = planning.settings;
+        if (!planning.names_reservations && !can_drive_by_plans(settings))
+            settings.planning.reservations = false;
         if (settings.planning.reservations && !can_drive_by_plans(settings))
             throw std::runtime_error(context + ".planning.reservations needs path planning, waitForGraph and "
                                                "geometry.guaranteedAvoidance");
