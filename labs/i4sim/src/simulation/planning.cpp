@@ -567,8 +567,15 @@ bool Planning::others_can_pass(const Fleet &fleet, const PerTickSettings &motion
                                double now) {
     ReservationTable here(table_);
     for (std::size_t other = 0; other < plans_.size(); ++other) {
-        if (other != index && (!plans_[other].moving || plans_[other].planned))
+        const auto &plan = plans_[other];
+        if (!plan.moving)
             continue;
+        if (other != index && plan.planned) {
+            const auto ahead = after_the_claim(plan);
+            const bool goes_on = fleet.movers[other].product.has_value();
+            here.reserve(other, {plan.shape.shape, 0}, ahead.first(ahead.size() - goes_on));
+            continue;
+        }
         Body body = fleet.movers[other].body;
         const Vec2 place = body.position;
         body.position = {};
@@ -587,8 +594,8 @@ bool Planning::others_can_pass(const Fleet &fleet, const PerTickSettings &motion
                 return here.conflicts({plan.shape.shape, 0}, segment, {ignored, now});
             }))
             continue;
-        for (std::size_t third = 0; third < plans_.size(); ++third)
-            ignored[third] = third != index && gives_way(fleet, third, other);
+        std::ranges::fill(ignored, std::uint8_t{0});
+        ignored[other] = 1;
         if (finds_a_way(fleet, motion, other, here, {ignored, now}, now))
             continue;
         ignored[index] = 1;

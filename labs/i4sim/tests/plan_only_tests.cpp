@@ -1208,6 +1208,44 @@ TEST_CASE("a mover stays out of a corner when the other goes round it before a t
     CHECK(set.fleet.movers[3].body.position == behind);
 }
 
+TEST_CASE("a mover stays out of a corner when the other follows a mover with a product to the same stop") {
+    const Vec2 goal = cell(0, 9), stop = cell(0, 11);
+    for (const Vec2 from : {cell(4, 9), cell(4, 11), cell(5, 8)}) {
+        CAPTURE(from.x);
+        CAPTURE(from.y);
+        auto floor = corner_between_two_stops(goal + Vec2{8, 0});
+        floor.movers.push_back({"3", Model::apm4220, from - mover_spec(Model::apm4220).dimension / 2});
+        SetFloor set(floor);
+        set.fleet.movers[3].product = 1;
+        set.send(1, cell(1, 12));
+        set.send(2, goal);
+        set.send(3, stop);
+        set.step();
+        REQUIRE(set.plan(2).planned);
+        REQUIRE(set.plan(3).planned);
+        const auto displaced = set.caused(PlanCause::displaced);
+        set.send(0, stop);
+        bool into_the_corner = false;
+        const double sent = set.now;
+        while (set.fleet.movers[2].moving() && set.now < sent + 2) {
+            set.drive();
+            into_the_corner = into_the_corner || set.plan(2).claimed.back().to == cell(0, 12);
+            REQUIRE(set.planning.check(set.fleet).conflicts == 0);
+        }
+        CHECK(set.caused(PlanCause::displaced) > displaced);
+        CHECK_FALSE(into_the_corner);
+        CHECK(set.fleet.movers[2].body.position == goal);
+        while (set.fleet.movers[3].moving() && set.now < sent + 8)
+            set.drive();
+        REQUIRE(set.fleet.movers[3].body.position == stop);
+        REQUIRE(set.fleet.movers[0].moving());
+        set.send(3, cell(6, 3));
+        while (set.fleet.movers[0].moving() && set.now < sent + 20)
+            set.drive();
+        CHECK(set.fleet.movers[0].body.position == stop);
+    }
+}
+
 TEST_CASE("a mover in the only way of another makes room in a corner that others then shut") {
     const Vec2 corner = cell(0, 0), stop = cell(0, 1);
     SetFloor set(ring_road({cell(0, 10), cell(4, 0), cell(0, 4)}));

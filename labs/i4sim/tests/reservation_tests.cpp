@@ -534,6 +534,24 @@ Simulation driven_off_before_a_corner(unsigned steps_per_second = 200) {
     REQUIRE(simulation.move_to(0, {100, 2300}));
     return simulation;
 }
+
+Simulation ring_road(Vec2 dimension, const std::vector<Vec2> &places) {
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    Blueprint floor;
+    floor.name = "a ring road";
+    floor.dimension = dimension;
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.zones = {{"wall", {200, 200}, dimension - Vec2{400, 400}}};
+    for (const Vec2 place : places)
+        floor.movers.push_back({std::to_string(floor.movers.size()), Model::apm4220, place - half});
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    simulation.configure_motion(new_default());
+    simulation.run();
+    return simulation;
+}
 }
 
 TEST_CASE("a mover driven off just before its stop stays out of the corner behind it, and both arrive") {
@@ -552,15 +570,38 @@ TEST_CASE("a mover driven off just before its stop stays out of the corner behin
 }
 
 TEST_CASE("a run stored while a mover stays out of a corner goes on as the run does") {
-    auto simulation = driven_off_before_a_corner();
-    int without_a_plan = 0;
-    for (int tick = 0; tick < 200; ++tick) {
+    constexpr std::size_t stays = 1;
+    auto simulation = ring_road({1000, 1400}, {{500, 100}, {100, 500}, {300, 1300}});
+    const auto run_until = [&](double time) {
+        while (simulation.time() < time)
+            simulation.tick();
+    };
+    run_until(0.45);
+    REQUIRE(simulation.move_to(0, {300, 1300}));
+    run_until(1.21);
+    REQUIRE(simulation.move_to(stays, {900, 1300}));
+    run_until(2.16);
+    REQUIRE(simulation.move_to(2, {100, 500}));
+    run_until(4.5);
+    const auto no_place = [&] { return simulation.planning().counts().no_place_to_wait; };
+    const auto before = no_place();
+    int waits = 0, stored = 0;
+    while (simulation.time() < 5.5) {
         simulation.tick();
-        without_a_plan += !simulation.planning().plans()[2].planned;
-        if (tick % 10 < 2)
+        const auto &plan = simulation.planning().plans()[stays];
+        if (no_place() == before || !plan.moving || plan.planned)
+            continue;
+        if (waits++ % 10 < 2) {
             check_goes_on(simulation, 200);
+            ++stored;
+        }
     }
-    CHECK(without_a_plan > 0);
+    CHECK(waits > 50);
+    CHECK(stored > 10);
+    while (simulation.time() < 15)
+        simulation.tick();
+    for (const auto &mover : simulation.fleet().movers)
+        CHECK_FALSE(mover.moving());
 }
 
 TEST_CASE("a mover stays out of a corner at every step rate") {
@@ -706,6 +747,38 @@ TEST_CASE("a mover makes way when the only other way ends at a place where a thi
             CAPTURE(mover);
             CHECK_FALSE(movers[mover].moving());
         }
+    }
+}
+
+TEST_CASE("a mover makes way when the other's only way past drives a third off its own") {
+    for (const double after : {3.1, 3.11, 3.12}) {
+        CAPTURE(after);
+        auto simulation = ring_road({1200, 1200}, {{100, 300}, {708, 104}, {1100, 500}});
+        const auto run_until = [&](double time) {
+            while (simulation.time() < time)
+                simulation.tick();
+        };
+        run_until(1.02);
+        REQUIRE(simulation.move_to(2, {100, 700}));
+        run_until(3.02);
+        REQUIRE(simulation.move_to(1, {500, 100}));
+        run_until(after);
+        const auto &movers = simulation.fleet().movers;
+        REQUIRE(movers[1].moving());
+        REQUIRE(simulation.planning().plans()[2].planned);
+        const auto displaced = [&] {
+            return simulation.planning().counts().by_cause[std::size_t(detail::PlanCause::displaced)];
+        };
+        const auto before = displaced();
+        REQUIRE(simulation.move_to(0, {1100, 100}));
+        simulation.tick();
+        CHECK(displaced() > before);
+        run_until(after + 20);
+        for (std::size_t mover = 0; mover < movers.size(); ++mover) {
+            CAPTURE(mover);
+            CHECK_FALSE(movers[mover].moving());
+        }
+        CHECK(simulation.motion().contact_ticks() == 0);
     }
 }
 
