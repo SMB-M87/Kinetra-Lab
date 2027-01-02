@@ -864,6 +864,13 @@ TEST_CASE("under ORIGINAL a yielding mover goes on to its goal though the wait-f
         CHECK(both.run().fleet().movers[i].moving());
     both.tick(2000);
     CHECK(yielding(both.run()) == 0);
+    both.set(motion);
+    int yielded = 0;
+    for (int tick = 0; tick < 2000; ++tick) {
+        both.tick(1);
+        yielded += yielding(both.run()) > 0;
+    }
+    CHECK(yielded > 0);
 }
 
 TEST_CASE("in the factory a yielding mover keeps its goal and its product, and nothing touches") {
