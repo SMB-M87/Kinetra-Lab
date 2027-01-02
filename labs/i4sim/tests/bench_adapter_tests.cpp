@@ -2,6 +2,8 @@
 #include "i4sim/testing/bench_adapter.h"
 #include "i4sim/testing/invariants.h"
 #include "i4sim/testing/named_motion.h"
+#include "i4sim/testing/new_default.h"
+#include "i4sim/testing/same_motion.h"
 #include "i4sim/testing/showcase.h"
 
 #include <doctest/doctest.h>
@@ -297,6 +299,26 @@ TEST_CASE("an experiment that asks for reservations where they would rest is ref
                              doctest::Contains("variants.a.planning.reservations needs path planning"),
                              std::runtime_error);
     }
+}
+
+TEST_CASE("a variant that names no setting is the new default, and ORIGINAL named alone is ORIGINAL") {
+    const auto bench = adapter({"test-environment"}, {{"default", "{}"},
+                                                      {"reciprocal", R"({"profile": "reciprocal"})"},
+                                                      {"original", R"({"profile": "original"})"},
+                                                      {"planner-off", R"({"pathPlanning": false})"}});
+    check_same_motion(bench.variants()[0].settings, new_default());
+    check_same_motion(bench.variants()[1].settings, new_default());
+    check_same_motion(settings_in_force(bench.variants()[2].settings), with_original());
+    check_same_motion(settings_in_force(bench.variants()[3].settings), with_planner_off());
+}
+
+TEST_CASE("a variant's work assignment follows its profile unless the file names it") {
+    const auto bench =
+        adapter({"test-environment"},
+                {{"original", R"({"profile": "original", "planning": {"assignment": "together"}})"},
+                 {"reciprocal", R"({"profile": "reciprocal", "planning": {"assignment": "nearest"}})"}});
+    CHECK(WorkAssignment(bench.variants()[0].settings.planning.assignment) == WorkAssignment::together);
+    CHECK(WorkAssignment(bench.variants()[1].settings.planning.assignment) == WorkAssignment::nearest);
 }
 
 TEST_CASE(

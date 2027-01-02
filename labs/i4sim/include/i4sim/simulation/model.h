@@ -55,22 +55,22 @@ template <typename Value> class ProfileChoice {
     bool chosen_;
 };
 struct NumericsSettings {
-    bool route_ties_by_travel{};
+    bool route_ties_by_travel{true};
 };
 struct GeometrySettings {
     bool exact_predicates{};
-    bool guaranteed_avoidance{};
+    bool guaranteed_avoidance{true};
     kinetra::GuaranteeMutation guarantee_mutation{kinetra::GuaranteeMutation::none};
 };
 enum class WorkAssignment { nearest, together };
 enum class ReservationMutation { none, ignore_others };
 struct PlanningSettings {
-    bool wait_for_graph{};
-    bool detour_clearance{};
+    bool wait_for_graph{true};
+    bool detour_clearance{true};
     ProfileChoice<WorkAssignment> assignment{
         ProfileChoice<WorkAssignment>::following(WorkAssignment::together)};
-    bool reservations{};
-    bool demand_parking{};
+    bool reservations{true};
+    bool demand_parking{true};
     ReservationMutation reservation_mutation{ReservationMutation::none};
 };
 

@@ -564,6 +564,20 @@ TEST_CASE("the i4sim menu clicks find their rows and choose the Reciprocal profi
     CHECK_MESSAGE(controller.menu()[1].active(), "LAYERS did not open");
 }
 
+TEST_CASE("the captured i4sim floor drives by the defaults a player gets, its menu clicks change none") {
+    i4sim::FactoryController controller(capture::capture_seed, false, capture::i4sim_updates_per_second);
+    REQUIRE(controller.load(captured_floor()));
+    const auto revision = controller.blueprint().motion_revision();
+    capture::apply_menu_clicks(controller, capture::i4sim_motion_clicks);
+    CHECK(controller.blueprint().motion_revision() == revision);
+    const auto &motion = controller.simulation().motion_settings();
+    CHECK(i4sim::plans_drive(motion));
+    CHECK(bool(motion.make_way));
+    CHECK(bool(motion.parking_traffic));
+    CHECK(bool(motion.departure_check));
+    CHECK(i4sim::WorkAssignment(motion.planning.assignment) == i4sim::WorkAssignment::together);
+}
+
 TEST_CASE("apply_menu_clicks rejects a label the menu does not show, and names the application") {
     i4sim::FactoryController controller(capture::capture_seed, false, capture::i4sim_updates_per_second);
     REQUIRE(controller.load(captured_floor()));

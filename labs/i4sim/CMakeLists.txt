@@ -229,7 +229,7 @@ if(BUILD_TESTING)
         SOURCES tests/metamorphic_tests.cpp LIBRARIES kinetra_i4sim_bench_adapter LABELS long)
     kinetra_add_doctest(kinetra_i4sim_controller_tests PREFIX kinetra_i4sim_controller
         SOURCES tests/controller_tests.cpp tests/compare_tests.cpp tests/picking_tests.cpp
-                tests/shipped_settings_tests.cpp
+                tests/shipped_settings_tests.cpp tests/default_motion_tests.cpp
         LIBRARIES kinetra_i4sim_testing)
     kinetra_lab_label_long(kinetra_i4sim_controller_tests kinetra_i4sim_controller --test-suite=long)
     kinetra_add_doctest(kinetra_i4sim_control_tests PREFIX kinetra_i4sim_control
