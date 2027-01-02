@@ -35,8 +35,9 @@ const char *planner_name(Planner planner) {
 
 void choose_planner(MotionSettings &motion, Planner choice) {
     motion.path_planning = choice != Planner::off;
-    if (choice != Planner::off)
-        motion.heatmap = choice == Planner::heat_astar;
+    const bool heatmap = choice == Planner::heat_astar;
+    if (choice != Planner::off && motion.heatmap != heatmap)
+        motion.heatmap = heatmap;
 }
 
 std::string number_text(double value) {
@@ -53,9 +54,25 @@ void step_horizon(MotionSettings &motion, int delta) {
     motion.horizon = double(steps) / motion.steps_per_second;
 }
 
-bool in_force(MotionSettings motion, bool MotionSettings::*policy) {
+template <typename Flag> bool in_force(MotionSettings motion, Flag MotionSettings::*policy) {
     motion.*policy = true;
     return detail::policies_in_force(motion).*policy;
+}
+
+kinetra::DebugEntry check(const kinetra::DebugSetter<MotionSettings> &rows, std::string label,
+                          bool MotionSettings::*setting) {
+    return rows.check(std::move(label), setting);
+}
+
+kinetra::DebugEntry check(const kinetra::DebugSetter<MotionSettings> &rows, std::string label,
+                          ProfileChoice<bool> MotionSettings::*setting) {
+    return {
+        .label = std::move(label),
+        .action = [rows,
+                   setting] { rows.change([setting](MotionSettings &m) { m.*setting = !(m.*setting); }); },
+        .kind = kinetra::DebugEntryKind::check,
+        .active = [read = rows.get, setting] { return bool(read().*setting); },
+        .depth = 1};
 }
 
 void mark_legacy(kinetra::DebugEntry &entry, bool legacy) {
@@ -207,8 +224,8 @@ void ControllerMenu::add_traffic_entries(std::vector<kinetra::DebugEntry> &entri
     const auto first = entries.size();
     const auto rows = blueprint_.motion_setter();
     const MotionSettings &motion = blueprint_.simulation().motion_settings();
-    const auto policy = [&](std::string label, bool MotionSettings::*setting, bool supported = true) {
-        auto row = rows.check(std::move(label), setting);
+    const auto policy = [&](std::string label, auto setting, bool supported = true) {
+        auto row = check(rows, std::move(label), setting);
         mark_legacy(row, !supported || !in_force(motion, setting));
         entries.push_back(std::move(row));
     };

@@ -27,6 +27,33 @@ constexpr bool supports_right_of_way(SteeringProfile profile) {
 }
 inline constexpr int longest_horizon_steps = kinetra::longest_prediction_steps;
 inline constexpr unsigned fewest_steps_per_second = 1, most_steps_per_second = 100000;
+template <typename Value> class ProfileChoice {
+  public:
+    constexpr ProfileChoice(Value chosen) : value_(chosen), followed_(chosen), chosen_(true) {}
+    static constexpr ProfileChoice following(Value value) {
+        ProfileChoice choice(value);
+        choice.chosen_ = false;
+        return choice;
+    }
+    constexpr Value operator=(Value chosen) {
+        value_ = chosen;
+        chosen_ = true;
+        return chosen;
+    }
+    constexpr operator const Value &() const { return value_; }
+    constexpr operator Value &() { return value_; }
+    constexpr bool chosen() const { return chosen_ || value_ != followed_; }
+    constexpr void follow(Value value) {
+        chosen_ = chosen();
+        followed_ = value;
+        if (!chosen_)
+            value_ = value;
+    }
+
+  private:
+    Value value_, followed_;
+    bool chosen_;
+};
 struct NumericsSettings {
     bool route_ties_by_travel{};
 };
@@ -40,7 +67,8 @@ enum class ReservationMutation { none, ignore_others };
 struct PlanningSettings {
     bool wait_for_graph{};
     bool detour_clearance{};
-    WorkAssignment assignment{WorkAssignment::nearest};
+    ProfileChoice<WorkAssignment> assignment{
+        ProfileChoice<WorkAssignment>::following(WorkAssignment::together)};
     bool reservations{};
     bool demand_parking{};
     ReservationMutation reservation_mutation{ReservationMutation::none};
@@ -49,22 +77,32 @@ struct PlanningSettings {
 struct MotionSettings {
     SteeringProfile profile{SteeringProfile::reciprocal};
     bool path_planning{true};
-    bool heatmap{true};
+    ProfileChoice<bool> heatmap{ProfileChoice<bool>::following(false)};
     bool route_recovery{};
-    bool parking_traffic{};
+    ProfileChoice<bool> parking_traffic{ProfileChoice<bool>::following(true)};
     bool junction_traffic{};
     bool corridor_traffic{};
     bool predictive_passing{};
     double speed{400}, acceleration_limit{24000}, horizon{0.16};
     unsigned steps_per_second{200};
-    bool make_way{};
-    bool departure_check{};
+    ProfileChoice<bool> make_way{ProfileChoice<bool>::following(true)};
+    ProfileChoice<bool> departure_check{ProfileChoice<bool>::following(true)};
     bool right_of_way{};
     NumericsSettings numerics;
     GeometrySettings geometry;
     PlanningSettings planning;
 };
+constexpr MotionSettings with_profile_defaults(MotionSettings settings) {
+    const bool original = settings.profile == SteeringProfile::original;
+    settings.heatmap.follow(original);
+    settings.parking_traffic.follow(!original);
+    settings.make_way.follow(!original);
+    settings.departure_check.follow(!original);
+    settings.planning.assignment.follow(original ? WorkAssignment::nearest : WorkAssignment::together);
+    return settings;
+}
 constexpr MotionSettings settings_in_force(MotionSettings settings) {
+    settings = with_profile_defaults(settings);
     auto &planning = settings.planning;
     if (settings.profile != SteeringProfile::reciprocal) {
         settings.geometry.guaranteed_avoidance = settings.numerics.route_ties_by_travel = false;

@@ -40,6 +40,10 @@ bool flag(const Json &object, const char *key, bool fallback) {
         throw std::runtime_error(std::string(key) + " must be true or false");
     return object.at(key).get<bool>();
 }
+void flag_if_named(const Json &object, const char *key, ProfileChoice<bool> &choice) {
+    if (object.contains(key))
+        choice = flag(object, key, choice);
+}
 double parameter(const Json &object, const char *key, double fallback) {
     if (!object.contains(key))
         return fallback;
@@ -79,14 +83,14 @@ MotionSettings motion(const Json &object, std::string_view where) {
     if (object.contains("profile"))
         settings.profile = profile(object.at("profile"));
     settings.path_planning = flag(object, "pathplanning", settings.path_planning);
-    settings.heatmap = flag(object, "heatmap", settings.heatmap);
+    flag_if_named(object, "heatmap", settings.heatmap);
     settings.route_recovery = flag(object, "recovery", settings.route_recovery);
-    settings.parking_traffic = flag(object, "parkingtraffic", settings.parking_traffic);
+    flag_if_named(object, "parkingtraffic", settings.parking_traffic);
     settings.junction_traffic = flag(object, "junctiontraffic", settings.junction_traffic);
     settings.corridor_traffic = flag(object, "corridortraffic", settings.corridor_traffic);
     settings.predictive_passing = flag(object, "predictivepassing", settings.predictive_passing);
-    settings.make_way = flag(object, "makeway", settings.make_way);
-    settings.departure_check = flag(object, "departurecheck", settings.departure_check);
+    flag_if_named(object, "makeway", settings.make_way);
+    flag_if_named(object, "departurecheck", settings.departure_check);
     settings.right_of_way = flag(object, "rightofway", settings.right_of_way);
     settings.speed = parameter(object, "speed", settings.speed);
     settings.acceleration_limit = parameter(object, "force", settings.acceleration_limit);
@@ -96,7 +100,7 @@ MotionSettings motion(const Json &object, std::string_view where) {
         throw std::runtime_error("horizon must be at most " + std::to_string(longest_horizon_steps) +
                                  " steps: " + std::to_string(longest_horizon_steps) +
                                  " / stepsPerSecond seconds");
-    return settings;
+    return with_profile_defaults(settings);
 }
 ScenarioRepeat repeat(const Json &value) {
     if (!value.is_string())

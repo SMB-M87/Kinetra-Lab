@@ -558,7 +558,7 @@ try: Change a few values, then reset.
 
 ```card id=i4sim.menu.traffic
 title: Traffic
-what: The traffic policies, each off by default.
+what: The traffic policies; PROFILE sets which of them start on.
 why: A policy sets a stop line or a temporary target; steering still drives.
 try: Switch on JUNCTION TRAFFIC and watch CROSS WAIT.
 ```

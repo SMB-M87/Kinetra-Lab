@@ -203,6 +203,7 @@ BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
         if (settings.planning.reservations && !can_drive_by_plans(settings))
             throw std::runtime_error(context + ".planning.reservations needs path planning, waitForGraph and "
                                                "geometry.guaranteedAvoidance");
+        settings = with_profile_defaults(settings);
         variants_.push_back({name, settings, parse_variant_transform(parts.transform, context + ".transform"),
                              planning.plan_only});
         if (seconds_ * variants_.back().settings.steps_per_second > double(most_ticks))

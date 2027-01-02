@@ -129,30 +129,38 @@ Blueprint read_blueprint(kinetra::StateReader &in) {
 }
 
 void write_motion(kinetra::StateWriter &out, const MotionSettings &motion) {
-    out.line("motion") << motion.profile << motion.path_planning << motion.heatmap << motion.route_recovery
-                       << motion.parking_traffic << motion.junction_traffic << motion.corridor_traffic
-                       << motion.predictive_passing << motion.speed << motion.acceleration_limit
-                       << motion.horizon << motion.steps_per_second << motion.make_way
-                       << motion.departure_check << motion.right_of_way << motion.geometry.exact_predicates
-                       << motion.geometry.guaranteed_avoidance << motion.geometry.guarantee_mutation
-                       << motion.numerics.route_ties_by_travel;
+    out.line("motion") << motion.profile << motion.path_planning << bool(motion.heatmap)
+                       << motion.route_recovery << bool(motion.parking_traffic) << motion.junction_traffic
+                       << motion.corridor_traffic << motion.predictive_passing << motion.speed
+                       << motion.acceleration_limit << motion.horizon << motion.steps_per_second
+                       << bool(motion.make_way) << bool(motion.departure_check) << motion.right_of_way
+                       << motion.geometry.exact_predicates << motion.geometry.guaranteed_avoidance
+                       << motion.geometry.guarantee_mutation << motion.numerics.route_ties_by_travel;
+}
+
+template <typename Value> void take(ProfileChoice<Value> &choice, Value stored) {
+    if (stored != Value(choice))
+        choice = stored;
 }
 
 MotionSettings read_motion(kinetra::StateReader &in) {
     MotionSettings motion;
-    in.line("motion") >> motion.profile >> motion.path_planning >> motion.heatmap >> motion.route_recovery >>
-        motion.parking_traffic >> motion.junction_traffic >> motion.corridor_traffic >>
-        motion.predictive_passing >> motion.speed >> motion.acceleration_limit >> motion.horizon >>
-        motion.steps_per_second >> motion.make_way >> motion.departure_check >> motion.right_of_way >>
-        motion.geometry.exact_predicates >> motion.geometry.guaranteed_avoidance;
+    bool heatmap{}, parking_traffic{}, make_way{}, departure_check{};
+    in.line("motion") >> motion.profile >> motion.path_planning >> heatmap >> motion.route_recovery >>
+        parking_traffic >> motion.junction_traffic >> motion.corridor_traffic >> motion.predictive_passing >>
+        motion.speed >> motion.acceleration_limit >> motion.horizon >> motion.steps_per_second >> make_way >>
+        departure_check >> motion.right_of_way >> motion.geometry.exact_predicates >>
+        motion.geometry.guaranteed_avoidance;
     motion.geometry.guarantee_mutation = in.choice(kinetra::GuaranteeMutation::minimax_relaxation);
     in >> motion.numerics.route_ties_by_travel;
     in.end_line();
-    motion.planning = {.wait_for_graph = false,
-                       .detour_clearance = false,
-                       .assignment = WorkAssignment::nearest,
-                       .reservations = false,
-                       .demand_parking = false};
+    motion = with_profile_defaults(motion);
+    take(motion.heatmap, heatmap);
+    take(motion.parking_traffic, parking_traffic);
+    take(motion.make_way, make_way);
+    take(motion.departure_check, departure_check);
+    motion.planning.wait_for_graph = motion.planning.detour_clearance = motion.planning.reservations =
+        motion.planning.demand_parking = false;
     return motion;
 }
 
@@ -246,7 +254,7 @@ void Simulation::store(std::ostream &out) const {
     write_motion(state, motion);
     if (plans(motion))
         state.line("planning") << motion.planning.wait_for_graph << motion.planning.detour_clearance
-                               << motion.planning.assignment;
+                               << WorkAssignment(motion.planning.assignment);
     if (leaves)
         state << left_goals_of(motion);
     else if (parks)
@@ -309,7 +317,7 @@ Simulation Simulation::restored(std::istream &in) {
     motion.planning.demand_parking = heading == parking_state_heading;
     if (heading == planning_state_heading || motion.planning.reservations || motion.planning.demand_parking) {
         state.line("planning") >> motion.planning.wait_for_graph >> motion.planning.detour_clearance;
-        motion.planning.assignment = state.choice(WorkAssignment::together);
+        take(motion.planning.assignment, state.choice(WorkAssignment::together));
         if (leaves) {
             const auto left = state.choice(LeftGoals::graph_with_parking);
             motion.planning.reservations =
@@ -327,7 +335,8 @@ Simulation Simulation::restored(std::istream &in) {
             throw std::runtime_error("i4sim state: a planning state without a planning switch");
         if (const auto gone = gone_combination(motion); !gone.empty())
             throw std::runtime_error("i4sim state: a run with " + gone + " no longer exists");
-    }
+    } else
+        take(motion.planning.assignment, WorkAssignment::nearest);
     try {
         s.configure_motion(motion);
     } catch (const std::invalid_argument &) {

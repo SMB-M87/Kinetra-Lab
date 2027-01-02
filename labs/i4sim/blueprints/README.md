@@ -106,8 +106,9 @@ A blueprint may carry one optional `scenario` object. `load_blueprint` ignores i
 | `description` | string, empty | Drawn above the statistics while the scene runs: on one line where it fits, wrapped in a narrow window, and cut off with `...` where it would reach the toolbar |
 | `motion.profile` | `reciprocal` (default), `original` | Steering profile |
 | `motion.pathPlanning` | boolean, `true` | A* routes over the grid cells; `false` sends each mover straight at its goal, as PLANNER → OFF does |
-| `motion.heatmap` | boolean, `true` | Congestion costs in route planning |
-| `motion.recovery`, `parkingTraffic`, `junctionTraffic`, `corridorTraffic`, `predictivePassing`, `makeWay`, `departureCheck`, `rightOfWay` | boolean, `false` | Coordination features, as in DEBUG → MOTION and TRAFFIC |
+| `motion.heatmap` | boolean, `false`; `true` under `original` | Congestion costs in route planning |
+| `motion.parkingTraffic`, `makeWay`, `departureCheck` | boolean, `true`; `false` under `original` | Coordination features, as in DEBUG → TRAFFIC; a value named here stays when PROFILE changes |
+| `motion.recovery`, `junctionTraffic`, `corridorTraffic`, `predictivePassing`, `rightOfWay` | boolean, `false` | Coordination features, as in DEBUG → MOTION and TRAFFIC |
 | `motion.speed`, `motion.force`, `motion.horizon` | positive numbers, `400`, `24000`, `0.16` | Top speed in millimeters per second, acceleration in millimeters per second squared, prediction horizon in seconds (at most 1024 steps: 5.12 s at the default step) |
 | `motion.stepsPerSecond` | whole number from 1 to 100,000, `200` | Steps per simulated second: the length of one tick. Every rule of the simulation is in seconds, so a finer step simulates the same factory more finely |
 | `workload` | boolean, `true` | Automatic product workload |

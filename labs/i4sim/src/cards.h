@@ -1025,7 +1025,7 @@ inline kinetra::ui::CardCatalog i4sim_cards() {
         kinetra::ui::ExplainCard{
             "i4sim.menu.traffic",
             "Traffic",
-            "The traffic policies, each off by default.",
+            "The traffic policies; PROFILE sets which of them start on.",
             "A policy sets a stop line or a temporary target; steering still drives.",
             "Switch on JUNCTION TRAFFIC and watch CROSS WAIT.",
             "labs/i4sim/docs/cards.md#the-debug-menu",
