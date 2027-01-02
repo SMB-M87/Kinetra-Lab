@@ -46,6 +46,27 @@ bool plans(const MotionSettings &motion) {
            motion.planning.assignment != WorkAssignment::nearest || motion.planning.demand_parking;
 }
 
+std::string gone_combination(const MotionSettings &motion) {
+    const auto in_force = settings_in_force(motion);
+    const struct {
+        std::string_view name;
+        bool chosen, works;
+    } switches[]{
+        {"reservations", motion.planning.reservations, in_force.planning.reservations},
+        {"the wait-for graph", motion.planning.wait_for_graph, in_force.planning.wait_for_graph},
+        {"detour clearance", motion.planning.detour_clearance, in_force.planning.detour_clearance},
+        {"parking by demand", motion.planning.demand_parking, in_force.planning.demand_parking},
+        {"route ties by travel", motion.numerics.route_ties_by_travel,
+         in_force.numerics.route_ties_by_travel},
+    };
+    const auto gone =
+        std::ranges::find_if(switches, [](const auto &one) { return one.chosen && !one.works; });
+    if (gone == std::ranges::end(switches))
+        return "";
+    return std::string(gone->name) +
+           (motion.profile == SteeringProfile::original ? " under ORIGINAL" : " with PATH PLANNING off");
+}
+
 constexpr std::size_t most_units = 10000, most_waiting_tracks = std::size_t{1} << 20;
 
 std::string name_of_gone(kinetra::StateReader &in) {
@@ -127,6 +148,11 @@ MotionSettings read_motion(kinetra::StateReader &in) {
     motion.geometry.guarantee_mutation = in.choice(kinetra::GuaranteeMutation::minimax_relaxation);
     in >> motion.numerics.route_ties_by_travel;
     in.end_line();
+    motion.planning = {.wait_for_graph = false,
+                       .detour_clearance = false,
+                       .assignment = WorkAssignment::nearest,
+                       .reservations = false,
+                       .demand_parking = false};
     return motion;
 }
 
@@ -299,6 +325,8 @@ Simulation Simulation::restored(std::istream &in) {
         state.end_line();
         if (!plans(motion))
             throw std::runtime_error("i4sim state: a planning state without a planning switch");
+        if (const auto gone = gone_combination(motion); !gone.empty())
+            throw std::runtime_error("i4sim state: a run with " + gone + " no longer exists");
     }
     try {
         s.configure_motion(motion);

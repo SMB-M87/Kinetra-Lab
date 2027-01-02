@@ -712,6 +712,17 @@ const std::vector<NamedSwitch> under_reciprocal{
     {"parking by demand", [](MotionSettings &m) -> bool & { return m.planning.demand_parking; }},
     {"route ties by travel", [](MotionSettings &m) -> bool & { return m.numerics.route_ties_by_travel; }}};
 
+std::string with_word(std::string text, const std::string &tag, std::size_t place, const std::string &word) {
+    auto words = words_of(text, tag);
+    REQUIRE(words.size() > place);
+    words[place] = word;
+    std::string line;
+    for (const auto &one : words)
+        line += (line.empty() ? "" : " ") + one;
+    const auto at = text.find('\n' + tag + ' ') + 1;
+    return text.replace(at, text.find('\n', at) - at, line);
+}
+
 std::string state_heading_of(const std::string &text) {
     const auto at = text.find("i4sim-state ");
     return text.substr(at, text.find('\n', at) - at);
@@ -826,6 +837,66 @@ TEST_CASE("a run stored while its reservations rest goes on as the run does") {
         CHECK(words_of(text, "planning") == (reciprocal
                                                  ? std::vector<std::string>{"planning", "1", "1", "1", "0"}
                                                  : std::vector<std::string>{"planning", "0", "0", "1"}));
+        check_goes_on(simulation, 1000);
+    }
+}
+
+TEST_CASE("a state with a switch that no longer works under its profile or planner is refused by its name") {
+    const auto refusal = [](const std::string &text) {
+        try {
+            (void)restored(text);
+        } catch (const std::runtime_error &error) {
+            return std::string(error.what());
+        }
+        return std::string("loaded");
+    };
+    const auto gone = [](const std::string &what) {
+        return "i4sim state: a run with " + what + " no longer exists";
+    };
+    for (const auto &one : under_reciprocal) {
+        CAPTURE(one.name);
+        auto settings = test::with_plain_reciprocal();
+        settings.planning.assignment = WorkAssignment::together;
+        one.at(settings) = true;
+        const auto text = snapshot_of(on_floor("1680x960+", settings));
+        REQUIRE(state_heading_of(text) ==
+                (settings.planning.demand_parking ? "i4sim-state 15" : "i4sim-state 13"));
+        REQUIRE(refusal(text) == "loaded");
+        CHECK(refusal(with_word(text, "motion", 2, "0")) == "loaded");
+        CHECK(refusal(with_word(text, "motion", 1, "0")) == gone(one.name + " under ORIGINAL"));
+    }
+    for (const auto &settings : {driving(), new_default()}) {
+        CAPTURE(settings.planning.demand_parking);
+        const auto text = snapshot_of(on_floor("1680x960+", settings));
+        REQUIRE(state_heading_of(text) ==
+                (settings.planning.demand_parking ? "i4sim-state 15" : "i4sim-state 14"));
+        REQUIRE(refusal(text) == "loaded");
+        CHECK(refusal(with_word(text, "motion", 1, "0")) == gone("reservations under ORIGINAL"));
+        CHECK(refusal(with_word(text, "motion", 2, "0")) == gone("reservations with PATH PLANNING off"));
+    }
+}
+
+TEST_CASE("states 11 and 12 under ORIGINAL load without a planning switch and go on as their runs do") {
+    for (const bool changed : {false, true}) {
+        CAPTURE(changed);
+        auto simulation = on_floor("1680x960+", test::with_original());
+        for (int tick = 0; tick < 1000; ++tick)
+            simulation.tick();
+        if (changed) {
+            auto floor = simulation.blueprint();
+            floor.dimension.x += floor.cell_size.x;
+            simulation = changed_floor(simulation, floor);
+        }
+        const auto text = snapshot_of(simulation);
+        REQUIRE(state_heading_of(text) == (changed ? "i4sim-state 12" : "i4sim-state 11"));
+        const auto loaded = restored(text).motion_settings();
+        CHECK(loaded.profile == SteeringProfile::original);
+        CHECK(loaded.planning.assignment == WorkAssignment::nearest);
+        CHECK_FALSE(loaded.planning.reservations);
+        for (const auto &one : under_reciprocal) {
+            auto settings = loaded;
+            CHECK_FALSE_MESSAGE(one.at(settings), one.name);
+        }
         check_goes_on(simulation, 1000);
     }
 }
