@@ -357,7 +357,9 @@ TEST_CASE("a mover drives to a stop at full speed and stands on it when the plan
 }
 
 TEST_CASE("on a factory floor a mover that waits for its departure has no edge, one at its claim's end has") {
-    auto simulation = on_floor("8640x4800");
+    auto settings = test::with_ties_by_index(driving());
+    settings.planning.demand_parking = false;
+    auto simulation = on_floor("8640x4800", settings);
     int timed = 0, for_others = 0;
     for (int tick = 0; tick < 16000; ++tick) {
         simulation.tick();
