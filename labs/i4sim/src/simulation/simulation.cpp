@@ -66,7 +66,7 @@ Simulation::Simulation(Blueprint b, std::uint32_t seed, Purpose purpose)
         fleet_.enclosed.push_back(purpose == Purpose::run && !goals.empty() &&
                                   (near == goals.end() || enclosed(floor_, fleet_, i, near->second)));
     }
-    floor_.update_heatmap(fleet_.movers, motion_.heatmap, route_ties(motion_));
+    floor_.update_heatmap(fleet_.movers, motion_.heatmap, route_ties(step_.settings));
 }
 Simulation::MoverWait Simulation::waiting(std::size_t index) const {
     if (index >= waiting_tracks_.size() || waiting_tracks_[index] >= waiting_.agents())
@@ -141,21 +141,22 @@ void Simulation::configure_motion(MotionSettings settings) {
         !std::isfinite(step.acceleration_limit))
         throw std::invalid_argument("Invalid motion settings");
     if (plans_drive(settings) && !can_drive_by_plans(settings))
-        throw std::invalid_argument(
-            "Reservations need path planning, the wait-for graph and guaranteed avoidance");
-    if (!plans_drive(settings) && settings.planning.reservation_mutation != ReservationMutation::none)
+        throw std::invalid_argument("Reservations need the wait-for graph and guaranteed avoidance");
+    if (!settings.planning.reservations &&
+        settings.planning.reservation_mutation != ReservationMutation::none)
         throw std::invalid_argument("A fault in the reservations needs reservations");
     const MotionSettings &in_force = step.settings;
+    const MotionSettings was_in_force = step_.settings;
     const bool heatmap_changes =
-        settings.heatmap != motion_.heatmap || route_ties(settings) != route_ties(motion_);
+        settings.heatmap != motion_.heatmap || route_ties(in_force) != route_ties(was_in_force);
     const bool routes_change = heatmap_changes || settings.path_planning != motion_.path_planning;
     const bool passing_ends =
-        PredictivePassing::enabled(step_.settings) && !PredictivePassing::enabled(in_force);
+        PredictivePassing::enabled(was_in_force) && !PredictivePassing::enabled(in_force);
     const auto right_of_way_runs = [](const MotionSettings &motion) {
         return motion.right_of_way && supports_right_of_way(motion.profile);
     };
-    const bool right_of_way_ends = right_of_way_runs(step_.settings) && !right_of_way_runs(in_force);
-    const bool parking_ends = motion_.planning.demand_parking && !settings.planning.demand_parking;
+    const bool right_of_way_ends = right_of_way_runs(was_in_force) && !right_of_way_runs(in_force);
+    const bool parking_ends = was_in_force.planning.demand_parking && !in_force.planning.demand_parking;
     traffic_.configure(floor_, step);
     for (auto &m : fleet_.movers) {
         auto &coordination = m.coordination;
@@ -167,9 +168,9 @@ void Simulation::configure_motion(MotionSettings settings) {
             coordination.exit_waiting = false;
     }
     fleet_.stops.clear();
-    if (settings.planning.reservations != motion_.planning.reservations ||
-        settings.planning.reservation_mutation != motion_.planning.reservation_mutation ||
-        settings.planning.demand_parking != motion_.planning.demand_parking ||
+    if (in_force.planning.reservations != was_in_force.planning.reservations ||
+        in_force.planning.reservation_mutation != was_in_force.planning.reservation_mutation ||
+        in_force.planning.demand_parking != was_in_force.planning.demand_parking ||
         settings.speed != motion_.speed || settings.acceleration_limit != motion_.acceleration_limit ||
         settings.steps_per_second != motion_.steps_per_second) {
         planning_ = {};
@@ -190,17 +191,17 @@ void Simulation::configure_motion(MotionSettings settings) {
     motion_ = settings;
     step_ = step;
     if (heatmap_changes)
-        floor_.update_heatmap(fleet_.movers, motion_.heatmap, route_ties(motion_));
+        floor_.update_heatmap(fleet_.movers, motion_.heatmap, route_ties(step_.settings));
     if (passing_ends)
         passing_.disable(floor_, fleet_, step_, ticks_, log_);
-    if (!motion_.planning.wait_for_graph) {
+    if (!step_.settings.planning.wait_for_graph) {
         auto goals_now = goals();
         make_way_.forget_waits(goals_now);
     }
     for (std::size_t i = 0; i < fleet_.movers.size(); ++i)
         if (const auto left = fleet_.left_goal(i)) {
             auto &m = fleet_.movers[i];
-            if (m.product ? motion_.planning.wait_for_graph : plans_drive(motion_))
+            if (m.product ? step_.settings.planning.wait_for_graph : plans_drive(step_.settings))
                 continue;
             goals().resume(m, *left);
             m.goal_source = m.product ? GoalKind::automatic : GoalKind::manual;
@@ -316,7 +317,7 @@ GoalResult Simulation::send_manual(std::size_t index, Vec2 target) {
     const auto goal = resting_place(floor_, step_, m.body, target);
     if (!goal)
         return {GoalRejection::no_room};
-    if (grid.path(m.body.position, *goal, m.body.half_extents, route_ties(motion_)).empty())
+    if (grid.path(m.body.position, *goal, m.body.half_extents, route_ties(step_.settings)).empty())
         return {GoalRejection::unreachable};
     if (floor_.closed_cell(grid.cell(*goal)))
         return {GoalRejection::aisle_closed};
@@ -340,21 +341,21 @@ void Simulation::tick() {
     if (workload_ && (ticks_ - 1) % step_.generation == 0)
         production_.generate(fleet_.movers.size(), ticks_);
     if ((ticks_ - 1) % step_.heatmap_period == 0)
-        floor_.update_heatmap(fleet_.movers, motion_.heatmap, route_ties(motion_));
+        floor_.update_heatmap(fleet_.movers, motion_.heatmap, route_ties(step_.settings));
     auto goals_now = goals();
-    if (motion_.planning.demand_parking)
+    if (step_.settings.planning.demand_parking)
         leave_shut_parking(goals_now, production_, shuttle_);
     goals_now.coordinate_parking();
-    if (plans_drive(motion_)) {
+    if (plans_drive(step_.settings)) {
         planning_.update(floor_, fleet_, step_, time_at(ticks_ - 1));
         planning_.steer(goals_now);
     }
-    motion_step_.run(goals_now, production_, plans_drive(motion_) ? &planning_ : nullptr);
+    motion_step_.run(goals_now, production_, plans_drive(step_.settings) ? &planning_ : nullptr);
     production_.update(goals_now);
     turn_shuttle();
     stalls_.observe(fleet_, step_, ticks_, log_);
     floor_.count_presence(fleet_.movers);
-    if (motion_.planning.wait_for_graph)
+    if (step_.settings.planning.wait_for_graph)
         make_way_.observe(goals_now, wait_graph(), production_.products());
     make_way_.update(goals_now, production_.products(), shuttle_, stalls_);
     const float final_approach = FlowLimits{}.arrival_distance * blueprint_.length_scale;

@@ -287,6 +287,18 @@ TEST_CASE("an adapter names the faults of its floors and variants") {
         "variants.a.geometry.guaranteeMutation needs guaranteedAvoidance");
 }
 
+TEST_CASE("an experiment that asks for reservations where they would rest is refused, not run without") {
+    const std::string planned = R"("geometry": {"guaranteedAvoidance": true},
+        "planning": {"reservations": true, "waitForGraph": true}})";
+    CHECK_NOTHROW((void)adapter({"test-environment"}, {{"a", "{" + planned}}));
+    for (const auto *rests : {R"({"profile": "original", )", R"({"pathPlanning": false, )"}) {
+        CAPTURE(rests);
+        CHECK_THROWS_WITH_AS((void)adapter({"test-environment"}, {{"a", rests + planned}}),
+                             doctest::Contains("variants.a.planning.reservations needs path planning"),
+                             std::runtime_error);
+    }
+}
+
 TEST_CASE("an experiment's variant with a removed profile or safetyStop is refused by name") {
     const auto refused = [](const std::string &settings) {
         try {

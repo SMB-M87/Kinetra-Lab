@@ -8,6 +8,7 @@
 #include "i4sim/testing/event_counts.h"
 #include "i4sim/testing/named_motion.h"
 #include "i4sim/testing/new_default.h"
+#include "i4sim/testing/resting.h"
 #include "i4sim/testing/showcase.h"
 
 #include <doctest/doctest.h>
@@ -379,6 +380,21 @@ TEST_CASE("a mover that makes room is on its way to its hand goal whenever the r
         tick(simulation, 0.25);
     }
     CHECK(moments > 10);
+}
+
+TEST_CASE("a mover that makes room is on its way to its hand goal wherever the reservations rest") {
+    const auto simulation = on_the_way_to_its_refuge();
+    REQUIRE(simulation.fleet().left_goal(0) == Vec2{1300, 300});
+    for (const auto &resting : test::where_reservations_rest(new_default())) {
+        CAPTURE(int(resting.profile));
+        CAPTURE(resting.path_planning);
+        test::RunAndItsNamedTwin both(simulation, resting);
+        const auto &mover = both.run().fleet().movers[0];
+        CHECK_FALSE(both.run().fleet().any_left_goal());
+        CHECK(mover.destination == Vec2{1300, 300});
+        CHECK(mover.goal_source == GoalKind::manual);
+        both.tick(1000);
+    }
 }
 
 TEST_CASE("with planning switched off a mover that made room goes back to its hand goal round the corner") {

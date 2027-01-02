@@ -621,7 +621,7 @@ Simulation Simulation::changed(const Simulation &before, Blueprint floor, Purpos
         carry_mover(mover, before.fleet_.movers[i], pieces.movers.moved[i]);
     });
     std::vector<bool> parks_elsewhere(after.fleet_.movers.size());
-    if (after.motion_.planning.demand_parking) {
+    if (after.step_.settings.planning.demand_parking) {
         std::vector<std::optional<Vec2>> kept(after.fleet_.movers.size());
         each_carried([&](const Mover &mover, std::size_t i) {
             if (!pieces.movers.moved[i])
@@ -635,7 +635,7 @@ Simulation Simulation::changed(const Simulation &before, Blueprint floor, Purpos
                                                          heads_for_parking(was, before.step_);
         });
     }
-    after.floor_.update_heatmap(after.fleet_.movers, after.motion_.heatmap, route_ties(after.motion_));
+    after.floor_.update_heatmap(after.fleet_.movers, after.motion_.heatmap, route_ties(after.step_.settings));
     auto goals = after.goals();
     each_carried([&](Mover &mover, std::size_t i) {
         if (mover.goal_source != GoalKind::making_way && mover.product &&

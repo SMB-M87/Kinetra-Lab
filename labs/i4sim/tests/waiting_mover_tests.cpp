@@ -6,6 +6,7 @@
 #include "i4sim/testing/event_counts.h"
 #include "i4sim/testing/named_motion.h"
 #include "i4sim/testing/new_default.h"
+#include "i4sim/testing/resting.h"
 #include "i4sim/testing/standing.h"
 
 #include <doctest/doctest.h>
@@ -315,6 +316,22 @@ TEST_CASE("a mover that left its waiting place goes back to it when the settings
             simulation.configure_motion(motion_with(planning));
         }
         both_are_served(simulation);
+    }
+}
+
+TEST_CASE("under ORIGINAL a mover that left its waiting place goes back though the graph is still chosen") {
+    for (const auto planning : plannings) {
+        CAPTURE(int(planning));
+        const auto simulation = second_steps_aside(planning);
+        const Vec2 waiting_place{1100, 300};
+        REQUIRE(simulation.fleet().left_goal(second) == waiting_place);
+        REQUIRE(simulation.fleet().movers[second].product);
+        const auto motion = simulation.motion_settings();
+        test::RunAndItsNamedTwin both(
+            simulation, test::chosen_under(motion, SteeringProfile::original, motion.path_planning));
+        CHECK_FALSE(both.run().fleet().any_left_goal());
+        CHECK(both.run().fleet().movers[second].destination == waiting_place);
+        both.tick(1000);
     }
 }
 

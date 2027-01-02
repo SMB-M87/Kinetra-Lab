@@ -1,8 +1,11 @@
 #include "i4sim/blueprint/blueprint.h"
 #include "i4sim/simulation/detail/planning.h"
 #include "i4sim/simulation/detail/simulation_constants.h"
+#include "i4sim/simulation/floor_change.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/simulation/snapshot.h"
+#include "i4sim/testing/named_motion.h"
+#include "i4sim/testing/resting.h"
 #include "i4sim/testing/showcase.h"
 #include "i4sim/testing/standing.h"
 
@@ -695,6 +698,136 @@ TEST_CASE("a stop of a plan stands only in a snapshot of a run that drives by pl
     std::istringstream state(text.substr(text.find('\n') + 1));
     CHECK_THROWS_WITH_AS(Simulation::restored(state), doctest::Contains("control's zone"),
                          std::runtime_error);
+}
+
+namespace {
+using Switch = bool &(*)(MotionSettings &);
+struct NamedSwitch {
+    std::string name;
+    Switch at;
+};
+const std::vector<NamedSwitch> under_reciprocal{
+    {"the wait-for graph", [](MotionSettings &m) -> bool & { return m.planning.wait_for_graph; }},
+    {"detour clearance", [](MotionSettings &m) -> bool & { return m.planning.detour_clearance; }},
+    {"parking by demand", [](MotionSettings &m) -> bool & { return m.planning.demand_parking; }},
+    {"route ties by travel", [](MotionSettings &m) -> bool & { return m.numerics.route_ties_by_travel; }}};
+
+std::string state_heading_of(const std::string &text) {
+    const auto at = text.find("i4sim-state ");
+    return text.substr(at, text.find('\n', at) - at);
+}
+}
+
+TEST_CASE("the profile and path planning decide which of the chosen switches work") {
+    for (const auto profile : {SteeringProfile::reciprocal, SteeringProfile::original})
+        for (const bool path_planning : {true, false}) {
+            CAPTURE(int(profile));
+            CAPTURE(path_planning);
+            const bool reciprocal = profile == SteeringProfile::reciprocal;
+            const auto chosen = test::chosen_under(new_default(), profile, path_planning);
+            auto works = settings_in_force(chosen);
+            CHECK(works.geometry.guaranteed_avoidance == reciprocal);
+            for (const auto &one : under_reciprocal)
+                CHECK_MESSAGE(one.at(works) == reciprocal, one.name);
+            CHECK(works.planning.reservations == (reciprocal && path_planning));
+            CHECK(guaranteed_avoidance(chosen) == reciprocal);
+            CHECK(safety_stop_on(chosen) == !reciprocal);
+            CHECK(plans_drive(chosen) == (reciprocal && path_planning));
+            CHECK(works.planning.assignment == WorkAssignment::together);
+            CHECK((works.parking_traffic && works.make_way && works.departure_check));
+            auto none =
+                settings_in_force(test::chosen_under(test::with_plain_reciprocal(), profile, path_planning));
+            CHECK_FALSE(none.geometry.guaranteed_avoidance);
+            CHECK_FALSE(none.planning.reservations);
+            for (const auto &one : under_reciprocal)
+                CHECK_FALSE_MESSAGE(one.at(none), one.name);
+        }
+}
+
+TEST_CASE("a run whose reservations rest drives as one that never chose what rests, and plans again after") {
+    for (const bool heatmap : {false, true}) {
+        auto planned = new_default();
+        planned.heatmap = heatmap;
+        auto before = on_floor("3840x2400", planned);
+        const auto starts = before.fleet().movers;
+        for (int tick = 0; tick < 2000; ++tick)
+            before.tick();
+        REQUIRE(before.planning().counts().plans > 0);
+        REQUIRE_FALSE(
+            std::ranges::equal(before.fleet().movers, starts, {}, &Mover::parking, &Mover::parking));
+        for (const auto &resting : test::where_reservations_rest(planned)) {
+            CAPTURE(heatmap);
+            CAPTURE(int(resting.profile));
+            CAPTURE(resting.path_planning);
+            test::RunAndItsNamedTwin both(before, resting);
+            both.tick(800);
+            CHECK(both.run().planning().plans().empty());
+            CHECK(both.run().motion_settings().planning.reservations);
+            CHECK(both.run().fleet_totals().distance > before.fleet_totals().distance);
+            auto floor = both.run().blueprint();
+            floor.dimension.x += floor.cell_size.x;
+            both.change(floor);
+            both.tick(400);
+            auto again = both.run();
+            again.configure_motion(planned);
+            for (int tick = 0; tick < 200; ++tick)
+                again.tick();
+            CHECK(again.planning().counts().plans > 0);
+        }
+    }
+}
+
+TEST_CASE(
+    "under ORIGINAL a mover on the edge of a cell weighs on it though ties by travel are still chosen") {
+    auto floor = crossing().blueprint();
+    floor.movers.resize(1);
+    floor.movers[0].position = floor.cell_size * 2 - mover_spec(Model::apm4220).dimension;
+    floor.zones.clear();
+    auto settings = new_default();
+    settings.heatmap = true;
+    const auto weights = [](const Simulation &run) {
+        const auto &grid = run.floor_plan().grid();
+        std::vector<float> result;
+        for (int cell = 0; cell < grid.width() * grid.height(); ++cell)
+            result.push_back(grid.weight(cell));
+        return result;
+    };
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    simulation.configure_motion(settings);
+    simulation.run();
+    simulation.tick();
+    const auto by_travel = weights(simulation);
+    test::RunAndItsNamedTwin both(simulation, test::chosen_under(settings, SteeringProfile::original, true));
+    REQUIRE(weights(both.named()) != by_travel);
+    CHECK(weights(both.run()) == weights(both.named()));
+    both.tick(1000);
+    CHECK(weights(both.run()) == weights(both.named()));
+    floor.dimension.x += floor.cell_size.x;
+    both.change(floor);
+    REQUIRE(both.run().floor_plan().grid().width() > simulation.floor_plan().grid().width());
+    CHECK(weights(both.run()) == weights(both.named()));
+}
+
+TEST_CASE("a run stored while its reservations rest goes on as the run does") {
+    for (const auto &resting : test::where_reservations_rest(new_default())) {
+        CAPTURE(int(resting.profile));
+        CAPTURE(resting.path_planning);
+        auto simulation = on_floor("1680x960+", new_default());
+        for (int tick = 0; tick < 2000; ++tick)
+            simulation.tick();
+        REQUIRE(simulation.planning().counts().plans > 0);
+        simulation.configure_motion(resting);
+        for (int tick = 0; tick < 500; ++tick)
+            simulation.tick();
+        const auto text = snapshot_of(simulation);
+        const bool reciprocal = resting.profile == SteeringProfile::reciprocal;
+        CHECK(state_heading_of(text) == (reciprocal ? "i4sim-state 15" : "i4sim-state 13"));
+        CHECK(words_of(text, "planning") == (reciprocal
+                                                 ? std::vector<std::string>{"planning", "1", "1", "1", "0"}
+                                                 : std::vector<std::string>{"planning", "0", "0", "1"}));
+        check_goes_on(simulation, 1000);
+    }
 }
 
 TEST_CASE("movers that drive by plans finish work without a contact, and no two plans meet") {

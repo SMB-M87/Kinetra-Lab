@@ -7,6 +7,7 @@
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/floor_changes.h"
+#include "i4sim/testing/resting.h"
 #include "i4sim/testing/showcase.h"
 
 #include <doctest/doctest.h>
@@ -252,6 +253,30 @@ TEST_CASE("a mover that a closed aisle cuts off from its place parks on one it c
             hall.drive(15);
             CHECK(hall.parks_at(0, near));
         }
+}
+
+TEST_CASE("under ORIGINAL a mover that a closed aisle cuts off keeps its place though parking by demand is "
+          "still chosen") {
+    const Cell behind{10, 2}, near{3, 0}, gap{8, 2};
+    const auto aisle = std::size_t(gap.row) * columns + std::size_t(gap.column);
+    for (const bool reservations : {false, true}) {
+        CAPTURE(reservations);
+        Hall demand(hall({behind, near}, {{8, 0}, {8, 1}, {8, 3}, {8, 4}}), true, reservations);
+        demand.send(0, {4, 3}, 10);
+        demand.run.add_product(ProductKind::trimmer);
+        demand.finish_product();
+        REQUIRE(demand.mover(0).destination == center(behind));
+        REQUIRE(demand.run.move_to(1, center({0, 0})));
+        demand.drive(1);
+        REQUIRE(demand.mover(0).body.position.x < center(gap).x - cell_mm);
+        REQUIRE(demand.run.disrupt({DisruptionKind::aisle_block, aisle, true}));
+        test::RunAndItsNamedTwin both(
+            demand.run, test::chosen_under(demand.run.motion_settings(), SteeringProfile::original, true));
+        demand.drive(15);
+        REQUIRE(demand.parks_at(0, near));
+        both.tick(3000);
+        CHECK(both.run().fleet().movers[0].parking == center(behind));
+    }
 }
 
 TEST_CASE("a mover that a new wall cuts off from its place parks on one it can reach, a restored run too") {

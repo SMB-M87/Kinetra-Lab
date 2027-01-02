@@ -12,7 +12,7 @@ MotionSettings compared(MotionSettings settings, CompareChoice choice) {
     switch (choice) {
     case CompareChoice::guarantee:
         if (guaranteed_avoidance(settings)) {
-            settings.geometry.guaranteed_avoidance = false;
+            settings.geometry.guaranteed_avoidance = settings.planning.reservations = false;
         } else {
             settings.profile = SteeringProfile::reciprocal;
             settings.geometry.guaranteed_avoidance = true;

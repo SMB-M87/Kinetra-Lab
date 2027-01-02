@@ -195,7 +195,7 @@ BenchAdapter::BenchAdapter(const kinetra::Experiment &experiment,
         settings.geometry = parse_geometry_settings(parts.geometry, context + ".geometry");
         auto planning = parse_variant_planning(parts.planning, context + ".planning");
         settings.planning = planning.settings;
-        if (plans_drive(settings) && !can_drive_by_plans(settings))
+        if (settings.planning.reservations && !can_drive_by_plans(settings))
             throw std::runtime_error(context + ".planning.reservations needs path planning, waitForGraph and "
                                                "geometry.guaranteedAvoidance");
         variants_.push_back({name, settings, parse_variant_transform(parts.transform, context + ".transform"),

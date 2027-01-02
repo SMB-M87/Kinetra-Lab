@@ -25,7 +25,8 @@ std::uint64_t steps_in(double seconds, const MotionSettings &settings) {
 
 namespace i4sim::detail {
 MotionSettings policies_in_force(MotionSettings settings) {
-    if (plans_drive(settings))
+    settings = settings_in_force(settings);
+    if (settings.planning.reservations)
         settings.route_recovery = settings.junction_traffic = settings.corridor_traffic =
             settings.predictive_passing = settings.right_of_way = false;
     return settings;

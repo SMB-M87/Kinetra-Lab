@@ -64,14 +64,27 @@ struct MotionSettings {
     GeometrySettings geometry;
     PlanningSettings planning;
 };
+constexpr MotionSettings settings_in_force(MotionSettings settings) {
+    auto &planning = settings.planning;
+    if (settings.profile != SteeringProfile::reciprocal) {
+        settings.geometry.guaranteed_avoidance = settings.numerics.route_ties_by_travel = false;
+        planning.wait_for_graph = planning.detour_clearance = planning.demand_parking = false;
+    }
+    if (settings.profile != SteeringProfile::reciprocal || !settings.path_planning)
+        planning.reservations = false;
+    if (!planning.reservations)
+        planning.reservation_mutation = ReservationMutation::none;
+    return settings;
+}
 constexpr bool guaranteed_avoidance(const MotionSettings &settings) {
-    return settings.profile == SteeringProfile::reciprocal && settings.geometry.guaranteed_avoidance;
+    return settings_in_force(settings).geometry.guaranteed_avoidance;
 }
 constexpr bool plans_drive(const MotionSettings &settings) {
-    return settings.planning.reservations;
+    return settings_in_force(settings).planning.reservations;
 }
 constexpr bool can_drive_by_plans(const MotionSettings &settings) {
-    return settings.path_planning && settings.planning.wait_for_graph && guaranteed_avoidance(settings);
+    return settings.path_planning && settings_in_force(settings).planning.wait_for_graph &&
+           guaranteed_avoidance(settings);
 }
 constexpr bool safety_stop_on(const MotionSettings &settings) {
     return !guaranteed_avoidance(settings);

@@ -5,6 +5,7 @@
 #include "i4sim/simulation/detail/motion_step.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/named_motion.h"
+#include "i4sim/testing/planned_run.h"
 #include "i4sim/testing/showcase.h"
 #include "kinetra_lab/side_by_side.h"
 
@@ -174,6 +175,30 @@ TEST_CASE("the compared run keeps up when the leader's FORCE falls to 1 under wa
             CHECK(b.acceleration_limit == 1);
             CHECK(i4sim::compare_value(choice, b) != i4sim::compare_value(choice, edited));
         }
+}
+
+TEST_CASE("STEERING and GUARANTEED AVOIDANCE compare a run on reservations with one where they rest") {
+    for (const auto choice : {CompareChoice::steering, CompareChoice::guarantee}) {
+        CAPTURE(i4sim::compare_name(choice));
+        BlueprintSession leader(seed, true, ups);
+        REQUIRE(leader.load(factory()));
+        leader.motion_setter().set(i4sim::test::planned_motion());
+        REQUIRE(leader.message().empty());
+        ComparedRun run(leader, choice);
+        play(leader, run, uneven_frames(120));
+        CHECK(leader.simulation().planning().counts().plans > 0);
+        CHECK(run.simulation().planning().plans().empty());
+        CHECK(run.simulation().fleet_totals().distance > 0);
+        CHECK(i4sim::compare_value(choice, run.simulation().motion_settings()) !=
+              i4sim::compare_value(choice, leader.simulation().motion_settings()));
+        leader.motion_setter().set(i4sim::test::with_planner_off());
+        play(leader, run, uneven_frames(10));
+        CHECK(leader.simulation().planning().plans().empty());
+        leader.motion_setter().set(i4sim::test::planned_motion());
+        REQUIRE_NOTHROW(play(leader, run, uneven_frames(30)));
+        CHECK(leader.simulation().planning().counts().plans > 0);
+        CHECK(run.simulation().planning().plans().empty());
+    }
 }
 
 TEST_CASE("each choice turns exactly its own setting the other way") {

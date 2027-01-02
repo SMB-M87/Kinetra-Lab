@@ -1749,6 +1749,40 @@ TEST_CASE("pressing a LEGACY row while movers plan ahead keeps the setting and l
     CHECK_FALSE_MESSAGE(same, "a row without LEGACY still steers");
 }
 
+TEST_CASE("PROFILE ORIGINAL and PLANNER OFF let the reservations rest, and the way back lets them drive") {
+    const std::tuple<const char *, const char *, const char *> rows[]{{"PROFILE", "ORIGINAL", "RECIPROCAL"},
+                                                                      {"PLANNER", "OFF", "A*"}};
+    for (const auto &[row, away, back] : rows) {
+        CAPTURE(row);
+        FactoryController controller(42, true, 200);
+        REQUIRE(controller.load(i4sim::test::blueprint_directory() / "3840x2400.json"));
+        const auto run = [&](int ticks) -> const i4sim::Simulation & {
+            auto &simulation = i4sim::test::SessionAccess::simulation(controller);
+            simulation.run();
+            for (int tick = 0; tick < ticks; ++tick)
+                simulation.tick();
+            return simulation;
+        };
+        i4sim::test::SessionAccess::simulation(controller).configure_motion(i4sim::test::planned_motion());
+        REQUIRE(run(600).planning().counts().plans > 0);
+        open_section(controller, "MOTION");
+        choose_value(controller, row, away);
+        CHECK(controller.message().empty());
+        CHECK(entry(controller, row).value() == away);
+        const double driven = controller.simulation().fleet_totals().distance;
+        CHECK(run(600).planning().plans().empty());
+        CHECK(controller.simulation().fleet_totals().distance > driven);
+        controller.restart();
+        REQUIRE(controller.loaded());
+        CHECK(controller.message().empty());
+        CHECK(entry(controller, row).value() == away);
+        CHECK(run(200).planning().plans().empty());
+        choose_value(controller, row, back);
+        CHECK(controller.message().empty());
+        CHECK(run(600).planning().counts().plans > 0);
+    }
+}
+
 TEST_CASE("the systems section switches each motion system that may be off, in tick order") {
     FactoryController controller(42, false, 200);
     REQUIRE(controller.load(factory));

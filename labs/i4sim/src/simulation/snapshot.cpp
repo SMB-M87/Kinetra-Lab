@@ -182,13 +182,13 @@ std::uint64_t Simulation::fingerprint() const {
         hash.add(change.moved);
         hash.add(change.removed);
     }
-    if (motion_.planning.demand_parking)
+    if (step_.settings.planning.demand_parking)
         for (const auto &mover : fleet_.movers)
             hash.add(mover.parking);
     for (std::size_t i = 0; i < fleet_.movers.size(); ++i)
         if (const auto left = fleet_.left_goal(i))
             hash.add(*left);
-    if (plans_drive(motion_))
+    if (plans_drive(step_.settings))
         for (const auto &plan : planning_.plans()) {
             hash.add(plan.moving);
             hash.add(plan.planned);
@@ -204,28 +204,29 @@ std::uint64_t Simulation::fingerprint() const {
 }
 
 void Simulation::store(std::ostream &out) const {
-    const bool parks = motion_.planning.demand_parking;
+    const auto motion = settings_in_force(motion_);
+    const bool parks = motion.planning.demand_parking;
     const bool leaves = fleet_.any_left_goal();
     out << (leaves                   ? left_goals_state_heading
             : parks                  ? parking_state_heading
-            : plans_drive(motion_)   ? reservations_state_heading
-            : plans(motion_)         ? planning_state_heading
+            : plans_drive(motion)    ? reservations_state_heading
+            : plans(motion)          ? planning_state_heading
             : floor_changes_.empty() ? state_heading
                                      : changed_state_heading)
         << '\n';
     kinetra::StateWriter state(out);
     state.line("seed") << seed_;
     write_blueprint(state, blueprint_);
-    write_motion(state, motion_);
-    if (plans(motion_))
-        state.line("planning") << motion_.planning.wait_for_graph << motion_.planning.detour_clearance
-                               << motion_.planning.assignment;
+    write_motion(state, motion);
+    if (plans(motion))
+        state.line("planning") << motion.planning.wait_for_graph << motion.planning.detour_clearance
+                               << motion.planning.assignment;
     if (leaves)
-        state << left_goals_of(motion_);
+        state << left_goals_of(motion);
     else if (parks)
-        state << motion_.planning.reservations;
-    if (plans_drive(motion_))
-        state << motion_.planning.reservation_mutation;
+        state << motion.planning.reservations;
+    if (plans_drive(motion))
+        state << motion.planning.reservation_mutation;
     state.line("run") << state_ << workload_ << ups_ << ticks_ << step_changes_.size();
     for (const auto &change : step_changes_)
         state.line("step_change") << change.ticks << change.time << change.steps_before;
@@ -240,13 +241,13 @@ void Simulation::store(std::ostream &out) const {
     stalls_.store_state(state);
     waiting_.store_state(state);
     make_way_.store_state(state);
-    if (motion_.planning.wait_for_graph)
+    if (motion.planning.wait_for_graph)
         make_way_.store_waits(state, fleet_);
     if (leaves)
         store_left_goals(state, fleet_);
-    if (motion_.planning.assignment != WorkAssignment::nearest)
+    if (motion.planning.assignment != WorkAssignment::nearest)
         production_.store_matching(state);
-    if (plans(motion_) || !floor_changes_.empty())
+    if (plans(motion) || !floor_changes_.empty())
         store_floor_changes(state);
     state.line("disruptions") << disruptions_.size() << scheduled_.size() << next_scheduled_;
     for (const auto &applied : disruptions_) {
@@ -258,7 +259,7 @@ void Simulation::store(std::ostream &out) const {
     for (const auto &entry : scheduled_)
         state.line("scheduled") << entry.disruption.kind << entry.disruption.target << entry.disruption.active
                                 << entry.seconds;
-    if (plans_drive(motion_))
+    if (plans_drive(motion))
         planning_.store_state(state);
     state.line("end");
 }
@@ -280,7 +281,7 @@ Simulation Simulation::restored(std::istream &in) {
     const bool leaves = heading == left_goals_state_heading;
     motion.planning.reservations = heading == reservations_state_heading || leaves;
     motion.planning.demand_parking = heading == parking_state_heading;
-    if (heading == planning_state_heading || plans_drive(motion) || motion.planning.demand_parking) {
+    if (heading == planning_state_heading || motion.planning.reservations || motion.planning.demand_parking) {
         state.line("planning") >> motion.planning.wait_for_graph >> motion.planning.detour_clearance;
         motion.planning.assignment = state.choice(WorkAssignment::together);
         if (leaves) {
@@ -293,7 +294,7 @@ Simulation Simulation::restored(std::istream &in) {
                 throw std::runtime_error("i4sim state: a mover left its goal without the wait-for graph");
         } else if (motion.planning.demand_parking)
             state >> motion.planning.reservations;
-        if (plans_drive(motion))
+        if (motion.planning.reservations)
             motion.planning.reservation_mutation = state.choice(ReservationMutation::ignore_others);
         state.end_line();
         if (!plans(motion))

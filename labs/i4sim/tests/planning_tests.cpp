@@ -17,6 +17,7 @@
 #include "i4sim/testing/event_counts.h"
 #include "i4sim/testing/named_motion.h"
 #include "i4sim/testing/policy_work.h"
+#include "i4sim/testing/resting.h"
 #include "i4sim/testing/showcase.h"
 #include "i4sim/testing/standing.h"
 #include "i4sim/testing/two_cell_lane.h"
@@ -849,6 +850,20 @@ TEST_CASE("switching the wait-for graph off lets a yielding mover go on to its g
         CHECK(simulation.fleet().movers[i].destination == goals[i]);
         CHECK(simulation.fleet().movers[i].moving());
     }
+}
+
+TEST_CASE("under ORIGINAL a yielding mover goes on to its goal though the wait-for graph is still chosen") {
+    auto motion = test::with_planner_off();
+    motion.numerics.route_ties_by_travel = false;
+    auto simulation = corridor(motion);
+    drive_until_yielding(simulation);
+    test::RunAndItsNamedTwin both(simulation, test::chosen_under(motion, SteeringProfile::original, false));
+    CHECK(both.run().motion_settings().planning.wait_for_graph);
+    CHECK(yielding(both.run()) == 0);
+    for (const std::size_t i : {0U, 1U})
+        CHECK(both.run().fleet().movers[i].moving());
+    both.tick(2000);
+    CHECK(yielding(both.run()) == 0);
 }
 
 TEST_CASE("in the factory a yielding mover keeps its goal and its product, and nothing touches") {
