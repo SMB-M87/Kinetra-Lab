@@ -80,13 +80,6 @@ std::string outcome(const Recorder &recorder, const Simulation &simulation, cons
     return line.str();
 }
 
-MotionSettings plain_reciprocal() {
-    MotionSettings motion;
-    motion.profile = SteeringProfile::reciprocal;
-    motion.heatmap = false;
-    return motion;
-}
-
 MotionSettings plain_steering() {
     auto motion = i4sim::test::with_plain_reciprocal();
     motion.heatmap = false;
@@ -252,7 +245,7 @@ Outcome narrow_aisle(const MotionSettings &motion, unsigned steps_per_second) {
 
 TEST_CASE("three oncoming movers under reciprocal steering end with every mover arrived and no contact") {
     check_line(
-        "three oncoming", three_oncoming, plain_reciprocal(),
+        "three oncoming", three_oncoming, plain_steering(),
         "ticks=6000 contacts=0 contact_ticks=0 passing_contacts=0 plans=2 crossings=2 ends=completed:2 "
         "arrived=3/3 waiting_mover_s=0.0 stuck=0 fingerprint=168ab73210881492");
 }
@@ -260,7 +253,7 @@ TEST_CASE("three oncoming movers under reciprocal steering end with every mover 
 TEST_CASE(
     "a mover crossing passing lanes under reciprocal steering ends with every mover arrived and no contact") {
     check_line(
-        "lane intrusion", lane_intrusion, plain_reciprocal(),
+        "lane intrusion", lane_intrusion, plain_steering(),
         "ticks=5000 contacts=0 contact_ticks=0 passing_contacts=0 plans=1 crossings=1 ends=completed:1 "
         "arrived=3/3 waiting_mover_s=1.4 stuck=0 fingerprint=2440ba3d3fb13e34");
 }
@@ -268,7 +261,7 @@ TEST_CASE(
 TEST_CASE("a mover stopping on a passing target under reciprocal steering ends with every mover arrived and "
           "no contact") {
     check_line(
-        "lane stop", lane_stop, plain_reciprocal(),
+        "lane stop", lane_stop, plain_steering(),
         "ticks=5000 contacts=0 contact_ticks=0 passing_contacts=0 plans=1 crossings=1 ends=obstructed:1 "
         "arrived=3/3 waiting_mover_s=0.7 stuck=0 fingerprint=160e4189d8ae0442");
 }
@@ -276,14 +269,14 @@ TEST_CASE("a mover stopping on a passing target under reciprocal steering ends w
 TEST_CASE(
     "simultaneous passing pairs under reciprocal steering end with every mover arrived and no contact") {
     check_line(
-        "simultaneous", simultaneous, plain_reciprocal(),
+        "simultaneous", simultaneous, plain_steering(),
         "ticks=5000 contacts=0 contact_ticks=0 passing_contacts=0 plans=2 crossings=2 ends=completed:2 "
         "arrived=4/4 waiting_mover_s=0.0 stuck=0 fingerprint=919dcde9a2fe88c4");
 }
 
 TEST_CASE("a narrow aisle under reciprocal steering ends with every mover arrived and no contact") {
     check_line(
-        "narrow aisle", narrow_aisle, plain_reciprocal(),
+        "narrow aisle", narrow_aisle, plain_steering(),
         "ticks=6000 contacts=0 contact_ticks=0 passing_contacts=0 plans=1 crossings=1 ends=completed:1 "
         "arrived=2/2 waiting_mover_s=0.2 stuck=0 fingerprint=3c58ca4e4b8dd6af");
 }

@@ -40,8 +40,8 @@ MotionSettings profile_motion(SteeringProfile profile) {
     return motion;
 }
 
-MotionSettings profile_motion(SteeringProfile profile, void (*enable)(MotionSettings &)) {
-    auto motion = profile_motion(profile);
+MotionSettings plain_motion(void (*enable)(MotionSettings &)) {
+    auto motion = i4sim::test::with_plain_reciprocal();
     enable(motion);
     return motion;
 }
@@ -94,7 +94,7 @@ Simulation run_pair(Recorder &recorder, std::string_view fixture, MotionSettings
 }
 
 Simulation run_corridor_recovery(Recorder &recorder) {
-    auto motion = profile_motion(SteeringProfile::reciprocal);
+    auto motion = i4sim::test::with_plain_reciprocal();
     auto simulation = run_pair(recorder, "corridor-recovery", motion, {1900, 700}, {300, 700}, 1500);
     simulation.pause();
     motion.corridor_traffic = true;
@@ -196,10 +196,9 @@ TEST_CASE("the original steering profile reproduces its recorded summary") {
 
 TEST_CASE("the junction crossing reproduces its recorded summary") {
     Recorder recorder;
-    const auto simulation = run_pair(
-        recorder, "junction-crossing",
-        profile_motion(SteeringProfile::reciprocal, [](MotionSettings &m) { m.junction_traffic = true; }),
-        {1100, 700}, {700, 1100}, 3000);
+    const auto simulation = run_pair(recorder, "junction-crossing",
+                                     plain_motion([](MotionSettings &m) { m.junction_traffic = true; }),
+                                     {1100, 700}, {700, 1100}, 3000);
     check_summary("junction crossing", recorder, simulation,
                   "ticks=3000 completed=0 collisions=0 contact_ticks=0 interactions=0 distance_mm=1604.742 "
                   "trajectory=1134666160b8c9cb");
@@ -207,10 +206,9 @@ TEST_CASE("the junction crossing reproduces its recorded summary") {
 
 TEST_CASE("corridor passing reproduces its recorded summary") {
     Recorder recorder;
-    const auto simulation = run_pair(
-        recorder, "corridor-passing",
-        profile_motion(SteeringProfile::reciprocal, [](MotionSettings &m) { m.corridor_traffic = true; }),
-        {1900, 700}, {300, 700}, 5000);
+    const auto simulation = run_pair(recorder, "corridor-passing",
+                                     plain_motion([](MotionSettings &m) { m.corridor_traffic = true; }),
+                                     {1900, 700}, {300, 700}, 5000);
     check_summary("corridor passing", recorder, simulation,
                   "ticks=5000 completed=0 collisions=0 contact_ticks=0 interactions=0 distance_mm=3894.833 "
                   "trajectory=70704db85cf4460e");
@@ -226,12 +224,10 @@ TEST_CASE("corridor recovery reproduces its recorded summary") {
 
 TEST_CASE("predictive passing reproduces its recorded summary") {
     Recorder recorder;
-    const auto simulation = run_pair(recorder, "predictive-passing",
-                                     profile_motion(SteeringProfile::reciprocal,
-                                                    [](MotionSettings &m) {
-                                                        m.predictive_passing = true;
-                                                        m.heatmap = false;
-                                                    }),
+    const auto simulation = run_pair(recorder, "predictive-passing", plain_motion([](MotionSettings &m) {
+                                         m.predictive_passing = true;
+                                         m.heatmap = false;
+                                     }),
                                      {1900, 800}, {500, 800}, 5000);
     check_summary("predictive passing", recorder, simulation,
                   "ticks=5000 completed=0 collisions=0 contact_ticks=0 interactions=0 distance_mm=2984.298 "

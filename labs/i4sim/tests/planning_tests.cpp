@@ -146,7 +146,7 @@ TEST_CASE("a head-on pair in a corridor is a cycle in the tick both stand, until
 TEST_CASE("a mover before a parked one is a seal, whether steering or corridor traffic holds it") {
     for (const bool traffic : {false, true}) {
         CAPTURE(traffic);
-        auto motion = reciprocal(true);
+        auto motion = plain_reciprocal(true);
         motion.corridor_traffic = traffic;
         auto simulation = corridor(motion, 1043.5f);
         Observed observed;
