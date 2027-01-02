@@ -163,7 +163,7 @@ TEST_CASE("sampled plans keep the clearance, and a plan says whether its mover c
 }
 
 TEST_CASE("a mover without a plan waits only while something holds the place it needs") {
-    MotionSettings settings;
+    auto settings = test::with_reservations_off();
     settings.profile = SteeringProfile::reciprocal;
     settings.geometry.guaranteed_avoidance = true;
     int waiting = 0;
@@ -198,7 +198,7 @@ TEST_CASE("a mover without a plan waits only while something holds the place it 
 }
 
 TEST_CASE("a mover leaves and enters a parking place between neighbours with the clearance alone") {
-    PlannedRun run("test-environment");
+    PlannedRun run("test-environment", 1, test::with_plain_reciprocal());
     for (int tick = 0; tick < 1200; ++tick)
         run.tick();
     CHECK(run.planning.counts().start_tight > 0);
@@ -266,7 +266,8 @@ Vec2 cell(int x, int y) {
 }
 
 struct SetFloor {
-    explicit SetFloor(const std::vector<Vec2> &places) : SetFloor(open_floor(places)) {}
+    explicit SetFloor(const std::vector<Vec2> &places, const MotionSettings &settings = {})
+        : SetFloor(open_floor(places), settings) {}
 
     explicit SetFloor(Blueprint blueprint, const MotionSettings &settings = {})
         : simulation(std::move(blueprint)), floor(simulation.floor_plan()), fleet(simulation.fleet()),
@@ -418,7 +419,7 @@ TEST_CASE("a new goal displaces the plan of a mover behind it in the order, neve
     const Vec2 west = cell(2, 6), east = cell(10, 6), north = cell(6, 2), south = cell(6, 10);
     for (const std::size_t earlier : {std::size_t{0}, std::size_t{1}}) {
         CAPTURE(earlier);
-        SetFloor set({west, north});
+        SetFloor set({west, north}, test::with_reservations_off());
         const std::size_t later = 1 - earlier;
         const auto goal = [&](std::size_t mover) { return mover == 0 ? east : south; };
         set.send(earlier, goal(earlier));
@@ -446,7 +447,7 @@ TEST_CASE("movers that drive by their plans never leave them, keep the clearance
         places.push_back(cell(lane - 1, 12));
         goals.push_back(cell(lane - 1, 0));
     }
-    SetFloor set(places);
+    SetFloor set(places, test::with_reservations_off());
     for (std::size_t mover = 0; mover < goals.size(); ++mover)
         set.send(mover, goals[mover]);
     set.step();
@@ -629,7 +630,7 @@ TEST_CASE("an aisle that closes elsewhere is no new goal for a mover on its way"
 
 TEST_CASE("an aisle that closes on the way moves the plan around it, and one that opens lets a mover go") {
     const Vec2 from = cell(2, 6), to = cell(10, 6);
-    SetFloor set({from});
+    SetFloor set({from}, test::with_reservations_off());
     set.send(0, to);
     set.step();
     const double given = set.plan(0).given;
@@ -651,7 +652,7 @@ TEST_CASE("an aisle that closes on the way moves the plan around it, and one tha
     CHECK(set.planning.counts().goals == 1);
     CHECK(set.caused(PlanCause::displaced) == 1);
 
-    SetFloor shut({from});
+    SetFloor shut({from}, test::with_reservations_off());
     shut.floor.close_aisle(shut.floor.grid().cell(to), true);
     shut.send(0, to);
     shut.step();
@@ -696,7 +697,7 @@ TEST_CASE("an aisle that closes between a mover and its plan ahead moves the pla
     const Vec2 from = cell(2, 6), to = cell(10, 6);
     for (const double behind : {0.2, 0.4}) {
         CAPTURE(behind);
-        SetFloor set({from});
+        SetFloor set({from}, test::with_reservations_off());
         const int aisle = set.floor.grid().cell(cell(6, 6));
         const auto cells = set.floor.aisle_cells(aisle);
         const auto inside = [&](Vec2 place) {
@@ -752,7 +753,7 @@ TEST_CASE("a tight goal off the roadmap drops the braking distance only beside t
 }
 
 TEST_CASE("an aisle that closes behind a mover ahead of its plan leaves no claim in it") {
-    SetFloor set({cell(2, 6)});
+    SetFloor set({cell(2, 6)}, test::with_reservations_off());
     const int aisle = set.floor.grid().cell(cell(6, 6));
     const auto cells = set.floor.aisle_cells(aisle);
     const auto inside = [&](Vec2 place) {
@@ -785,7 +786,7 @@ TEST_CASE("an aisle that closes on the only way leaves no claim in it, and the m
             blueprint.zones.push_back({"wall", {0, 1400}, {2600, 1200}});
             blueprint.movers.pop_back();
         }
-        SetFloor set(std::move(blueprint));
+        SetFloor set(std::move(blueprint), test::with_reservations_off());
         const int aisle = set.floor.grid().cell(cell(6, 6));
         REQUIRE(set.floor.aisle_origin(aisle));
         const auto cells = set.floor.aisle_cells(aisle);
@@ -864,7 +865,7 @@ void shuffle_cells(std::vector<Vec2> &cells, std::mt19937 &random) {
     }
 }
 
-SetFloor random_floor(std::mt19937 &random, std::size_t movers) {
+SetFloor random_floor(std::mt19937 &random, std::size_t movers, const MotionSettings &settings) {
     std::vector<Vec2> cells;
     for (int y = 0; y < 13; ++y)
         for (int x = 0; x < 13; ++x)
@@ -873,7 +874,7 @@ SetFloor random_floor(std::mt19937 &random, std::size_t movers) {
     auto blueprint = open_floor({cells.begin(), cells.begin() + std::ptrdiff_t(movers)});
     for (std::size_t wall = movers; wall < movers + 40; ++wall)
         blueprint.zones.push_back({"wall", cells[wall] - Vec2{100, 100}, {200, 200}});
-    return SetFloor(std::move(blueprint));
+    return SetFloor(std::move(blueprint), settings);
 }
 }
 
@@ -882,7 +883,7 @@ TEST_CASE("a claim ends where its mover can stand on, on random floors, whatever
     for (unsigned seed = 1; seed <= 8; ++seed) {
         CAPTURE(seed);
         std::mt19937 random(seed);
-        auto set = random_floor(random, 10);
+        auto set = random_floor(random, 10, test::with_reservations_off());
         auto &movers = set.fleet.movers;
         const auto cells = free_cells(set.floor.grid(), movers[0].body.half_extents);
         std::vector<MoverPlan> checked(movers.size());
@@ -938,7 +939,7 @@ TEST_CASE("a claim ends where its mover can stand on, on random floors, whatever
 
 TEST_CASE("a plan that cannot be extended is kept, and its mover waits where its claim ends") {
     const Vec2 from = cell(0, 6), to = cell(12, 6);
-    SetFloor set({from, cell(12, 0)});
+    SetFloor set({from, cell(12, 0)}, test::with_reservations_off());
     set.send(0, to);
     set.step();
     REQUIRE(set.needs(0) > detail::planning_horizon_seconds + 1);
@@ -963,7 +964,7 @@ TEST_CASE("a plan that cannot be extended is kept, and its mover waits where its
 
 TEST_CASE("a mover whose way is taken drives the free first part of its plan") {
     const Vec2 from = cell(2, 6), to = cell(8, 6);
-    SetFloor set({from, cell(12, 0)});
+    SetFloor set({from, cell(12, 0)}, test::with_reservations_off());
     set.send(0, to);
     for (int tick = 0; tick < 60; ++tick)
         set.drive();
@@ -981,7 +982,7 @@ TEST_CASE("a mover whose way is taken drives the free first part of its plan") {
 TEST_CASE("a mover between two parked ones keeps its plan when its way is taken on its first metres") {
     const Vec2 from = cell(6, 1), goal = cell(6, 7);
     const Vec2 beside{mover_spec(Model::apm4220).dimension.x + 5, 0};
-    SetFloor set({from, from - beside, from + beside, cell(12, 12)});
+    SetFloor set({from, from - beside, from + beside, cell(12, 12)}, test::with_reservations_off());
     set.send(0, goal);
     set.step();
     REQUIRE(set.plan(0).planned);
@@ -1020,7 +1021,7 @@ TEST_CASE("a mover that loses its plan has it back when the others leave it room
                   {"wall", {800, 1000}, {1800, 200}},
                   {"wall", {0, 1400}, {2600, 1200}},
                   {"wall", {1400, 1200}, {1200, 200}}};
-    SetFloor set(std::move(lane));
+    SetFloor set(std::move(lane), test::with_reservations_off());
     set.fleet.movers[1].product = 1;
     set.fleet.movers[2].product = 2;
     set.step();
