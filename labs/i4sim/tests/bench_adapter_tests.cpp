@@ -1002,8 +1002,9 @@ TEST_CASE("a run measures how its movers' paths look, and traffic is what makes 
     auto lone_floor = floor;
     lone_floor.movers.resize(1);
     const MotionRunOptions options{.ticks = 12000};
-    const auto alone = run_motion(lone_floor, 1, {}, options);
-    const auto crowd = run_motion(floor, 1, {}, options);
+    const auto motion = with_reservations_off();
+    const auto alone = run_motion(lone_floor, 1, motion, options);
+    const auto crowd = run_motion(floor, 1, motion, options);
     for (const auto *run : {&alone, &crowd}) {
         CHECK(run->measured_legs >= run->completed);
         CHECK(run->path_length_ratio >= 1);
