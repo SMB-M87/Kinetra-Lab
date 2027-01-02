@@ -9,6 +9,7 @@
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/floor_changes.h"
+#include "i4sim/testing/named_motion.h"
 #include "i4sim/testing/showcase.h"
 
 #include <doctest/doctest.h>
@@ -267,9 +268,9 @@ Vec2 cell(int x, int y) {
 struct SetFloor {
     explicit SetFloor(const std::vector<Vec2> &places) : SetFloor(open_floor(places)) {}
 
-    explicit SetFloor(Blueprint blueprint)
+    explicit SetFloor(Blueprint blueprint, const MotionSettings &settings = {})
         : simulation(std::move(blueprint)), floor(simulation.floor_plan()), fleet(simulation.fleet()),
-          motion(detail::per_tick_settings(MotionSettings{})) {
+          motion(detail::per_tick_settings(settings)) {
         step();
     }
 
@@ -1123,7 +1124,7 @@ TEST_CASE("a mover whose goal is out of reach from here too keeps a claim that e
                   {"wall", {0, 1000}, {600, 200}},
                   {"wall", {800, 1000}, {1800, 200}},
                   {"wall", {0, 1400}, {2600, 1200}}};
-    SetFloor set(std::move(lane));
+    SetFloor set(std::move(lane), test::with_ties_by_index());
     set.fleet.movers[1].product = 1;
     set.send(1, cell(11, 6));
     set.send(0, cell(12, 6));

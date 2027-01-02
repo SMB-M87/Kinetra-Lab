@@ -43,4 +43,14 @@ inline MotionSettings with_original(MotionSettings motion = {}) {
                        .demand_parking = false};
     return motion;
 }
+
+inline MotionSettings with_reservations_off(MotionSettings motion = {}) {
+    motion.planning.reservations = false;
+    return motion;
+}
+
+inline MotionSettings with_ties_by_index(MotionSettings motion = {}) {
+    motion.numerics.route_ties_by_travel = false;
+    return motion;
+}
 }

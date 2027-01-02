@@ -112,7 +112,7 @@ Simulation three_in_a_lane_with_two_bays() {
                     {"2", Model::apm4220, Vec2{500, 300} - half}};
     Simulation simulation(floor);
     simulation.set_workload(false);
-    simulation.configure_motion(driving());
+    simulation.configure_motion(test::with_ties_by_index(driving()));
     REQUIRE(simulation.move_to(0, {300, 300}));
     REQUIRE(simulation.move_to(1, {700, 300}));
     REQUIRE(simulation.move_to(2, {700, 100}));
@@ -1402,8 +1402,7 @@ TEST_CASE("a driving factory runs on when FORCE falls to 1, whichever traffic ru
         for (const auto rule : {&MotionSettings::junction_traffic, &MotionSettings::corridor_traffic}) {
             CAPTURE(guaranteed);
             CAPTURE((rule == &MotionSettings::junction_traffic));
-            MotionSettings settings;
-            settings.profile = SteeringProfile::reciprocal;
+            auto settings = test::with_plain_reciprocal();
             settings.geometry.guaranteed_avoidance = guaranteed;
             settings.*rule = true;
             auto simulation = on_floor("1680x960-", settings);

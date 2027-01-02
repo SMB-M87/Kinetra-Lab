@@ -4523,7 +4523,7 @@ class LaneShuttles {
 const Ends through_the_lane{Vec2{1300, 300}, Vec2{500, 300}};
 
 MotionSettings make_way_alone() {
-    auto motion = reciprocal(false);
+    auto motion = plain_reciprocal(false);
     motion.heatmap = false;
     motion.make_way = true;
     return motion;
@@ -4534,7 +4534,7 @@ struct WayToMakeWay {
     MotionSettings motion;
 };
 std::vector<WayToMakeWay> on_the_graph() {
-    return {{"wait-for graph", on_graph(reciprocal(true))},
+    return {{"wait-for graph", on_graph(plain_reciprocal(true))},
             {"path planning", with_planning(true, false)},
             {"reservations", with_planning(true, true)}};
 }
@@ -4578,7 +4578,7 @@ TEST_CASE("a shuttle at home makes way for a mover that is no shuttle, and turns
 TEST_CASE("without make way and without the wait-for graph a shuttle at home stays where it waits") {
     for (const bool guaranteed : {false, true}) {
         CAPTURE(guaranteed);
-        auto lane = waiting_at_home_in_the_lane(reciprocal(guaranteed));
+        auto lane = waiting_at_home_in_the_lane(plain_reciprocal(guaranteed));
         for (int i = 0; i < 1000; ++i) {
             lane.tick();
             REQUIRE(lane.mover(0).body.position == before_the_bay);
@@ -4620,7 +4620,7 @@ TEST_CASE("shuttles go on turning when one breaks down or every remedy goes off 
             CAPTURE(static_cast<int>(trouble));
             auto lane = aside;
             if (trouble == Trouble::remedies_off) {
-                lane.simulation.configure_motion(reciprocal(false));
+                lane.simulation.configure_motion(plain_reciprocal(false));
                 CHECK(lane.runs_until([&] { return lane.at_its_end(0); }));
                 lane.simulation.configure_motion(motion);
             } else {

@@ -1726,8 +1726,9 @@ TEST_CASE("movers of a cancelled passing plan wait before they form a new one") 
 }
 
 namespace {
-Simulation busy_factory() {
+Simulation busy_factory(const MotionSettings &motion = {}) {
     Simulation simulation(load_blueprint(default_blueprint_directory() / "3840x2400.json"));
+    simulation.configure_motion(motion);
     simulation.run();
     const auto moving = [&] {
         return std::count_if(simulation.fleet().movers.begin(), simulation.fleet().movers.end(),
@@ -1746,7 +1747,7 @@ bool same_route(std::span<const Vec2> a, std::span<const Vec2> b) {
 }
 
 TEST_CASE("a motion change that does not shape routes keeps every route and its progress") {
-    const auto reference = busy_factory();
+    const auto planned = busy_factory(), plain = busy_factory(i4sim::test::with_plain_reciprocal());
     using Change = void (*)(MotionSettings &);
     const std::array<std::pair<const char *, Change>, 6> changes{{
         {"speed", [](MotionSettings &m) { m.speed *= 1.25; }},
@@ -1759,6 +1760,7 @@ TEST_CASE("a motion change that does not shape routes keeps every route and its 
     for (const auto &[label, change] : changes) {
         const std::string name = label;
         CAPTURE(name);
+        const auto &reference = name == "profile" ? plain : planned;
         auto changed = reference;
         auto settings = changed.motion_settings();
         change(settings);
@@ -2339,6 +2341,7 @@ TEST_CASE("parking traffic keeps the test environment's workload contact-free an
 
 TEST_CASE("a mover passes a waypoint within reach when the leg beyond it is clear, never its last") {
     Simulation s(load_blueprint(i4sim::test::showcase_blueprint("h-crossing")));
+    s.configure_motion(i4sim::test::with_reservations_off());
     s.set_workload(false);
     REQUIRE(s.move_to(3, {1323.75f, 480}));
     s.run();
@@ -2873,6 +2876,7 @@ TEST_CASE("SAFETY STOP keeps default motion on 4320x2400 from touching" * doctes
     for (const bool safety_stop : {false, true}) {
         CAPTURE(safety_stop);
         Simulation scene(load_blueprint(default_blueprint_directory() / "4320x2400.json"), 50);
+        scene.configure_motion(i4sim::test::with_plain_reciprocal());
         CHECK_MESSAGE(safety_stop_on(scene.motion_settings()), "SAFETY STOP is on by default");
         scene.record_events(true);
         FactoryBench factory(scene);
