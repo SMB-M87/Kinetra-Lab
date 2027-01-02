@@ -1226,6 +1226,35 @@ TEST_CASE("a mover in the only way of another makes room in a corner that others
     CHECK(set.fleet.movers[0].body.position == stop);
 }
 
+TEST_CASE("three movers on a ring road do not wait for each other for good") {
+    Blueprint ring = open_floor({cell(7, 4), cell(7, 6), cell(5, 7)});
+    ring.dimension = {1600, 1600};
+    ring.zones = {{"wall", {200, 200}, {1200, 1200}}};
+    SetFloor set(ring);
+    set.fleet.movers[0].product = 951;
+    set.fleet.movers[2].product = 753;
+    const auto drive = [&](double seconds) {
+        for (const double until = set.now + seconds; set.now < until;) {
+            set.drive();
+            REQUIRE(set.planning.check(set.fleet).conflicts == 0);
+        }
+    };
+    set.send(0, cell(0, 5));
+    drive(0.6);
+    set.send(1, cell(5, 0));
+    drive(0.8);
+    set.send(2, cell(4, 0));
+    drive(0.4);
+    set.send(1, cell(0, 4));
+    const auto displaced = set.caused(PlanCause::displaced);
+    drive(20);
+    CHECK(set.caused(PlanCause::displaced) > displaced);
+    for (std::size_t mover = 0; mover < 3; ++mover) {
+        CAPTURE(mover);
+        CHECK_FALSE(set.fleet.movers[mover].moving());
+    }
+}
+
 TEST_CASE("a mover that stands with a product blocks a way for some seconds, a parked mover for ever") {
     const Vec2 west = cell(2, 6), middle = cell(6, 6), east = cell(10, 6);
     for (const bool goes_on : {true, false}) {
