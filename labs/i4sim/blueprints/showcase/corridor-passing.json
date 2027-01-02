@@ -18,7 +18,7 @@
   ],
   "scenario": {
     "description": "Corridor traffic: opposing movers take turns through a one-lane corridor.",
-    "motion": {"profile": "reciprocal", "corridorTraffic": true},
+    "motion": {"profile": "reciprocal", "pathPlanning": false, "corridorTraffic": true},
     "workload": false,
     "repeat": "shuttle",
     "goals": [

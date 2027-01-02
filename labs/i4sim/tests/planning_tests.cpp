@@ -362,9 +362,8 @@ TEST_CASE("a mover that traffic stops waits for the one that has the way, its re
         CAPTURE(name);
         const auto path = test::showcase_blueprint(name);
         Simulation simulation(load_blueprint(path), 7);
-        auto scenario = load_scenario(path);
+        const auto scenario = load_scenario(path);
         REQUIRE(scenario);
-        scenario->motion = test::with_planner_off(scenario->motion);
         apply_scenario(*scenario, simulation);
         simulation.run();
         std::size_t stopped = 0, recovering = 0;

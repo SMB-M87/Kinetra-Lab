@@ -3,7 +3,7 @@
   "timeCap": 18000,
   "dimension": {
     "X": 1440,
-    "Y": 960
+    "Y": 1200
   },
   "cellsize": {
     "X": 240,
@@ -26,7 +26,7 @@
       "model": "APM4220",
       "position": {
         "X": 59.75,
-        "Y": 787.25
+        "Y": 1027.25
       }
     },
     {
@@ -42,7 +42,7 @@
       "model": "APM4220",
       "position": {
         "X": 1267.25,
-        "Y": 787.25
+        "Y": 1027.25
       }
     }
   ],
@@ -62,7 +62,7 @@
       "id": "F0-3",
       "position": {
         "X": 240,
-        "Y": 720
+        "Y": 960
       },
       "dimension": {
         "X": 960,
@@ -72,13 +72,13 @@
   ],
   "scenario": {
     "description": "H crossing: four movers swap diagonal corners without path planning, by steering alone.",
-    "motion": {"profile": "reciprocal", "pathPlanning": false, "heatmap": false, "force": 20000, "horizon": 2.2},
+    "motion": {"profile": "reciprocal", "pathPlanning": false, "heatmap": false, "force": 24000, "horizon": 0.9},
     "workload": false,
     "repeat": "shuttle",
     "goals": [
-      {"mover": "1", "position": {"x": 1323.75, "y": 843.75}},
+      {"mover": "1", "position": {"x": 1323.75, "y": 1083.75}},
       {"mover": "2", "position": {"x": 1323.75, "y": 116.25}},
-      {"mover": "3", "position": {"x": 116.25, "y": 843.75}},
+      {"mover": "3", "position": {"x": 116.25, "y": 1083.75}},
       {"mover": "4", "position": {"x": 116.25, "y": 116.25}}
     ]
   }

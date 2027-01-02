@@ -18,7 +18,7 @@
   ],
   "scenario": {
     "description": "Junction traffic: two movers reach one crossing; one waits until the other has passed.",
-    "motion": {"profile": "reciprocal", "junctionTraffic": true},
+    "motion": {"profile": "reciprocal", "pathPlanning": false, "junctionTraffic": true},
     "workload": false,
     "repeat": "shuttle",
     "goals": [

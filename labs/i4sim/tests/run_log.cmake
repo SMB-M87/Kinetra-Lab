@@ -1,11 +1,4 @@
 set(ticks 300)
-file(READ "${BLUEPRINT}" scene)
-string(REPLACE [["motion": {]] [["motion": {"pathPlanning": false, ]] planner_off "${scene}")
-if(planner_off STREQUAL scene)
-    message(FATAL_ERROR "No motion settings in ${BLUEPRINT}")
-endif()
-set(BLUEPRINT "${TEST_DIR}/planner-off.json")
-file(WRITE "${BLUEPRINT}" "${planner_off}")
 
 function(run_into folder)
     file(REMOVE_RECURSE "${folder}")

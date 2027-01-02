@@ -13,7 +13,6 @@
 #include "evo/senses.h"
 #include "evo/trials.h"
 #include "evo/world.h"
-#include "i4sim/blueprint/blueprint.h"
 #include "school/encounter.h"
 
 #include <kinetra/simulation/math.h>
@@ -26,8 +25,6 @@
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <limits>
 #include <optional>
 #include <random>
@@ -487,16 +484,7 @@ TEST_CASE("the debug layers give a lesson the slot of the neighbor its teacher s
     const auto demo_off = evo::school::watch_demo(demo);
     demo.encounters = true;
     CHECK(only_encounters_added(demo_off, evo::school::watch_demo(demo)) > 0);
-    const auto scene = std::filesystem::temp_directory_path() / "kinetra-evo-planner-off.json";
-    {
-        std::ifstream in(i4sim::default_blueprint_directory() / "showcase" / "junction-crossing.json");
-        std::string json{std::istreambuf_iterator<char>(in), {}};
-        const std::string_view motion = "\"motion\": {";
-        const auto at = json.find(motion);
-        REQUIRE(at != std::string::npos);
-        std::ofstream(scene) << json.insert(at + motion.size(), "\"pathPlanning\": false, ");
-    }
-    evo::school::I4simCourse i4sim{scene.string(), 1, 10};
+    evo::school::I4simCourse i4sim{"showcase/junction-crossing.json", 1, 10};
     const auto i4sim_off = evo::school::watch_i4sim(i4sim);
     i4sim.encounters = true;
     CHECK(only_encounters_added(i4sim_off, evo::school::watch_i4sim(i4sim)) > 0);

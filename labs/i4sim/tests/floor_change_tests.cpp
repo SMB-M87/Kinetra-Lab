@@ -695,6 +695,16 @@ Simulation scene(const std::string &name, bool every_switch) {
     run.run();
     return run;
 }
+Simulation scene_on_the_new_default(const std::string &name) {
+    const auto path = test::showcase_blueprint(name);
+    auto scenario = load_scenario(path).value();
+    REQUIRE_FALSE(scenario.motion.path_planning);
+    scenario.motion = test::with_planner_off(scenario.motion);
+    Simulation run(load_blueprint(path), 7);
+    apply_scenario(scenario, run);
+    run.run();
+    return run;
+}
 Blueprint one_column_more(const Simulation &run) {
     const auto &grid = run.floor_plan().grid();
     return edited(resize_floor(draft_of(run), grid.width() + 1, grid.height()));
@@ -720,7 +730,7 @@ TEST_CASE("a change in the middle of a passing or a retreat leaves no mover behi
     for (const auto &[name, every_switch] : scenes) {
         CAPTURE(name);
         CAPTURE(every_switch);
-        auto run = scene(name, every_switch);
+        auto run = every_switch ? scene(name, true) : scene_on_the_new_default(name);
         for (int at = 60; at <= 1200; at += 60) {
             CAPTURE(at);
             tick(run, 60);

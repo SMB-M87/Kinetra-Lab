@@ -1537,7 +1537,8 @@ TEST_CASE("the h-crossing scene refuses a STEP its horizon is too long for, and 
     REQUIRE(controller.load(h_crossing));
     open_section(controller, "MOTION");
     step(controller, "STEP");
-    REQUIRE(controller.simulation().motion_settings().steps_per_second == 400);
+    step(controller, "STEP");
+    REQUIRE(controller.simulation().motion_settings().steps_per_second == 800);
     REQUIRE(controller.message().empty());
     const auto state = [](const i4sim::Simulation &simulation) {
         std::ostringstream out;
@@ -1553,10 +1554,10 @@ TEST_CASE("the h-crossing scene refuses a STEP its horizon is too long for, and 
     const unsigned ups = controller.simulation().updates_per_second();
     step(controller, "STEP");
     CHECK(controller.message() == "HORIZON TOO LONG FOR THIS STEP: AT MOST 1024 STEPS");
-    CHECK(entry(controller, "STEP").value() == "400/S");
+    CHECK(entry(controller, "STEP").value() == "800/S");
     CHECK(controller.simulation().updates_per_second() == ups);
     CHECK_MESSAGE(state(controller.simulation()) == shown, "The refused press changed the run");
-    for (const unsigned rate : {800U, 1600U, 3200U}) {
+    for (const unsigned rate : {1600U, 3200U}) {
         CAPTURE(rate);
         auto motion = run.motion_settings();
         motion.steps_per_second = rate;

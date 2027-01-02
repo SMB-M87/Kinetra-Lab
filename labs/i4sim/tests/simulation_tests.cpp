@@ -3946,23 +3946,33 @@ TEST_CASE("each showcase scene runs exactly like its hand-configured setup" * do
     };
     using i4sim::test::PolicyWork;
     const auto passing = [](MotionSettings &m) {
+        m.path_planning = false;
         m.predictive_passing = true;
         m.heatmap = false;
     };
     const Scene scenes[]{
         {"junction-crossing",
          SteeringProfile::reciprocal,
-         [](MotionSettings &m) { m.junction_traffic = true; },
+         [](MotionSettings &m) {
+             m.path_planning = false;
+             m.junction_traffic = true;
+         },
          {{1100, 700}, {700, 1100}},
          &PolicyWork::junction_stops},
         {"corridor-passing",
          SteeringProfile::reciprocal,
-         [](MotionSettings &m) { m.corridor_traffic = true; },
+         [](MotionSettings &m) {
+             m.path_planning = false;
+             m.corridor_traffic = true;
+         },
          {{1900, 700}, {300, 700}},
          &PolicyWork::corridor_stops},
         {"corridor-recovery",
          SteeringProfile::reciprocal,
-         [](MotionSettings &m) { m.corridor_traffic = true; },
+         [](MotionSettings &m) {
+             m.path_planning = false;
+             m.corridor_traffic = true;
+         },
          {{1900, 700}, {300, 700}},
          &PolicyWork::corridor_retreats},
         {"predictive-passing",
@@ -3975,10 +3985,10 @@ TEST_CASE("each showcase scene runs exactly like its hand-configured setup" * do
          [](MotionSettings &m) {
              m.path_planning = false;
              m.heatmap = false;
-             m.acceleration_limit = 20000;
-             m.horizon = 2.2;
+             m.acceleration_limit = 24000;
+             m.horizon = 0.9;
          },
-         {{1323.75f, 843.75f}, {1323.75f, 116.25f}, {116.25f, 843.75f}, {116.25f, 116.25f}}},
+         {{1323.75f, 1083.75f}, {1323.75f, 116.25f}, {116.25f, 1083.75f}, {116.25f, 116.25f}}},
         {"make-way",
          SteeringProfile::reciprocal,
          [](MotionSettings &m) {
@@ -4190,8 +4200,11 @@ TEST_CASE("each showcase scene shows the traffic situation it is about, with the
     for (const auto &scene : scenes) {
         CAPTURE(scene.name);
         const auto file = i4sim::test::showcase_blueprint(scene.name);
-        const auto scenario = load_scenario(file);
+        auto scenario = load_scenario(file);
         REQUIRE(scenario);
+        CHECK(scenario->motion.path_planning == (scene.name == "make-way"));
+        if (!scenario->motion.path_planning)
+            scenario->motion = i4sim::test::with_planner_off(scenario->motion);
         Simulation s(load_blueprint(file));
         apply_scenario(*scenario, s);
         s.run();
@@ -4275,7 +4288,7 @@ TEST_CASE("the h-crossing scene swaps its corners in mirrored pairs and leaves n
             ++legs;
             CAPTURE(legs);
             const auto [first, last] = std::minmax_element(arrived.begin(), arrived.end());
-            CHECK_MESSAGE(*last - *first <= steps_in(0.65, scenario->motion), "A leg left movers behind");
+            CHECK_MESSAGE(*last - *first <= steps_in(0.4, scenario->motion), "A leg left movers behind");
         }
         if (!under_way && !idle)
             leg_start = s.ticks();
@@ -4319,9 +4332,8 @@ TEST_CASE("the h-crossing scene goes on swapping from starts shifted by a roundi
 
 TEST_CASE("a restarting scene is due once its movers have stood still for the pause") {
     const auto file = i4sim::test::showcase_blueprint("corridor-recovery");
-    auto scenario = load_scenario(file);
+    const auto scenario = load_scenario(file);
     REQUIRE(scenario);
-    scenario->motion = i4sim::test::with_planner_off(scenario->motion);
     REQUIRE(scenario->repeat == ScenarioRepeat::restart);
     Simulation s(load_blueprint(file));
     apply_scenario(*scenario, s);

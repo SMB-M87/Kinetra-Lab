@@ -18,7 +18,7 @@
   ],
   "scenario": {
     "description": "Corridor retreat: two movers meet head-on inside the corridor; one backs out.",
-    "motion": {"profile": "reciprocal", "corridorTraffic": true},
+    "motion": {"profile": "reciprocal", "pathPlanning": false, "corridorTraffic": true},
     "workload": false,
     "repeat": "restart",
     "goals": [

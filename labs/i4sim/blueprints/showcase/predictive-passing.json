@@ -13,7 +13,7 @@
   "forbiddenZones": [],
   "scenario": {
     "description": "Predictive passing: two movers on a head-on course agree on sides and pass.",
-    "motion": {"profile": "reciprocal", "heatmap": false, "predictivePassing": true},
+    "motion": {"profile": "reciprocal", "pathPlanning": false, "heatmap": false, "predictivePassing": true},
     "workload": false,
     "repeat": "shuttle",
     "goals": [

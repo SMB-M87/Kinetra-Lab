@@ -58,16 +58,18 @@ The files in [showcase/](showcase/) are small traffic scenes that double as test
 
 | File | Shows | Scenario | Repeat |
 | --- | --- | --- | --- |
-| [junction-crossing.json](showcase/junction-crossing.json) | Junction traffic: one mover waits until the other has crossed | Reciprocal, junction traffic | Shuttle |
-| [corridor-passing.json](showcase/corridor-passing.json) | Corridor traffic: opposing movers take turns through a one-lane corridor | Reciprocal, corridor traffic | Shuttle |
-| [corridor-recovery.json](showcase/corridor-recovery.json) | Corridor retreat: movers meet head-on inside the corridor and one backs out | Reciprocal, corridor traffic | Restart |
-| [predictive-passing.json](showcase/predictive-passing.json) | Predictive passing: movers on a head-on course agree on sides | Reciprocal, no heatmap costs, predictive passing | Shuttle |
-| [h-crossing.json](showcase/h-crossing.json) | H crossing: four movers swap corners by steering alone ([below](#h-crossing-and-make-way)) | Reciprocal, no path planning, force 20,000 mm/s², horizon 2.2 s | Shuttle |
+| [junction-crossing.json](showcase/junction-crossing.json) | Junction traffic: one mover waits until the other has crossed | Reciprocal, no path planning, junction traffic | Shuttle |
+| [corridor-passing.json](showcase/corridor-passing.json) | Corridor traffic: opposing movers take turns through a one-lane corridor | Reciprocal, no path planning, corridor traffic | Shuttle |
+| [corridor-recovery.json](showcase/corridor-recovery.json) | Corridor retreat: movers meet head-on inside the corridor and one backs out | Reciprocal, no path planning, corridor traffic | Restart |
+| [predictive-passing.json](showcase/predictive-passing.json) | Predictive passing: movers on a head-on course agree on sides | Reciprocal, no path planning, no heatmap costs, predictive passing | Shuttle |
+| [h-crossing.json](showcase/h-crossing.json) | H crossing: four movers swap corners by steering alone ([below](#h-crossing-and-make-way)) | Reciprocal, no path planning, force 24,000 mm/s², horizon 0.9 s | Shuttle |
 | [make-way.json](showcase/make-way.json) | Make way: a parked mover yields to one that passes ([below](#h-crossing-and-make-way)) | Reciprocal, no heatmap costs, make way | Shuttle |
+
+The first four scenes switch path planning off, because each is about a rule for movers that meet. Movers that drive by plans on reserved space agree on their way beforehand, and the rule would never act.
 
 ### H crossing and make way
 
-- H crossing: the four corner movers of the original `H` layout swap diagonal corners through its two-cell middle bar without path planning; each steers straight at its goal, slides along the walls in its way and avoids the others by steering alone.
+- H crossing: the four corner movers of the original `H` layout swap diagonal corners through the middle bar without path planning. The hall is one cell higher than the original, so the bar is three cells high instead of two. Each steers straight at its goal, slides along the walls in its way and avoids the others by steering alone.
 - Make way: a mover drives through a one-cell lane in which another mover is parked; the stall detector notices the stalled mover and the parked one yields into the side bay below the lane, then parks again, on the way out and on the way back.
 
 The [README's i4sim section](../../../README.md#i4sim) shows one cycle of each scene as a looping clip.
@@ -84,7 +86,7 @@ A blueprint may carry one optional `scenario` object. `load_blueprint` ignores i
 ```json
 "scenario": {
   "description": "Junction traffic: two movers reach one crossing; one waits until the other has passed.",
-  "motion": {"profile": "reciprocal", "junctionTraffic": true},
+  "motion": {"profile": "reciprocal", "pathPlanning": false, "junctionTraffic": true},
   "workload": false,
   "repeat": "shuttle",
   "goals": [
