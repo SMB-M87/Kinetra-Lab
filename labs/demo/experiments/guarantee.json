@@ -11,7 +11,7 @@
     {"metric": "legs_per_min", "rule": "not_worse", "floor": 0, "relative": 0.1}
   ],
   "variants": {
-    "reciprocal": {},
+    "reciprocal": {"geometry": {"guaranteedAvoidance": false}},
     "guaranteed": {"geometry": {"guaranteedAvoidance": true}}
   }
 }

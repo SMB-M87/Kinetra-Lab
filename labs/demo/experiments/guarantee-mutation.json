@@ -11,7 +11,7 @@
     {"metric": "agent_contact_episodes", "rule": "at_most", "limit": 0}
   ],
   "variants": {
-    "reciprocal": {},
+    "reciprocal": {"geometry": {"guaranteedAvoidance": false}},
     "guaranteed": {"geometry": {"guaranteedAvoidance": true}},
     "drop-hard-constraint": {"geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "drop_hard_constraint"}},
     "minimax-relaxation": {"geometry": {"guaranteedAvoidance": true, "guaranteeMutation": "minimax_relaxation"}}
