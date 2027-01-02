@@ -1067,6 +1067,7 @@ TEST_CASE("a move that skips SAFETY STOP is an overlap at the tick its movers fi
     InvariantChecker guarded(mutated, load_blueprint(floor).dimension);
     CHECK(run_checked(mutated, touching_seed, 8000, guarded, floor) == touched);
     CHECK(guarded.violations(Invariant::overlap) == checker.violations(Invariant::overlap));
+    CHECK(guarded.violations() == guarded.violations(Invariant::overlap));
     CHECK(guarded.first_tick() == touched);
     CHECK(guarded.first_violation().rfind("overlap at tick 6915: ", 0) == 0);
     CHECK(guarded.first_violation().find("under the guarantee") != std::string::npos);
