@@ -4330,6 +4330,103 @@ TEST_CASE("the h-crossing scene goes on swapping from starts shifted by a roundi
     }
 }
 
+namespace {
+constexpr std::size_t crossing_legs_wanted = 6;
+
+struct CrossingLeg {
+    double between_arrivals{};
+    bool pressed{};
+};
+
+Simulation h_crossing_on_the_new_default(unsigned steps_per_second) {
+    const auto file = i4sim::test::showcase_blueprint("h-crossing");
+    auto scenario = load_scenario(file);
+    REQUIRE(scenario);
+    REQUIRE_FALSE(scenario->motion.path_planning);
+    scenario->motion = i4sim::test::with_planner_off(scenario->motion);
+    scenario->motion.steps_per_second = steps_per_second;
+    Simulation simulation(load_blueprint(file));
+    apply_scenario(*scenario, simulation);
+    simulation.run();
+    return simulation;
+}
+
+std::vector<CrossingLeg> crossing_legs(Simulation &s, const std::function<bool(Simulation &)> &press = {}) {
+    const auto &movers = s.fleet().movers;
+    std::vector<CrossingLeg> legs;
+    std::vector<double> arrived(movers.size());
+    bool under_way = true, pressed = false;
+    while (legs.size() < crossing_legs_wanted && s.time() < 90) {
+        if (press && press(s))
+            pressed = under_way;
+        s.tick();
+        const bool idle =
+            std::ranges::all_of(movers, [](const Mover &m) { return m.lifecycle == MoverLifecycle::idle; });
+        for (std::size_t mover = 0; mover < movers.size(); ++mover)
+            if (movers[mover].lifecycle != MoverLifecycle::idle)
+                arrived[mover] = s.time();
+        if (under_way && idle) {
+            const auto [first, last] = std::ranges::minmax(arrived);
+            legs.push_back({last - first, pressed});
+            pressed = false;
+        }
+        under_way = !idle;
+    }
+    return legs;
+}
+
+void check_crossing(const Simulation &s, const std::vector<CrossingLeg> &legs, double press_leg) {
+    constexpr double apart = 0.4, rounding = 1e-6;
+    CHECK_MESSAGE(legs.size() == crossing_legs_wanted, "The movers locked");
+    for (const auto &leg : legs) {
+        CAPTURE(leg.pressed);
+        CHECK_MESSAGE(leg.between_arrivals < (leg.pressed ? press_leg : apart) + rounding,
+                      "A leg left movers behind");
+    }
+    CHECK(s.motion().collisions() == 0);
+    CHECK(s.motion().contact_ticks() == 0);
+}
+
+void check_crossing_after_presses(unsigned steps_per_second, double press_leg) {
+    constexpr std::uint64_t every = 97, last_press = 1600;
+    std::ptrdiff_t pressed_under_way = 0;
+    for (std::uint64_t at = every; at <= last_press; at += every) {
+        CAPTURE(at);
+        auto s = h_crossing_on_the_new_default(MotionSettings{}.steps_per_second);
+        const auto legs = crossing_legs(s, [&](Simulation &run) {
+            if (run.ticks() != at)
+                return false;
+            auto motion = run.motion_settings();
+            motion.steps_per_second = steps_per_second;
+            run.configure_motion(motion);
+            return true;
+        });
+        REQUIRE(s.motion_settings().steps_per_second == steps_per_second);
+        check_crossing(s, legs, press_leg);
+        pressed_under_way += std::ranges::count_if(legs, &CrossingLeg::pressed);
+    }
+    CHECK(pressed_under_way > 7);
+}
+}
+
+TEST_CASE("the h-crossing scene swaps its corners at STEP 50 and 25 from the start") {
+    for (const unsigned steps_per_second : {50U, 25U}) {
+        CAPTURE(steps_per_second);
+        auto s = h_crossing_on_the_new_default(steps_per_second);
+        const auto legs = crossing_legs(s);
+        CHECK(std::ranges::none_of(legs, &CrossingLeg::pressed));
+        check_crossing(s, legs, 0);
+    }
+}
+
+TEST_CASE("the h-crossing scene goes on swapping after a press of STEP 50 under way") {
+    check_crossing_after_presses(50, 0.4);
+}
+
+TEST_CASE("the h-crossing scene goes on swapping after a press of STEP 25 under way") {
+    check_crossing_after_presses(25, 0.65);
+}
+
 TEST_CASE("a restarting scene is due once its movers have stood still for the pause") {
     const auto file = i4sim::test::showcase_blueprint("corridor-recovery");
     const auto scenario = load_scenario(file);
