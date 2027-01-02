@@ -1,10 +1,10 @@
 {
   "lab": "i4sim",
-  "description": "Smoke of the mutation check of i4sim's guarantee gate (#245, step 9), for CI: guarantee.json's contact gate (tier 1 at most 0 in every run) on two floors, two seeds of 120 s, at the default step: Reciprocal with the guarantee passes it, each deliberate fault in the guarantee fails it. The throughput gate needs more pairs and is left to guarantee-mutation.json.",
+  "description": "Smoke of the mutation check of i4sim's guarantee gate (#245, step 9), for CI: guarantee.json's contact gate (tier 1 at most 0 in every run) on two floors, four seeds of 120 s, at the default step: Reciprocal with the guarantee passes it, each deliberate fault in the guarantee fails it. Seeds 10 and 16 are the first two of 1 to 60 on which the minimax relaxation still touches when movers drive by plans (six of the 60, on 4320x2400 alone). The throughput gate needs more pairs and is left to guarantee-mutation.json.",
   "seconds": 120,
   "warmupSeconds": 10,
   "scenarios": ["4320x2400", "8640x4800"],
-  "seeds": [1, 2],
+  "seeds": [1, 2, 10, 16],
   "baseline": "reciprocal",
   "gates": [
     {"metric": "steering_contact_s", "rule": "at_most", "limit": 0}

@@ -10,6 +10,7 @@
 #include "i4sim/presentation/session.h"
 #include "i4sim/simulation/simulation.h"
 #include "i4sim/testing/drawn_solids.h"
+#include "i4sim/testing/named_motion.h"
 #include "i4sim/testing/planned_run.h"
 #include "i4sim/testing/showcase.h"
 #include "kinetra_lab/guide.h"
@@ -119,6 +120,7 @@ struct Played {
 
 TEST_CASE("the top of every mover and producer is drawn where a click on it lands, in every view") {
     auto simulation = factory("3840x2400");
+    simulation.configure_motion(i4sim::test::with_plain_reciprocal());
     for (int tick = 0; tick < 1200; ++tick)
         simulation.tick();
     const auto &movers = simulation.fleet().movers;

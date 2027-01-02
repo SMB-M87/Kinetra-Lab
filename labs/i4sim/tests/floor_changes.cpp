@@ -94,8 +94,7 @@ std::string stored(const Simulation &simulation) {
 }
 }
 
-MotionSettings every_switch() {
-    MotionSettings motion;
+MotionSettings every_switch(MotionSettings motion) {
     motion.profile = SteeringProfile::reciprocal;
     motion.route_recovery = motion.parking_traffic = motion.junction_traffic = motion.corridor_traffic = true;
     motion.predictive_passing = motion.make_way = motion.departure_check = motion.right_of_way = true;
@@ -365,13 +364,23 @@ std::vector<std::string> faults_of_change(const Simulation &before, const Simula
                "other spells ended than were open");
         expect(!added.empty() && added.back().kind == EventKind::floor_changed,
                "the change is not the last event");
+        const auto ending_mover = [](const SimulationEvent &event) {
+            return event.kind == EventKind::make_way_ended ? event.movers[1] : event.movers[0];
+        };
         expect(std::ranges::is_sorted(added, {},
-                                      [](const SimulationEvent &event) {
+                                      [&](const SimulationEvent &event) {
                                           const auto at = std::ranges::find(order_of_ends, event.kind) -
                                                           order_of_ends.begin();
-                                          return std::tuple(at, event.plan == 0 ? event.movers[0] : 0);
+                                          return std::tuple(at, event.plan == 0 ? ending_mover(event) : 0);
                                       }),
                "the ends are not in their order");
+        expect(std::ranges::adjacent_find(added,
+                                          [&](const SimulationEvent &one, const SimulationEvent &next) {
+                                              return one.kind == EventKind::make_way_ended &&
+                                                     next.kind == one.kind &&
+                                                     ending_mover(one) == ending_mover(next);
+                                          }) == added.end(),
+               "a mover ends making way twice");
         for (const auto &event : added)
             expect(event.tick == before.ticks(), "an event of the change has another tick");
     } else {
@@ -396,6 +405,7 @@ RandomOutcome run_random_edits(const RandomEdits &edits) {
     while (run.ticks() < edits.ticks && run.state() == RunState::running && outcome.faults.empty()) {
         run.tick();
         checker->observe(run);
+        outcome.work.observe(run);
         for (std::size_t i = 0; i < run.fleet().movers.size(); ++i)
             outcome.yields += run.fleet().yields_to_cycle(i);
         if (checker->violations() > 0)

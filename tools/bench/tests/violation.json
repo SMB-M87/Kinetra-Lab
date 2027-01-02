@@ -5,6 +5,6 @@
   "scenarios": ["../../../labs/i4sim/tests/touching-start.json"],
   "seeds": [1],
   "variants": {
-    "reciprocal": {"profile": "reciprocal"}
+    "reciprocal": {"profile": "reciprocal", "geometry": {"guaranteedAvoidance": false}}
   }
 }
