@@ -919,9 +919,11 @@ TEST_CASE("a mover wedged between a wall and a mover waits for that mover, and t
         blueprint.movers[1].position = {x, 605};
         if (!with_wall)
             REQUIRE(std::erase_if(blueprint.zones, [](const auto &zone) { return zone.id == "D3"; }) == 1);
+        auto motion = every_policy(plain_reciprocal(true));
+        motion.path_planning = false;
         Simulation simulation(blueprint);
         simulation.set_workload(false);
-        simulation.configure_motion(every_policy());
+        simulation.configure_motion(motion);
         if (with_mover)
             REQUIRE(simulation.move_to(0, beside_the_corner));
         REQUIRE(simulation.move_to(1, past_the_corner));

@@ -583,6 +583,8 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     click_row("PATHS");
     click_row("LAYERS");
     click_row("SIMULATION");
+    click_row("TRAFFIC");
+    click_row("PARKING TRAFFIC");
     click_row("MOTION");
     auto statistics_pixels = [&] {
         session->render(runtime);
@@ -709,7 +711,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     session->advance(0, debug_menu(), runtime.camera);
     click_row("MOTION");
     click_row("PROFILE");
-    click_row("RECIPROCAL");
+    click_row("ORIGINAL");
     click_row("TRAFFIC");
     click_row("JUNCTION TRAFFIC");
     session->advance(0, debug_menu(), runtime.camera);
@@ -749,6 +751,8 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     click_row("MOTION");
     click_row("PROFILE");
     click_row("RECIPROCAL");
+    click_row("PLANNER");
+    click_row("OFF");
     click_row("TRAFFIC");
     click_row("CORRIDOR TRAFFIC");
     session->advance(0, debug_menu(), runtime.camera);
@@ -789,6 +793,8 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     click_row("MOTION");
     click_row("PROFILE");
     click_row("RECIPROCAL");
+    click_row("PLANNER");
+    click_row("OFF");
     click_row("TRAFFIC");
     click_row("CORRIDOR TRAFFIC");
     session->advance(0, debug_menu(), runtime.camera);
@@ -825,7 +831,7 @@ TEST_CASE("the session renders its overlays and handles input and catalog recove
     click_row("PROFILE");
     click_row("RECIPROCAL");
     click_row("PLANNER");
-    click_row("A*");
+    click_row("OFF");
     click_row("TRAFFIC");
     click_row("PREDICTIVE PASS");
     session->advance(0, debug_menu(), runtime.camera);
