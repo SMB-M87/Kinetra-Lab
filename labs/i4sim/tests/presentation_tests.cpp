@@ -3435,6 +3435,14 @@ TEST_CASE("while comparing a tap on side A picks an aisle, its chip lies on A an
 }
 
 TEST_CASE("a plain click on the floor sends no mover, and a shift-click sends the selected one alone") {
+    const auto file = std::filesystem::temp_directory_path() / "kinetra-i4sim-shift-click.json";
+    {
+        std::ifstream in(i4sim::test::showcase_blueprint("corridor-passing"));
+        std::string json{std::istreambuf_iterator<char>(in), {}};
+        const std::string_view off = "\"pathPlanning\": false";
+        REQUIRE(json.find(off) != std::string::npos);
+        std::ofstream(file) << json.replace(json.find(off), off.size(), "\"pathPlanning\": true");
+    }
     const auto s = corridor_simulation();
     const auto aisles = quiet_aisles(s);
     REQUIRE_FALSE(aisles.empty());
@@ -3446,7 +3454,7 @@ TEST_CASE("a plain click on the floor sends no mover, and a shift-click sends th
         CAPTURE(selected);
         Camera2D camera;
         camera.viewport = {1280, 800};
-        auto session = corridor_session();
+        auto session = i4sim::create_session(42, i4sim::default_blueprint_directory(), file);
         session->run_every_due_tick();
         SyntheticInput input;
         session->advance(0, input.next_frame(), camera);
