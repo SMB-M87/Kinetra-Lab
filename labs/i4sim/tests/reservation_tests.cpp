@@ -782,6 +782,101 @@ TEST_CASE("a mover makes way when the other's only way past drives a third off i
     }
 }
 
+namespace {
+struct HandGoal {
+    std::size_t mover;
+    double time;
+    Vec2 place;
+};
+
+void check_all_arrive_by(Simulation &simulation, double end, const std::vector<HandGoal> &goals) {
+    const auto &movers = simulation.fleet().movers;
+    const auto displaced = [&] {
+        return simulation.planning().counts().by_cause[std::size_t(detail::PlanCause::displaced)];
+    };
+    for (const auto &goal : goals) {
+        while (simulation.time() < goal.time)
+            simulation.tick();
+        REQUIRE(simulation.move_to(goal.mover, goal.place));
+    }
+    const auto before = displaced();
+    std::vector<std::uint8_t> arrived(movers.size());
+    while (simulation.time() < end) {
+        simulation.tick();
+        for (const auto &goal : goals)
+            arrived[goal.mover] |= distance(movers[goal.mover].body.position, goal.place) < 1;
+    }
+    CHECK(displaced() > before);
+    for (const auto &goal : goals) {
+        CAPTURE(goal.mover);
+        CHECK(arrived[goal.mover] == 1);
+        CHECK_FALSE(movers[goal.mover].moving());
+    }
+    CHECK(simulation.motion().contact_ticks() == 0);
+}
+}
+
+TEST_CASE("a mover makes way when the other's only way past leads through an aisle that is closed") {
+    for (const double after : {2.0, 2.05, 2.1}) {
+        CAPTURE(after);
+        auto simulation = ring_road({1000, 1200}, {{300, 100}, {900, 500}, {500, 1100}});
+        const auto side = simulation.floor_plan().grid().cell({100, 900});
+        REQUIRE(simulation.disrupt({DisruptionKind::aisle_block, std::size_t(side)}));
+        check_all_arrive_by(simulation, after + 30,
+                            {{0, 1.11, {900, 700}}, {1, 1.67, {300, 100}}, {2, after, {900, 500}}});
+    }
+}
+
+TEST_CASE("a mover makes way when a mover that is held stands in the other's only way past") {
+    for (const double after : {2.7, 2.75, 2.8}) {
+        CAPTURE(after);
+        auto simulation = ring_road({1400, 1400}, {{500, 100}, {1300, 500}, {100, 500}, {100, 1300}});
+        constexpr std::size_t held = 3;
+        simulation.toggle_mover(held);
+        check_all_arrive_by(simulation, after + 30,
+                            {{2, 0.84, {100, 700}}, {1, 1.4, {900, 100}}, {0, after, {1300, 900}}});
+        CHECK(simulation.fleet().movers[held].operator_held);
+    }
+}
+
+TEST_CASE("movers still arrive when an aisle closes while one of them stays out of a corner") {
+    constexpr std::size_t stays = 1;
+    for (const Vec2 closed : {Vec2{300, 100}, {100, 700}, {700, 1300}})
+        for (const int later : {10, 80}) {
+            CAPTURE(closed.x);
+            CAPTURE(closed.y);
+            CAPTURE(later);
+            auto simulation = ring_road({1000, 1400}, {{500, 100}, {100, 500}, {300, 1300}});
+            const auto run_until = [&](double time) {
+                while (simulation.time() < time)
+                    simulation.tick();
+            };
+            run_until(0.45);
+            REQUIRE(simulation.move_to(0, {300, 1300}));
+            run_until(1.21);
+            REQUIRE(simulation.move_to(stays, {900, 1300}));
+            run_until(2.16);
+            REQUIRE(simulation.move_to(2, {100, 500}));
+            run_until(4.5);
+            const auto &plan = simulation.planning().plans()[stays];
+            while (plan.planned && simulation.time() < 5.5)
+                simulation.tick();
+            for (int tick = 0; tick < later; ++tick)
+                simulation.tick();
+            REQUIRE(plan.moving);
+            REQUIRE_FALSE(plan.planned);
+            const auto cell = simulation.floor_plan().grid().cell(closed);
+            REQUIRE(simulation.disrupt({DisruptionKind::aisle_block, std::size_t(cell)}));
+            run_until(40);
+            const auto &movers = simulation.fleet().movers;
+            for (std::size_t mover = 0; mover < movers.size(); ++mover) {
+                CAPTURE(mover);
+                CHECK_FALSE(movers[mover].moving());
+            }
+            CHECK(simulation.motion().contact_ticks() == 0);
+        }
+}
+
 TEST_CASE("a run stored while a mover stands at a planned stop leaves at the same departure") {
     const auto simulation = crossing_with_a_stop();
     const auto &control = simulation.fleet().controls[1];
