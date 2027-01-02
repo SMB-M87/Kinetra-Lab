@@ -995,7 +995,8 @@ TEST_CASE("the guarantee experiment gates agent pairs at zero in every run") {
     const auto json = nlohmann::json::parse(in);
     CHECK(json.at("seeds").at("count") == 30);
     CHECK(json.at("baseline") == "reciprocal");
-    CHECK(json.at("variants").at("reciprocal") == nlohmann::json::object());
+    CHECK(json.at("variants").at("reciprocal") ==
+          nlohmann::json::parse(R"({"geometry": {"guaranteedAvoidance": false}})"));
     CHECK(json.at("variants").at("guaranteed") ==
           nlohmann::json::parse(R"({"geometry": {"guaranteedAvoidance": true}})"));
     CHECK(json.at("gates") == nlohmann::json::parse(R"([

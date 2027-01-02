@@ -174,9 +174,27 @@ TEST_CASE("driving by plans needs path planning, the wait-for graph and the guar
     without_graph.planning.wait_for_graph = false;
     without_guarantee.geometry.guaranteed_avoidance = false;
     other_profile.profile = SteeringProfile::original;
-    for (const auto &settings : {without_routes, without_graph, without_guarantee, other_profile})
+    for (const auto &settings : {without_graph, without_guarantee})
         CHECK_THROWS_AS(simulation.configure_motion(settings), std::invalid_argument);
     CHECK_FALSE(simulation.motion_settings().planning.reservations);
+    for (const auto &settings : {without_routes, other_profile}) {
+        CAPTURE(int(settings.profile));
+        CAPTURE(settings.path_planning);
+        auto resting = simulation, switched_off = simulation;
+        CHECK_NOTHROW(resting.configure_motion(settings));
+        CHECK(resting.motion_settings().planning.reservations);
+        CHECK_FALSE(plans_drive(resting.motion_settings()));
+        auto without = settings;
+        without.planning.reservations = false;
+        switched_off.configure_motion(without);
+        for (int tick = 0; tick < 8000; ++tick) {
+            resting.tick();
+            switched_off.tick();
+            REQUIRE(resting.fingerprint() == switched_off.fingerprint());
+        }
+        CHECK(resting.fleet_totals().distance > 0);
+        CHECK(resting.planning().plans().empty());
+    }
     CHECK_NOTHROW(simulation.configure_motion(driving()));
     auto fault_alone = driving();
     fault_alone.planning.reservations = false;
