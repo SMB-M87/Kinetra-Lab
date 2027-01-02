@@ -73,7 +73,7 @@ std::vector<DotioCourse> dotio_cells(DotioDifficulty difficulty, std::uint32_t s
 std::vector<I4simCourse> i4sim_cells(std::string_view blueprint, std::size_t place, std::uint32_t seed,
                                      std::size_t count) {
     check_cells(count);
-    const double seconds = cell_seconds(i4sim_seconds, count);
+    const double seconds = i4sim_cell_seconds(blueprint, count);
     std::vector<I4simCourse> cells{{std::string(blueprint), seed, seconds}};
     auto stream = cell_stream(Lab::i4sim, seed, place);
     while (cells.size() < count) {

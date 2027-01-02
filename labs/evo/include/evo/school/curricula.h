@@ -33,6 +33,14 @@ constexpr double cell_seconds(double seconds, std::size_t cells) {
     return cells == 1 ? seconds : seconds / 2;
 }
 
+inline constexpr std::string_view h_crossing_scene = "showcase/h-crossing.json";
+inline constexpr double h_crossing_cell_seconds = 12;
+
+constexpr double i4sim_cell_seconds(std::string_view blueprint, std::size_t cells) {
+    return cells > 1 && blueprint == h_crossing_scene ? h_crossing_cell_seconds
+                                                      : cell_seconds(i4sim_seconds, cells);
+}
+
 std::vector<DemoCourse> demo_cells(std::string_view scenario, std::size_t place, std::uint32_t seed,
                                    std::size_t cells);
 std::vector<DotioCourse> dotio_cells(DotioDifficulty difficulty, std::uint32_t seed, std::size_t cells);

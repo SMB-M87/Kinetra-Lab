@@ -243,7 +243,7 @@ TEST_CASE("i4sim keeps lessons from movers waiting for a turn in the corridor") 
 
 TEST_CASE("i4sim's h-crossing shows movers that reach their corner at every speed a cell can draw") {
     constexpr std::size_t movers = 4, lessons_per_second = 10;
-    const double seconds = evo::school::cell_seconds(evo::school::i4sim_seconds, 2);
+    const double seconds = evo::school::i4sim_cell_seconds("showcase/h-crossing.json", 2);
     const auto lessons_without_an_arrival = movers * lessons_per_second * static_cast<std::size_t>(seconds);
     for (const float speed : evo::school::variation_factors) {
         CAPTURE(speed);
@@ -251,6 +251,24 @@ TEST_CASE("i4sim's h-crossing shows movers that reach their corner at every spee
         CHECK(!lessons.empty());
         CHECK_MESSAGE(lessons.size() < lessons_without_an_arrival, "No mover ever stood in its corner");
     }
+}
+
+TEST_CASE("a cell of i4sim's h-crossing lasts 12 seconds and one of every other scene 10") {
+    using namespace evo::school;
+    std::size_t place = 0, longer = 0;
+    for (const auto blueprints : {i4sim_showcases(), i4sim_floors()})
+        for (const auto blueprint : blueprints) {
+            CAPTURE(blueprint);
+            const bool h_crossing = blueprint == "showcase/h-crossing.json";
+            longer += h_crossing;
+            for (std::size_t count = 2; count <= most_cells; ++count)
+                for (const auto &cell : i4sim_cells(blueprint, place, 1, count))
+                    CHECK(cell.seconds == (h_crossing ? 12 : 10));
+            CHECK(i4sim_cells(blueprint, place, 1, 1)[0].seconds == 20);
+            ++place;
+        }
+    CHECK(place == 11);
+    CHECK(longer == 1);
 }
 
 TEST_CASE("a pupil of i4sim's movers reduces its error on an unseen showcase") {
