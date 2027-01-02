@@ -1136,6 +1136,163 @@ TEST_CASE("a mover whose goal is out of reach from here too keeps a claim that e
     CHECK(set.planning.check(set.fleet).conflicts == 0);
 }
 
+namespace {
+Blueprint corner_between_two_stops(Vec2 beside_its_goal) {
+    auto corner = open_floor({cell(0, 8), cell(5, 12), beside_its_goal});
+    corner.zones = {{"wall", {200, 2000}, {200, 200}}};
+    return corner;
+}
+}
+
+TEST_CASE("a mover stays out of a corner whose ways out are the goals of others, who go round it") {
+    const Vec2 goal = cell(0, 9), corner = cell(0, 12);
+    SetFloor set(corner_between_two_stops(goal + Vec2{8, 0}));
+    set.send(1, cell(1, 12));
+    set.send(2, goal);
+    set.step();
+    REQUIRE(set.plan(2).planned);
+    set.send(0, cell(0, 11));
+    bool into_the_corner = false;
+    const double sent = set.now;
+    while (set.fleet.movers[2].moving() && set.now < sent + 2) {
+        set.drive();
+        into_the_corner = into_the_corner || set.plan(2).claimed.back().to == corner;
+        REQUIRE(set.planning.check(set.fleet).conflicts == 0);
+    }
+    CHECK(set.caused(PlanCause::displaced) > 0);
+    CHECK_FALSE(into_the_corner);
+    CHECK(set.fleet.movers[2].body.position == goal);
+    while (set.fleet.movers[0].moving() && set.now < sent + 8) {
+        set.drive();
+        REQUIRE(set.planning.check(set.fleet).conflicts == 0);
+    }
+    CHECK(set.fleet.movers[0].body.position == cell(0, 11));
+}
+
+TEST_CASE("a mover that stays out of a corner in the first tick counts on movers that come after it") {
+    const Vec2 goal = cell(0, 9), beside_its_goal = goal + Vec2{8, 0};
+    auto floor = corner_between_two_stops(beside_its_goal);
+    floor.movers.push_back({"3", Model::apm4220, cell(9, 3) - mover_spec(Model::apm4220).dimension / 2});
+    SetFloor set(floor);
+    set.send(0, cell(0, 11));
+    set.send(1, cell(1, 12));
+    set.send(2, goal);
+    set.send(3, cell(9, 9));
+    set.planning = {};
+    set.step();
+    CHECK_FALSE(set.plan(2).planned);
+    CHECK(set.plan(2).position == beside_its_goal);
+    CHECK(set.plan(3).planned);
+}
+
+TEST_CASE("a mover stays out of a corner when the other goes round it before a third comes up behind") {
+    const Vec2 goal = cell(0, 9), behind = cell(0, 8);
+    auto floor = corner_between_two_stops(goal + Vec2{8, 0});
+    floor.movers.push_back({"3", Model::apm4220, cell(0, 4) - mover_spec(Model::apm4220).dimension / 2});
+    SetFloor set(floor);
+    set.fleet.movers[3].product = 1;
+    set.send(1, cell(1, 12));
+    set.send(2, goal);
+    set.step();
+    set.send(3, behind);
+    set.send(0, cell(0, 11));
+    bool into_the_corner = false;
+    const double sent = set.now;
+    while ((set.fleet.movers[0].moving() || set.fleet.movers[3].moving()) && set.now < sent + 8) {
+        set.drive();
+        into_the_corner = into_the_corner || set.plan(2).claimed.back().to == cell(0, 12);
+        REQUIRE(set.planning.check(set.fleet).conflicts == 0);
+    }
+    CHECK_FALSE(into_the_corner);
+    CHECK(set.fleet.movers[0].body.position == cell(0, 11));
+    CHECK(set.fleet.movers[3].body.position == behind);
+}
+
+TEST_CASE("a mover stays out of a corner when the other follows a mover with a product to the same stop") {
+    const Vec2 goal = cell(0, 9), stop = cell(0, 11);
+    for (const Vec2 from : {cell(4, 9), cell(4, 11), cell(5, 8)}) {
+        CAPTURE(from.x);
+        CAPTURE(from.y);
+        auto floor = corner_between_two_stops(goal + Vec2{8, 0});
+        floor.movers.push_back({"3", Model::apm4220, from - mover_spec(Model::apm4220).dimension / 2});
+        SetFloor set(floor);
+        set.fleet.movers[3].product = 1;
+        set.send(1, cell(1, 12));
+        set.send(2, goal);
+        set.send(3, stop);
+        set.step();
+        REQUIRE(set.plan(2).planned);
+        REQUIRE(set.plan(3).planned);
+        const auto displaced = set.caused(PlanCause::displaced);
+        set.send(0, stop);
+        bool into_the_corner = false;
+        const double sent = set.now;
+        while (set.fleet.movers[2].moving() && set.now < sent + 2) {
+            set.drive();
+            into_the_corner = into_the_corner || set.plan(2).claimed.back().to == cell(0, 12);
+            REQUIRE(set.planning.check(set.fleet).conflicts == 0);
+        }
+        CHECK(set.caused(PlanCause::displaced) > displaced);
+        CHECK_FALSE(into_the_corner);
+        CHECK(set.fleet.movers[2].body.position == goal);
+        while (set.fleet.movers[3].moving() && set.now < sent + 8)
+            set.drive();
+        REQUIRE(set.fleet.movers[3].body.position == stop);
+        REQUIRE(set.fleet.movers[0].moving());
+        set.send(3, cell(6, 3));
+        while (set.fleet.movers[0].moving() && set.now < sent + 20)
+            set.drive();
+        CHECK(set.fleet.movers[0].body.position == stop);
+    }
+}
+
+TEST_CASE("a mover in the only way of another makes room in a corner that others then shut") {
+    const Vec2 corner = cell(0, 0), stop = cell(0, 1);
+    SetFloor set(ring_road({cell(0, 10), cell(4, 0), cell(0, 4)}));
+    set.send(1, cell(1, 0));
+    set.send(0, stop);
+    set.step();
+    set.send(2, cell(2, 12));
+    bool into_the_corner = false;
+    const double sent = set.now;
+    while (set.fleet.movers[0].moving() && set.now < sent + 12) {
+        set.drive();
+        into_the_corner = into_the_corner || set.plan(2).claimed.back().to == corner;
+        REQUIRE(set.planning.check(set.fleet).conflicts == 0);
+    }
+    CHECK(into_the_corner);
+    CHECK(set.fleet.movers[0].body.position == stop);
+}
+
+TEST_CASE("three movers on a ring road do not wait for each other for good") {
+    Blueprint ring = open_floor({cell(7, 4), cell(7, 6), cell(5, 7)});
+    ring.dimension = {1600, 1600};
+    ring.zones = {{"wall", {200, 200}, {1200, 1200}}};
+    SetFloor set(ring);
+    set.fleet.movers[0].product = 951;
+    set.fleet.movers[2].product = 753;
+    const auto drive = [&](double seconds) {
+        for (const double until = set.now + seconds; set.now < until;) {
+            set.drive();
+            REQUIRE(set.planning.check(set.fleet).conflicts == 0);
+        }
+    };
+    set.send(0, cell(0, 5));
+    drive(0.6);
+    set.send(1, cell(5, 0));
+    drive(0.8);
+    set.send(2, cell(4, 0));
+    drive(0.4);
+    set.send(1, cell(0, 4));
+    const auto displaced = set.caused(PlanCause::displaced);
+    drive(20);
+    CHECK(set.caused(PlanCause::displaced) > displaced);
+    for (std::size_t mover = 0; mover < 3; ++mover) {
+        CAPTURE(mover);
+        CHECK_FALSE(set.fleet.movers[mover].moving());
+    }
+}
+
 TEST_CASE("a mover that stands with a product blocks a way for some seconds, a parked mover for ever") {
     const Vec2 west = cell(2, 6), middle = cell(6, 6), east = cell(10, 6);
     for (const bool goes_on : {true, false}) {

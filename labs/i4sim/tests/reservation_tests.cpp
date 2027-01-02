@@ -504,6 +504,379 @@ TEST_CASE("a stored run that drives by plans goes on as the run does, whenever i
     CHECK(blocked > 1);
 }
 
+namespace {
+Simulation driven_off_before_a_corner(unsigned steps_per_second = 200) {
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    Blueprint floor;
+    floor.name = "a corner between two stops";
+    floor.dimension = {2600, 2600};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.zones = {{"wall", {200, 2000}, {200, 200}}};
+    floor.movers = {{"0", Model::apm4220, Vec2{100, 1700} - half},
+                    {"1", Model::apm4220, Vec2{1500, 2500} - half},
+                    {"2", Model::apm4220, Vec2{300, 1700} - half}};
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    auto motion = new_default();
+    motion.steps_per_second = steps_per_second;
+    simulation.configure_motion(motion);
+    simulation.run();
+    REQUIRE(simulation.move_to(2, {100, 1900}));
+    REQUIRE(simulation.move_to(1, {300, 2500}));
+    const auto &mover = simulation.fleet().movers[2];
+    while (distance(mover.body.position, mover.destination) > 10) {
+        REQUIRE(simulation.time() < 3);
+        simulation.tick();
+    }
+    REQUIRE(mover.moving());
+    REQUIRE(simulation.move_to(0, {100, 2300}));
+    return simulation;
+}
+
+Simulation ring_road(Vec2 dimension, const std::vector<Vec2> &places) {
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    Blueprint floor;
+    floor.name = "a ring road";
+    floor.dimension = dimension;
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.zones = {{"wall", {200, 200}, dimension - Vec2{400, 400}}};
+    for (const Vec2 place : places)
+        floor.movers.push_back({std::to_string(floor.movers.size()), Model::apm4220, place - half});
+    Simulation simulation(floor);
+    simulation.set_workload(false);
+    simulation.configure_motion(new_default());
+    simulation.run();
+    return simulation;
+}
+}
+
+TEST_CASE("a mover driven off just before its stop stays out of the corner behind it, and both arrive") {
+    auto simulation = driven_off_before_a_corner();
+    const auto &movers = simulation.fleet().movers;
+    const double sent = simulation.time();
+    while (movers[2].moving() && simulation.time() < sent + 3) {
+        simulation.tick();
+        REQUIRE(movers[2].body.position.y < 2000);
+    }
+    CHECK_FALSE(movers[2].moving());
+    while (movers[0].moving() && simulation.time() < sent + 10)
+        simulation.tick();
+    CHECK_FALSE(movers[0].moving());
+    CHECK(simulation.motion().contact_ticks() == 0);
+}
+
+TEST_CASE("a run stored while a mover stays out of a corner goes on as the run does") {
+    constexpr std::size_t stays = 1;
+    auto simulation = ring_road({1000, 1400}, {{500, 100}, {100, 500}, {300, 1300}});
+    const auto run_until = [&](double time) {
+        while (simulation.time() < time)
+            simulation.tick();
+    };
+    run_until(0.45);
+    REQUIRE(simulation.move_to(0, {300, 1300}));
+    run_until(1.21);
+    REQUIRE(simulation.move_to(stays, {900, 1300}));
+    run_until(2.16);
+    REQUIRE(simulation.move_to(2, {100, 500}));
+    run_until(4.5);
+    const auto no_place = [&] { return simulation.planning().counts().no_place_to_wait; };
+    const auto before = no_place();
+    int waits = 0, stored = 0;
+    while (simulation.time() < 5.5) {
+        simulation.tick();
+        const auto &plan = simulation.planning().plans()[stays];
+        if (no_place() == before || !plan.moving || plan.planned)
+            continue;
+        if (waits++ % 10 < 2) {
+            check_goes_on(simulation, 200);
+            ++stored;
+        }
+    }
+    CHECK(waits > 50);
+    CHECK(stored > 10);
+    while (simulation.time() < 15)
+        simulation.tick();
+    for (const auto &mover : simulation.fleet().movers)
+        CHECK_FALSE(mover.moving());
+}
+
+TEST_CASE("a mover stays out of a corner at every step rate") {
+    for (const unsigned steps : {800u, 1600u}) {
+        CAPTURE(steps);
+        auto simulation = driven_off_before_a_corner(steps);
+        const auto &movers = simulation.fleet().movers;
+        const double sent = simulation.time();
+        while ((movers[0].moving() || movers[2].moving()) && simulation.time() < sent + 10) {
+            simulation.tick();
+            REQUIRE(movers[2].body.position.y < 2000);
+        }
+        CHECK(movers[0].body.position.y > 2299);
+        CHECK_FALSE(movers[0].moving());
+        CHECK_FALSE(movers[2].moving());
+        CHECK(simulation.motion().contact_ticks() == 0);
+    }
+}
+
+TEST_CASE(
+    "a mover that stays out of a corner asks again after half a second, also after a pause or a store") {
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2, cell{200, 200};
+    Blueprint floor;
+    floor.name = "a small floor with corners";
+    floor.dimension = {1200, 1600};
+    floor.cell_size = cell;
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    for (const Vec2 wall :
+         {Vec2{600, 1000}, {0, 1400}, {800, 1000}, {1000, 800}, {600, 600}, {400, 600}, {0, 600}})
+        floor.zones.push_back({"wall " + std::to_string(floor.zones.size()), wall, cell});
+    for (const Vec2 place : {Vec2{500, 900}, {700, 1500}, {500, 100}, {100, 900}, {896, 1292}})
+        floor.movers.push_back({std::to_string(floor.movers.size()), Model::apm4220, place - half});
+    struct Goal {
+        std::size_t mover;
+        double time;
+        Vec2 place;
+    };
+    const std::vector<Goal> goals{{3, 0.30, {1100, 1100}},
+                                  {4, 0.32, {100, 1300}},
+                                  {0, 0.71, {900, 900}},
+                                  {1, 1.98, {1092, 1304}},
+                                  {2, 2.85, {300, 300}}};
+    constexpr std::size_t asks = 4, passes = 1;
+    for (const unsigned steps : {200u, 800u, 1600u})
+        for (const bool held : {false, true}) {
+            CAPTURE(steps);
+            CAPTURE(held);
+            Simulation simulation(floor);
+            simulation.set_workload(false);
+            auto motion = new_default();
+            motion.steps_per_second = steps;
+            simulation.configure_motion(motion);
+            simulation.run();
+            std::size_t given = 0;
+            int waits = 0;
+            double first = 0, last = 0;
+            while (simulation.time() < 15) {
+                for (; given < goals.size() && simulation.time() >= goals[given].time; ++given)
+                    REQUIRE(simulation.move_to(goals[given].mover, goals[given].place));
+                simulation.tick();
+                const auto &plan = simulation.planning().plans()[asks];
+                if (given < 4 || simulation.time() > goals[3].time + 1 || !plan.moving || plan.planned ||
+                    (waits > 0 && plan.tried > first))
+                    continue;
+                if (++waits == 1) {
+                    first = plan.tried;
+                    if (held)
+                        simulation.toggle_mover(passes);
+                }
+                last = simulation.time();
+                if (waits == 1 || waits == int(steps / 4)) {
+                    check_goes_on(simulation, int(steps / 2));
+                    const auto before = simulation.fingerprint();
+                    simulation.pause();
+                    simulation.advance(3);
+                    simulation.run();
+                    REQUIRE(simulation.fingerprint() == before);
+                }
+            }
+            CHECK(waits > 0);
+            CHECK(last - first > 0.5 - 2.0 / steps);
+            CHECK(last - first < 0.5 + 2.0 / steps);
+            const auto &movers = simulation.fleet().movers;
+            REQUIRE(movers[passes].operator_held == held);
+            CHECK_FALSE(movers[asks].moving());
+            if (held) {
+                simulation.toggle_mover(passes);
+                while (movers[passes].moving() && simulation.time() < 30)
+                    simulation.tick();
+            }
+            for (std::size_t mover = 0; mover < movers.size(); ++mover) {
+                CAPTURE(mover);
+                CHECK_FALSE(movers[mover].moving());
+            }
+            CHECK(simulation.motion().contact_ticks() == 0);
+        }
+}
+
+TEST_CASE("a mover makes way when the only other way ends at a place where a third comes to rest") {
+    const Vec2 half = mover_spec(Model::apm4220).dimension / 2;
+    const Vec2 goal{500, 1100}, one_side{100, 900}, other_side{1500, 1100};
+    Blueprint floor;
+    floor.name = "a ring road";
+    floor.dimension = {1600, 1200};
+    floor.cell_size = {200, 200};
+    floor.mover_max_extent = 155;
+    floor.producer_max_queue = 2;
+    floor.zones = {{"wall", {200, 200}, {1200, 800}}};
+    floor.movers = {{"0", Model::apm4220, Vec2{100, 900} - half},
+                    {"1", Model::apm4220, Vec2{500, 100} - half},
+                    {"2", Model::apm4220, Vec2{100, 500} - half}};
+    for (const double after : {1.7, 1.8, 1.9}) {
+        CAPTURE(after);
+        Simulation simulation(floor);
+        simulation.set_workload(false);
+        simulation.configure_motion(new_default());
+        simulation.run();
+        const auto run_until = [&](double time) {
+            while (simulation.time() < time)
+                simulation.tick();
+        };
+        REQUIRE(simulation.move_to(0, other_side));
+        run_until(1.1);
+        REQUIRE(simulation.move_to(2, one_side));
+        run_until(after);
+        const auto &movers = simulation.fleet().movers;
+        REQUIRE(movers[0].moving());
+        REQUIRE(movers[2].moving());
+        const auto displaced = [&] {
+            return simulation.planning().counts().by_cause[std::size_t(detail::PlanCause::displaced)];
+        };
+        const auto before = displaced();
+        REQUIRE(simulation.move_to(1, goal));
+        bool at_goal = false;
+        while (simulation.time() < after + 30) {
+            simulation.tick();
+            at_goal = at_goal || distance(movers[1].body.position, goal) < 1;
+        }
+        CHECK(displaced() > before);
+        CHECK(at_goal);
+        for (std::size_t mover = 0; mover < movers.size(); ++mover) {
+            CAPTURE(mover);
+            CHECK_FALSE(movers[mover].moving());
+        }
+    }
+}
+
+TEST_CASE("a mover makes way when the other's only way past drives a third off its own") {
+    for (const double after : {3.1, 3.11, 3.12}) {
+        CAPTURE(after);
+        auto simulation = ring_road({1200, 1200}, {{100, 300}, {708, 104}, {1100, 500}});
+        const auto run_until = [&](double time) {
+            while (simulation.time() < time)
+                simulation.tick();
+        };
+        run_until(1.02);
+        REQUIRE(simulation.move_to(2, {100, 700}));
+        run_until(3.02);
+        REQUIRE(simulation.move_to(1, {500, 100}));
+        run_until(after);
+        const auto &movers = simulation.fleet().movers;
+        REQUIRE(movers[1].moving());
+        REQUIRE(simulation.planning().plans()[2].planned);
+        const auto displaced = [&] {
+            return simulation.planning().counts().by_cause[std::size_t(detail::PlanCause::displaced)];
+        };
+        const auto before = displaced();
+        REQUIRE(simulation.move_to(0, {1100, 100}));
+        simulation.tick();
+        CHECK(displaced() > before);
+        run_until(after + 20);
+        for (std::size_t mover = 0; mover < movers.size(); ++mover) {
+            CAPTURE(mover);
+            CHECK_FALSE(movers[mover].moving());
+        }
+        CHECK(simulation.motion().contact_ticks() == 0);
+    }
+}
+
+namespace {
+struct HandGoal {
+    std::size_t mover;
+    double time;
+    Vec2 place;
+};
+
+void check_all_arrive_by(Simulation &simulation, double end, const std::vector<HandGoal> &goals) {
+    const auto &movers = simulation.fleet().movers;
+    const auto displaced = [&] {
+        return simulation.planning().counts().by_cause[std::size_t(detail::PlanCause::displaced)];
+    };
+    for (const auto &goal : goals) {
+        while (simulation.time() < goal.time)
+            simulation.tick();
+        REQUIRE(simulation.move_to(goal.mover, goal.place));
+    }
+    const auto before = displaced();
+    std::vector<std::uint8_t> arrived(movers.size());
+    while (simulation.time() < end) {
+        simulation.tick();
+        for (const auto &goal : goals)
+            arrived[goal.mover] |= distance(movers[goal.mover].body.position, goal.place) < 1;
+    }
+    CHECK(displaced() > before);
+    for (const auto &goal : goals) {
+        CAPTURE(goal.mover);
+        CHECK(arrived[goal.mover] == 1);
+        CHECK_FALSE(movers[goal.mover].moving());
+    }
+    CHECK(simulation.motion().contact_ticks() == 0);
+}
+}
+
+TEST_CASE("a mover makes way when the other's only way past leads through an aisle that is closed") {
+    for (const double after : {2.0, 2.05, 2.1}) {
+        CAPTURE(after);
+        auto simulation = ring_road({1000, 1200}, {{300, 100}, {900, 500}, {500, 1100}});
+        const auto side = simulation.floor_plan().grid().cell({100, 900});
+        REQUIRE(simulation.disrupt({DisruptionKind::aisle_block, std::size_t(side)}));
+        check_all_arrive_by(simulation, after + 30,
+                            {{0, 1.11, {900, 700}}, {1, 1.67, {300, 100}}, {2, after, {900, 500}}});
+    }
+}
+
+TEST_CASE("a mover makes way when a mover that is held stands in the other's only way past") {
+    for (const double after : {2.7, 2.75, 2.8}) {
+        CAPTURE(after);
+        auto simulation = ring_road({1400, 1400}, {{500, 100}, {1300, 500}, {100, 500}, {100, 1300}});
+        constexpr std::size_t held = 3;
+        simulation.toggle_mover(held);
+        check_all_arrive_by(simulation, after + 30,
+                            {{2, 0.84, {100, 700}}, {1, 1.4, {900, 100}}, {0, after, {1300, 900}}});
+        CHECK(simulation.fleet().movers[held].operator_held);
+    }
+}
+
+TEST_CASE("movers still arrive when an aisle closes while one of them stays out of a corner") {
+    constexpr std::size_t stays = 1;
+    for (const Vec2 closed : {Vec2{300, 100}, {100, 700}, {700, 1300}})
+        for (const int later : {10, 80}) {
+            CAPTURE(closed.x);
+            CAPTURE(closed.y);
+            CAPTURE(later);
+            auto simulation = ring_road({1000, 1400}, {{500, 100}, {100, 500}, {300, 1300}});
+            const auto run_until = [&](double time) {
+                while (simulation.time() < time)
+                    simulation.tick();
+            };
+            run_until(0.45);
+            REQUIRE(simulation.move_to(0, {300, 1300}));
+            run_until(1.21);
+            REQUIRE(simulation.move_to(stays, {900, 1300}));
+            run_until(2.16);
+            REQUIRE(simulation.move_to(2, {100, 500}));
+            run_until(4.5);
+            const auto &plan = simulation.planning().plans()[stays];
+            while (plan.planned && simulation.time() < 5.5)
+                simulation.tick();
+            for (int tick = 0; tick < later; ++tick)
+                simulation.tick();
+            REQUIRE(plan.moving);
+            REQUIRE_FALSE(plan.planned);
+            const auto cell = simulation.floor_plan().grid().cell(closed);
+            REQUIRE(simulation.disrupt({DisruptionKind::aisle_block, std::size_t(cell)}));
+            run_until(40);
+            const auto &movers = simulation.fleet().movers;
+            for (std::size_t mover = 0; mover < movers.size(); ++mover) {
+                CAPTURE(mover);
+                CHECK_FALSE(movers[mover].moving());
+            }
+            CHECK(simulation.motion().contact_ticks() == 0);
+        }
+}
+
 TEST_CASE("a run stored while a mover stands at a planned stop leaves at the same departure") {
     const auto simulation = crossing_with_a_stop();
     const auto &control = simulation.fleet().controls[1];
