@@ -8,6 +8,7 @@
 #include "i4sim/testing/floor_changes.h"
 #include "i4sim/testing/floors.h"
 #include "i4sim/testing/invariants.h"
+#include "i4sim/testing/named_motion.h"
 
 #include <doctest/doctest.h>
 #include <kinetra/simulation/math.h>
@@ -126,8 +127,9 @@ void check_completes(Simulation run, int ticks) {
     CHECK(left.empty());
 }
 
-Simulation small_factory(const Blueprint &floor, int trimmers) {
+Simulation small_factory(const Blueprint &floor, int trimmers, const MotionSettings &motion = {}) {
     Simulation run(floor, 7);
+    run.configure_motion(motion);
     run.set_workload(false);
     run.run();
     for (int i = 0; i < trimmers; ++i)
@@ -755,7 +757,7 @@ TEST_CASE("an order whose mover finds no way from the spot beside a wall gives u
     floor = moved(deleted(floor, floor.movers.back().id), floor.movers[1].id, {600, 360});
     floor.movers.front().position = Vec2{472.8f, 602} - mover_spec(floor.movers.front().model).dimension / 2;
     const auto beside = floor.movers.front().id;
-    auto run = small_factory(floor, 2);
+    auto run = small_factory(floor, 2, test::with_ties_by_index());
     run.tick();
     auto changed = changed_floor(run, walled(walled(floor, {600, 840}), {120, 840}));
     changed.toggle_producer(1);

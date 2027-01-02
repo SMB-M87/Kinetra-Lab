@@ -1292,7 +1292,7 @@ std::vector<Vec2> searched_departure(const Simulation &simulation, const detail:
     const auto &m = fleet.movers[mover];
     const Vec2 from = m.body.position;
     const auto inside = floor.closed_aisles_at(from);
-    auto route = floor.grid().path(from, goal, m.body.half_extents);
+    auto route = floor.grid().path(from, goal, m.body.half_extents, detail::route_ties(step.settings));
     if (route.empty())
         return {};
     std::vector<const kinetra::Body *> standing;
@@ -1336,7 +1336,7 @@ TEST_CASE("a departure is the one a whole search finds, past closed aisles and a
             CAPTURE(path_planning);
             CAPTURE(name);
             MotionSettings motion;
-            motion.path_planning = path_planning;
+            motion.path_planning = motion.planning.wait_for_graph = path_planning;
             Simulation simulation(load_blueprint(test::blueprint_directory() / (std::string(name) + ".json")),
                                   4);
             simulation.configure_motion(motion);

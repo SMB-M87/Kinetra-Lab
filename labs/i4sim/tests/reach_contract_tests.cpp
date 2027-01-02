@@ -1,5 +1,6 @@
 #include "i4sim/simulation/detail/goals.h"
 #include "i4sim/simulation/simulation.h"
+#include "i4sim/testing/named_motion.h"
 
 #include <doctest/doctest.h>
 
@@ -58,7 +59,8 @@ struct Hall {
 
 TEST_CASE("a mover walled off from its start place waits on its own side, at the nearest place not claimed") {
     const Hall hall{200, 9, 5};
-    Desk desk(hall.floor({{Model::apm4220, hall.middle(1, 2)}, {Model::apm4220, hall.middle(0, 0)}}, 5));
+    Desk desk(hall.floor({{Model::apm4220, hall.middle(1, 2)}, {Model::apm4220, hall.middle(0, 0)}}, 5),
+              test::with_ties_by_index());
     auto &mover = desk.fleet.movers[0];
     auto &other = desk.fleet.movers[1];
     mover.parking = hall.middle(8, 2);

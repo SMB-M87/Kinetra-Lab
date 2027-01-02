@@ -7,6 +7,7 @@
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/floor_changes.h"
 #include "i4sim/testing/floors.h"
+#include "i4sim/testing/named_motion.h"
 #include "i4sim/testing/room_floor.h"
 
 #include <doctest/doctest.h>
@@ -63,8 +64,9 @@ MoverDefinition small_mover(std::string id, Vec2 center) {
 ProducerDefinition station(std::string id, Model model, Vec2 center, Vec2 stop) {
     return {std::move(id), model, center, stop - Vec2{155, 155} / 2, model == Model::manuel};
 }
-Simulation idle_run(const Blueprint &floor) {
+Simulation idle_run(const Blueprint &floor, const MotionSettings &motion = {}) {
     Simulation run(floor, 7);
+    run.configure_motion(motion);
     run.set_workload(false);
     run.run();
     return run;
@@ -414,8 +416,8 @@ Blueprint workshop() {
                        station("MANUEL_1", Model::manuel, {1300, 1100}, {1300, 900})};
     return floor;
 }
-Simulation busy(const Blueprint &floor, int orders) {
-    auto run = idle_run(floor);
+Simulation busy(const Blueprint &floor, int orders, const MotionSettings &motion = {}) {
+    auto run = idle_run(floor, motion);
     for (int i = 0; i < orders; ++i)
         run.add_product(ProductKind::trimmer);
     tick(run, 5);
@@ -621,7 +623,7 @@ TEST_CASE("a mover that finds no way halfway a cell but does from where it goes 
             floor.zones.push_back({"wall_" + std::to_string(column), {200 * float(column), 400}, {200, 200}});
     floor.movers = {small_mover("carrier", {700, 300}), small_mover("drives", {300, 700})};
     floor.producers = {station("KUKA_1", Model::kuka, {500, 100}, {500, 300})};
-    auto run = busy(floor, 1);
+    auto run = busy(floor, 1, test::with_ties_by_index());
     REQUIRE(order(run, 1).mover == 0);
     REQUIRE(run.move_to(1, {1300, 700}));
     const auto &drives = run.fleet().movers[1];

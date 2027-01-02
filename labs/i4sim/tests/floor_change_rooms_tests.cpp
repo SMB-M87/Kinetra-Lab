@@ -6,6 +6,7 @@
 #include "i4sim/simulation/snapshot.h"
 #include "i4sim/testing/floor_changes.h"
 #include "i4sim/testing/invariants.h"
+#include "i4sim/testing/named_motion.h"
 #include "i4sim/testing/room_floor.h"
 
 #include <doctest/doctest.h>
@@ -151,8 +152,9 @@ Blueprint divided(Blueprint floor) {
             {"wall_" + std::to_string(row), {5 * cell, float(row) * cell}, floor.cell_size});
     return floor;
 }
-Simulation started(const Blueprint &floor) {
+Simulation started(const Blueprint &floor, const MotionSettings &motion = {}) {
     Simulation run(floor, 7);
+    run.configure_motion(motion);
     run.set_workload(false);
     run.run();
     run.tick();
@@ -284,7 +286,7 @@ Blueprint near_station_walled_in(Blueprint floor) {
 }
 void check_order_gets_past_the_alcoves(int alcoves) {
     const auto floor = floor_with_alcoves(alcoves);
-    auto run = started(floor);
+    auto run = started(floor, test::with_ties_by_index());
     run.add_product(ProductKind::trimmer);
     tick(run, 1);
     REQUIRE(run.production().products().at(0).producer == 0);
